@@ -161,9 +161,30 @@ export const Composer: React.FC<ComposerProps> = ({
       });
     }
     const seen = new Set<string>();
+    const fuzzyMatch = (rel: string): number => {
+      if (!q) return 1;
+      const lower = rel.toLowerCase();
+      const fileName = lower.split('/').pop() || lower;
+      if (fileName.includes(q)) return 4;
+      if (lower.includes(q)) return 3;
+      const normPath = lower.replace(/[.\-_]/g, ' ');
+      const normQ = q.replace(/[.\-_]/g, ' ');
+      if (normPath.includes(normQ)) return 2;
+      const tokens = normQ.split(/\s+/).filter(Boolean);
+      if (tokens.length > 0 && tokens.every((t) => normPath.includes(t))) return 2;
+      // Ordered subsequence fuzzy match
+      const compact = q.replace(/[.\-_\s/]/g, '');
+      if (!compact) return 0;
+      let qi = 0;
+      for (let i = 0; i < lower.length && qi < compact.length; i++) {
+        if (lower[i] === compact[qi]) qi++;
+      }
+      return qi === compact.length ? 1 : 0;
+    };
+
     if (workspaceFiles) {
       for (const f of workspaceFiles.openFiles) {
-        if (!f.isBinary && (!q || f.path.toLowerCase().includes(q))) {
+        if (!f.isBinary && fuzzyMatch(f.path) > 0) {
           seen.add(f.path);
           out.push({
             id: `open_${f.path}`,
@@ -176,14 +197,15 @@ export const Composer: React.FC<ComposerProps> = ({
       }
     }
     // Prefer full recursive gateway index when available (includes all nested folders)
+    const candidates: Array<{ rel: string; score: number }> = [];
     if (indexedFiles.length > 0) {
       for (const rel of indexedFiles) {
         if (seen.has(rel)) continue;
-        if (!q || rel.toLowerCase().includes(q)) {
+        const score = fuzzyMatch(rel);
+        if (score > 0) {
           seen.add(rel);
-          out.push({ id: `idx_${rel}`, kind: 'file', label: rel, path: rel });
+          candidates.push({ rel, score });
         }
-        if (out.length >= 25) break;
       }
     } else if (workspaceFiles) {
       for (const [dir, entries] of Object.entries(workspaceFiles.dirs)) {
@@ -191,14 +213,19 @@ export const Composer: React.FC<ComposerProps> = ({
           if (entry.dir) continue;
           const rel = dir ? `${dir}/${entry.name}` : entry.name;
           if (seen.has(rel)) continue;
-          if (!q || rel.toLowerCase().includes(q)) {
+          const score = fuzzyMatch(rel);
+          if (score > 0) {
             seen.add(rel);
-            out.push({ id: `file_${rel}`, kind: 'file', label: rel, path: rel });
+            candidates.push({ rel, score });
           }
-          if (out.length >= 25) break;
         }
-        if (out.length >= 25) break;
       }
+    }
+    if (q) {
+      candidates.sort((a, b) => b.score - a.score || a.rel.length - b.rel.length);
+    }
+    for (const c of candidates.slice(0, 25)) {
+      out.push({ id: `idx_${c.rel}`, kind: 'file', label: c.rel, path: c.rel });
     }
     return out.slice(0, 20);
   }, [mentionMatch, dismissedTrigger, input, workspaceFiles, indexedFiles]);
