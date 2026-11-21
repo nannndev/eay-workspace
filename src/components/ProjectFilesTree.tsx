@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   Archive,
   ArchiveRestore,
@@ -1628,14 +1629,22 @@ export const ProjectFilesTree: React.FC<Props> = ({
           </button>
         </div>
       )}
-      {/* Floating File/Folder Context Menu */}
+      {/* Floating File/Folder Context Menu (smooth spring animation) */}
       {contextMenu && (
-        <div
+        <motion.div
           ref={contextMenuRef}
+          key={`ctx-${contextMenu.path}-${contextMenu.x}-${contextMenu.y}`}
           role="menu"
           aria-label={`Actions for ${contextMenu.path}`}
-          style={{ left: contextMenu.x, top: contextMenu.y }}
-          className="fixed z-50 w-52 py-1 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-lg text-[11.5px] text-[var(--text-primary)]"
+          initial={{ opacity: 0, scale: 0.94, y: -4 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          transition={{ type: 'spring', stiffness: 520, damping: 32, mass: 0.6 }}
+          style={{ left: contextMenu.x, top: contextMenu.y, transformOrigin: 'top left' }}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+          className="fixed z-50 w-52 py-1 rounded-[var(--radius-md)] bg-[var(--bg-surface)]/95 backdrop-blur-md border border-[var(--border-strong)] shadow-2xl text-[11.5px] text-[var(--text-primary)] select-none"
         >
           <div
             className="px-2.5 py-1 mb-0.5 border-b border-[var(--border-subtle)] text-[10px] font-mono text-[var(--text-muted)] truncate"
@@ -1782,7 +1791,7 @@ export const ProjectFilesTree: React.FC<Props> = ({
               )}
             </>
           )}
-        </div>
+        </motion.div>
       )}
       {/* Commit Diff Inspector Modal */}
       {inspectCommit && (

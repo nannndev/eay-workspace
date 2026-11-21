@@ -122,15 +122,20 @@ export const Composer: React.FC<ComposerProps> = ({
       setIndexedFiles([]);
     }
     if (!mentionMatch || !pid || !gatewayConfig || !workspaceFiles?.hasGatewayRoot) return;
-    if (indexedFiles.length > 0) return;
+    const q = mentionMatch.query;
+    // Fetch base index once, or re-query server when user types a specific filter
+    if (!q && indexedFiles.length > 0) return;
     let cancelled = false;
-    void getProjectFileIndex(gatewayConfig, pid).then((files) => {
-      if (!cancelled && files.length > 0) {
-        setIndexedFiles(files);
-      }
-    });
+    const timer = window.setTimeout(() => {
+      void getProjectFileIndex(gatewayConfig, pid, q || undefined).then((files) => {
+        if (!cancelled) {
+          setIndexedFiles(files);
+        }
+      });
+    }, q ? 100 : 0);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [mentionMatch, session.projectId, gatewayConfig, workspaceFiles?.hasGatewayRoot, indexedFiles.length]);
 
