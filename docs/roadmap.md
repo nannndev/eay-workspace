@@ -1,0 +1,15 @@
+# Roadmap
+
+## Shipped
+- [x] **Core Workspace & Multi-Protocol Streaming** (`/v1/chat/completions`, `/v1/responses`, `/v1/messages`) with Canvas live HTML preview & diff view.
+- [x] **Live Execution Telemetry**: SSE activity drawer, tool call traces, inline approval buttons with `expires_at` countdowns & audio chime, 1-click error recovery.
+- [x] **Visual Agent Configuration**: Role presets, interactive Tool Allow/Deny glob rules, built-in 10-tool `eay_project` awareness (including `run_command`), wildcard `*` MCP + live tool discovery, Active/Paused toggle, Duplicate.
+- [x] **Skills & `skills.sh` Marketplace**: Gateway-proxied search with GitHub Stars/Forks/Updated stats, responsive 2-column grid, infinite scroll, shimmer skeletons, and live Markdown Preview.
+- [x] **Sidebar Upgrades**: Drag-and-drop project ordering, Show/Hide projects, `All / Active / Hidden` filters, and live per-session & per-project activity status badges.
+- [x] **Universal Polish**: Custom dropdowns across all views, provider brand icons, elevated modal animations, and on-demand animated drawers.
+
+## Up Next
+- [ ] **Inline Terminal / Command Output Viewer**: Dedicated live output drawer for `eay_project/run_command` tool calls with ANSI color support.
+- [ ] **Code Splitting & Bundle Optimization**: Lazy-load heavy views (`AgentTreeCanvas`, `FileEditorModal`, `MediaStudioModal`) to keep initial bundle under 500 KB.
+- [ ] **Skill & Agent Export / Share**: Export/import complete agent + skill bundles as portable JSON/Markdown packs.
+- [ ] **Deep Link to `eay-battle`**: 1-click "Compare in `eay-battle`" action from any chat prompt or agent profile.

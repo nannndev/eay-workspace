@@ -1,59 +1,76 @@
 # eay workspace
 
-A browser workspace for [eay-gateway](../eay-gateway): chat and vibe-code against any model the
-gateway routes, run agents and teams, watch the live subagent tree, approve tool calls, and
-manage providers, accounts, virtual keys and projects. Nothing runs server-side. The app is a
-static React SPA that talks straight to the gateway HTTP API.
+**Agentic AI Workspace & Control Plane** for [`eay-gateway`](https://github.com/nannndev/eay-gateway).
+
+Chat and vibe-code against any model, combo, agent, or team routed by your local `eay-gateway`; inspect live tool execution and subagent trees; approve sensitive writes/commands with live countdowns; install community skills from [`skills.sh`](https://skills.sh); and manage providers, OAuth accounts, virtual keys, MCP servers, and projects — all from a fast static React SPA with zero server-side backend.
+
+---
 
 ## Requirements
 
-- Node 20+
-- A running `eay-gateway` (default `http://127.0.0.1:20129`). See
-  [eay-gateway getting started](../eay-gateway/docs/getting-started.md).
+- **Node.js 20+**
+- A running **`eay-gateway`** daemon (default `http://127.0.0.1:20129`).
 
-## Run
+```sh
+# Start eay-gateway allowing the workspace origin
+eay-gateway --port 20129 --console-origin http://localhost:3000
+```
+
+## Quick Start
 
 ```sh
 npm install
 npm run dev        # http://localhost:3000
 npm run lint       # tsc --noEmit
-npm test           # vitest run
-npm run build      # static bundle in dist/
+npm test           # vitest run (13 suites)
+npm run build      # production bundle in dist/
 npm run preview    # serve dist/
 ```
 
-Open **Gateway & Routing → Connection** to set the gateway URL, an admin token (if the gateway
-runs with `--admin-token`) and an optional virtual key (`gw-sk-…`) used for chat requests.
+Open **Gateway & Routing → Connection** to set your gateway base URL, optional admin token (when running `--admin-token`), and optional virtual key (`gw-sk-…`) for budgeted chat requests.
 
-If the browser is blocked by CORS, start the gateway with the workspace origin allowed, e.g.
-`eay-gateway --console-origin http://localhost:3000` (the empty-state screen has a copy button).
+---
 
-## Features
+## Key Features
 
-| Section | What it does |
-|---|---|
-| **Workspace** | Chat with modes (Vibe Code, Research, Writing, General), model/agent/team picker, reasoning effort, skills, MCP tools, attachments. Code blocks open in the **Canvas** (live HTML preview, diff view). |
-| **Files** panel | Browse the active project's folder through the gateway, edit files, see files changed by agents in real time, send a file to chat. |
-| **Agents & Teams** | Create agent profiles and team rosters, per-agent usage and latency. |
-| **Agent Tree** | Live subagent tree from `/gateway/events`, pending approvals, session scrubber. |
-| **Gateway & Routing** | Providers and OAuth logins, accounts and quotas, routing strategy, combos, virtual keys, MCP servers, projects, usage and cost analytics. |
+| Area | Highlights |
+| :--- | :--- |
+| **Workspace & Canvas** | Streaming chat across `/v1/chat/completions`, `/v1/responses`, and `/v1/messages`; live execution activity drawer (phases, routed model, tool calls, inline approvals, error recovery); auto-extracted **Canvas** artifacts with live HTML preview & diff view; reasoning effort & attachments. |
+| **Sidebar Projects & Sessions** | Drag-and-drop **orderable projects**, **Show/Hide** projects without deleting, **`All` / `Active` / `Hidden`** filters, and **live activity status dots** (`streaming`, `thinking`, `tool`, `approval`, `err`) per session and rolled up to project folders. |
+| **Project Files & Built-in Tools** | Browse & edit project files confined to the project root, watch real-time agent file edits, and give agents access to 10 built-in `eay_project` tools (`list_dir`, `find_files`, `read_file`, `grep`, `git_status`, `write_file`, `edit_file`, `move_file`, `delete_file`, `run_command`). |
+| **Agents, Teams & Skills** | Visual Agent Configuration (role presets, Tool Mode & Approval Gate, subagent pill budget, temperature slider, interactive Allow/Deny glob rules, wildcard `*` MCP + live tool discovery, Active/Paused toggle, Duplicate); Team Rosters; **Skills Marketplace (`skills.sh`)** with GitHub Stars/Forks stats, infinite scroll, responsive 2-column grid, and live **Markdown Preview**. |
+| **Agent Tree & Approvals** | Interactive subagent tree & timeline from `/gateway/events`, worker spawning with `parent_id` & virtual `api_key`, live `expires_at` approval countdowns, auto-pruning, and Web Audio chime alerts. |
+| **Gateway & Routing** | Provider brand icons, OAuth subscription logins & API keys, quota monitors, routing strategy & failover order, combos, virtual keys with budgets/policies, MCP connectors, projects, and usage/cost analytics. |
 
-Keyboard: `Ctrl/⌘+K` command palette · `Ctrl/⌘+B` sidebar · `Ctrl/⌘+.` canvas ·
-`Ctrl/⌘+Shift+K` appearance studio · `Ctrl/⌘+Shift+T` terminal mode.
+### Keyboard Shortcuts
 
-## Where data lives
+`Ctrl/⌘+K` Command Palette · `Ctrl/⌘+B` Toggle Sidebar · `Ctrl/⌘+.` Toggle Canvas · `Ctrl/⌘+Shift+K` Appearance Studio · `Ctrl/⌘+Shift+T` Terminal Mode
 
-| Data | Stored in |
-|---|---|
-| Gateway URL, admin token, virtual key | `localStorage` `eay_workspace_gateway_config_v1` |
-| Local chats (newest 60) | `localStorage` `eay_workspace_sessions_v1` |
-| Theme, custom themes, appearance | `localStorage` `eay_workspace_active_theme_v1`, `…_custom_themes_v1`, `…_appearance_v2` |
-| Projects, agents, keys, gateway sessions, usage | The gateway (`gateway.db`) |
+---
 
-The admin token sits in `localStorage` in plain text. Use the workspace only on a machine you
-trust, and point it at a gateway you run yourself.
+## Where Data Lives
 
-## Docs
+| Data | Stored In |
+| :--- | :--- |
+| Gateway URL, admin token, virtual key | `localStorage` (`eay_workspace_gateway_config_v1`) |
+| Local chats (newest 60) | `localStorage` (`eay_workspace_sessions_v1`) |
+| Sidebar project order & hidden projects | `localStorage` (`eay_project_order_v1`, `eay_hidden_projects_v1`) |
+| Themes, custom themes & appearance prefs | `localStorage` (`eay_workspace_active_theme_v1`, `…_custom_themes_v1`, `…_appearance_v2`) |
+| Projects, agents, teams, skills, keys, sessions, usage | `eay-gateway` (`gateway.db`) |
 
-- [Architecture & React conventions](docs/ARCHITECTURE.md): folder layout, data flow, and the
-  rules for adding code.
+> **Security note**: The optional admin token is stored in browser `localStorage`. Only run `eay-workspace` on a trusted machine pointed at your own local `eay-gateway`.
+
+---
+
+## Documentation
+
+- [Architecture & React Conventions](docs/ARCHITECTURE.md) — Folder layout, TanStack Query data flow, testing patterns, and coding rules.
+- [Features Guide](docs/features.md) — Detailed walkthrough of Workspace, Sidebar, Agents/Teams/Skills Marketplace, Agent Tree, and Gateway Console.
+- [Gateway Integration Reference](docs/gateway-integration.md) — Endpoints, headers, SSE event normalization, and built-in `eay_project` tools.
+- [Roadmap](docs/roadmap.md) — Shipped milestones and upcoming improvements.
+
+## Part of the `eay` Ecosystem
+
+- **`eay-gateway`** — High-performance Rust multi-provider AI gateway, router, MCP host, and agent runtime.
+- **`eay-workspace`** — Agentic IDE & chat workspace (this repo).
+- **`eay-battle`** — Local multi-model & multi-agent AI Battle Arena and benchmark suite.
