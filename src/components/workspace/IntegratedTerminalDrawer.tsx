@@ -1,12 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
+  Clipboard,
   Copy,
   CornerDownLeft,
   Loader2,
   Maximize2,
   Minimize2,
+  Play,
   Plus,
+  RotateCcw,
   Sparkles,
   Terminal,
   Trash2,
@@ -15,6 +18,7 @@ import {
 import { GatewayConfig } from '../../types/gateway';
 import { execProjectTerminal } from '../../lib/gateway/projects';
 import { renderAnsiText, stripAnsi } from '../../lib/ansiParser';
+import { ContextMenuEntry, useContextMenu } from '../ui/ContextMenuProvider';
 
 interface TerminalEntry {
   id: string;
@@ -68,6 +72,7 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
   onSendToChat,
   onCommandComplete,
 }) => {
+  const { openContextMenu } = useContextMenu();
   const [tabs, setTabs] = useState<TerminalTab[]>(() => [makeTab(1)]);
   const [activeTabId, setActiveTabId] = useState<string>(() => tabs[0].id);
   const [input, setInput] = useState('');
@@ -262,31 +267,240 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
     onSendToChat(`${prefix}\n\n\`\`\`\n${trimmedOut || '(no output)'}\n\`\`\``);
   };
 
+  const handlePasteIntoPrompt = async () => {
+    try {
+      const text = await navigator.clipboard?.readText();
+      if (!text) return;
+      setInput((prev) => `${prev}${text.replace(/\r?\n/g, ' ')}`);
+      requestAnimationFrame(() => inputRef.current?.focus());
+    } catch {
+      // Clipboard permission may be restricted
+    }
+  };
+
   const promptLabel = `${projectName || 'project'}${activeTab.cwd ? `/${activeTab.cwd}` : ''}`;
+
+  const handleTerminalContextMenu = (e: React.MouseEvent) => {
+    const selectedText = window.getSelection()?.toString() || '';
+    const items: ContextMenuEntry[] = [];
+
+    if (selectedText.trim()) {
+      items.push({
+        id: 'term-copy-selection',
+        label: 'Copy Selected Text',
+        shortcut: 'Ctrl+C',
+        icon: <Copy className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+        onSelect: () => {
+          void navigator.clipboard?.writeText(selectedText).catch(() => {});
+        },
+      });
+    }
+
+    items.push(
+      {
+        id: 'term-paste-prompt',
+        label: 'Paste into Prompt',
+        shortcut: 'Ctrl+V',
+        disabled: !canRun || isRunning,
+        icon: <Clipboard className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+        onSelect: () => handlePasteIntoPrompt(),
+      },
+      { type: 'separator', id: 'sep-term-1' },
+      {
+        id: 'term-new-tab',
+        label: 'New Terminal Tab',
+        icon: <Plus className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+        onSelect: handleAddTab,
+      },
+      {
+        id: 'term-clear',
+        label: 'Clear Terminal',
+        shortcut: 'Ctrl+L',
+        disabled: activeTab.entries.length === 0,
+        icon: <Trash2 className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+        onSelect: handleClear,
+      },
+      {
+        id: 'term-expand',
+        label: expanded ? 'Restore Terminal Height' : 'Expand Terminal Height',
+        icon: expanded ? (
+          <Minimize2 className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+        ) : (
+          <Maximize2 className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+        ),
+        onSelect: () => setExpanded((v) => !v),
+      }
+    );
+
+    if (canRun) {
+      items.push(
+        { type: 'separator', id: 'sep-term-quick' },
+        {
+          id: 'term-quick-git-status',
+          label: 'Run: git status',
+          disabled: isRunning,
+          icon: <Play className="w-3.5 h-3.5 text-[var(--terminal-prompt-arrow)]" />,
+          onSelect: () => void runCommand('git status'),
+        },
+        {
+          id: 'term-quick-ls',
+          label: 'Run: ls -la',
+          disabled: isRunning,
+          icon: <Play className="w-3.5 h-3.5 text-[var(--terminal-prompt-arrow)]" />,
+          onSelect: () => void runCommand('ls -la'),
+        },
+        {
+          id: 'term-quick-npm-test',
+          label: 'Run: npm test',
+          disabled: isRunning,
+          icon: <Play className="w-3.5 h-3.5 text-[var(--terminal-prompt-arrow)]" />,
+          onSelect: () => void runCommand('npm test'),
+        }
+      );
+    }
+
+    items.push(
+      { type: 'separator', id: 'sep-term-close' },
+      {
+        id: 'term-close',
+        label: 'Close Terminal',
+        shortcut: 'Ctrl+`',
+        icon: <X className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+        onSelect: onClose,
+      }
+    );
+
+    openContextMenu(e, {
+      title: 'Integrated Terminal',
+      subtitle: promptLabel,
+      headerIcon: <Terminal className="w-3.5 h-3.5 text-[var(--terminal-prompt-arrow)]" />,
+      items,
+    });
+  };
+
+  const handleEntryContextMenu = (e: React.MouseEvent, entry: TerminalEntry) => {
+    const failed = !entry.running && entry.exitCode !== 0;
+    const selectedText = window.getSelection()?.toString() || '';
+    const items: ContextMenuEntry[] = [];
+
+    if (selectedText.trim()) {
+      items.push({
+        id: 'entry-copy-sel',
+        label: 'Copy Selected Text',
+        shortcut: 'Ctrl+C',
+        icon: <Copy className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+        onSelect: () => {
+          void navigator.clipboard?.writeText(selectedText).catch(() => {});
+        },
+      });
+    }
+
+    items.push(
+      {
+        id: 'entry-copy-cmd',
+        label: 'Copy Command',
+        icon: <Copy className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+        onSelect: () => {
+          void navigator.clipboard?.writeText(entry.command).catch(() => {});
+        },
+      },
+      {
+        id: 'entry-copy-output',
+        label: 'Copy Command & Output',
+        icon: <Clipboard className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+        onSelect: () => handleCopyEntry(entry),
+      },
+      { type: 'separator', id: 'sep-entry-1' },
+      {
+        id: 'entry-rerun',
+        label: 'Re-run Command',
+        disabled: !canRun || isRunning,
+        icon: <RotateCcw className="w-3.5 h-3.5 text-[var(--terminal-prompt-arrow)]" />,
+        onSelect: () => void runCommand(entry.command),
+      },
+      {
+        id: 'entry-to-chat',
+        label: failed ? 'Ask Agent to Fix Error' : 'Send Output to Chat',
+        disabled: entry.running,
+        icon: <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" />,
+        onSelect: () => handleSendEntryToChat(entry, failed),
+      },
+      { type: 'separator', id: 'sep-entry-2' },
+      {
+        id: 'entry-clear',
+        label: 'Clear Terminal',
+        shortcut: 'Ctrl+L',
+        icon: <Trash2 className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+        onSelect: handleClear,
+      }
+    );
+
+    openContextMenu(e, {
+      title: entry.command,
+      subtitle: entry.running
+        ? 'Running…'
+        : `${entry.timedOut ? 'timeout' : `exit ${entry.exitCode}`} · ${entry.durationMs}ms`,
+      headerIcon: <Terminal className="w-3.5 h-3.5 text-[var(--terminal-prompt-arrow)]" />,
+      items,
+    });
+  };
+
+  const handleTabContextMenu = (e: React.MouseEvent, tab: TerminalTab) => {
+    openContextMenu(e, {
+      title: tab.title,
+      subtitle: tab.cwd || projectName || 'shell',
+      headerIcon: <Terminal className="w-3.5 h-3.5 text-[var(--terminal-prompt-arrow)]" />,
+      items: [
+        {
+          id: 'tab-new',
+          label: 'New Terminal Tab',
+          icon: <Plus className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+          onSelect: handleAddTab,
+        },
+        {
+          id: 'tab-clear',
+          label: 'Clear Tab Output',
+          disabled: tab.entries.length === 0,
+          icon: <Trash2 className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+          onSelect: () => updateTab(tab.id, (t) => ({ ...t, entries: [] })),
+        },
+        { type: 'separator', id: 'sep-tab-close' },
+        {
+          id: 'tab-close',
+          label: tabs.length <= 1 ? 'Close Terminal' : 'Close Tab',
+          danger: tabs.length > 1,
+          icon: <X className="w-3.5 h-3.5" />,
+          onSelect: () => handleCloseTab(tab.id),
+        },
+      ],
+    });
+  };
 
   return (
     <div
-      className={`shrink-0 border-t border-[var(--border-strong)] bg-[#0c0d10] text-zinc-200 flex flex-col transition-[height] duration-150 ${
+      onContextMenu={handleTerminalContextMenu}
+      className={`shrink-0 border-t border-[var(--border-strong)] bg-[var(--bg-code)] text-[var(--text-primary)] flex flex-col transition-[height] duration-150 ${
         expanded ? 'h-[440px]' : 'h-[260px]'
       }`}
     >
       {/* Header bar with tabs & actions */}
-      <div className="shrink-0 h-8 px-2 border-b border-zinc-800/90 bg-[#12141a] flex items-center justify-between gap-2 select-none">
+      <div className="terminal-drawer-header shrink-0 h-8 px-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between gap-2 select-none">
         <div className="flex items-center gap-1 min-w-0 overflow-x-auto">
-          <span className="inline-flex items-center gap-1.5 px-1.5 text-[11px] font-mono font-semibold text-zinc-300 shrink-0">
-            <Terminal className="w-3.5 h-3.5 text-emerald-400" />
+          <span className="inline-flex items-center gap-1.5 px-1.5 text-[11px] font-mono font-semibold text-[var(--text-primary)] shrink-0">
+            <Terminal className="w-3.5 h-3.5 text-[var(--terminal-prompt-arrow)]" />
             Terminal
           </span>
-          <span className="h-3.5 w-px bg-zinc-800 mx-0.5 shrink-0" />
+          <span className="h-3.5 w-px bg-[var(--border-subtle)] mx-0.5 shrink-0" />
           {tabs.map((tab) => {
             const active = tab.id === activeTab.id;
             return (
               <div
                 key={tab.id}
-                className={`group h-6 pl-2 pr-1 rounded text-[11px] font-mono inline-flex items-center gap-1 shrink-0 transition-colors ${
+                onContextMenu={(ev) => handleTabContextMenu(ev, tab)}
+                className={`group h-6 pl-2 pr-1 rounded-[var(--radius-sm)] text-[11px] font-mono inline-flex items-center gap-1 shrink-0 transition-colors border ${
                   active
-                    ? 'bg-zinc-800 text-zinc-100'
-                    : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50'
+                    ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border-[var(--border-strong)]'
+                    : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                 }`}
               >
                 <button
@@ -295,7 +509,7 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
                     setActiveTabId(tab.id);
                     setHistoryIdx(-1);
                   }}
-                  className="truncate max-w-[110px]"
+                  className="truncate max-w-[110px] cursor-pointer"
                 >
                   {tab.title}
                 </button>
@@ -303,7 +517,7 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
                   type="button"
                   onClick={() => handleCloseTab(tab.id)}
                   title="Close terminal tab"
-                  className="p-0.5 rounded text-zinc-500 hover:text-zinc-200"
+                  className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                 >
                   <X className="w-2.5 h-2.5" />
                 </button>
@@ -314,7 +528,7 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
             type="button"
             onClick={handleAddTab}
             title="New terminal tab"
-            className="p-1 rounded text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/60 shrink-0"
+            className="p-1 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] shrink-0 cursor-pointer"
           >
             <Plus className="w-3 h-3" />
           </button>
@@ -329,7 +543,7 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
                   type="button"
                   disabled={isRunning}
                   onClick={() => void runCommand(q)}
-                  className="px-1.5 py-0.5 rounded text-[10px] font-mono text-zinc-400 hover:text-zinc-100 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 disabled:opacity-40 transition-colors"
+                  className="px-1.5 py-0.5 rounded-[var(--radius-sm)] text-[10px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-hover)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] disabled:opacity-40 transition-colors cursor-pointer"
                 >
                   {q}
                 </button>
@@ -340,7 +554,7 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
             type="button"
             onClick={handleClear}
             title="Clear terminal (Ctrl+L)"
-            className="p-1 rounded text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/70"
+            className="p-1 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
           >
             <Trash2 className="w-3 h-3" />
           </button>
@@ -348,7 +562,7 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
             type="button"
             onClick={() => setExpanded((v) => !v)}
             title={expanded ? 'Restore height' : 'Expand terminal'}
-            className="p-1 rounded text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/70"
+            className="p-1 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
           >
             {expanded ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
           </button>
@@ -356,7 +570,7 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
             type="button"
             onClick={onClose}
             title="Close terminal (Ctrl+`)"
-            className="p-1 rounded text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/70"
+            className="p-1 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -370,40 +584,44 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
         className="flex-1 overflow-y-auto px-3 py-2 font-mono text-[11.5px] leading-relaxed space-y-2.5 cursor-text"
       >
         {!canRun ? (
-          <div className="text-zinc-400 text-[11px] py-2">
-            Attach a project folder in <span className="text-zinc-200 font-semibold">eay-gateway</span> to run interactive shell commands scoped to this project.
+          <div className="text-[var(--text-muted)] text-[11px] py-2">
+            Attach a project folder in <span className="text-[var(--text-primary)] font-semibold">eay-gateway</span> to run interactive shell commands scoped to this project.
           </div>
         ) : activeTab.entries.length === 0 ? (
-          <div className="text-zinc-500 text-[11px]">
-            Interactive project shell scoped to <span className="text-zinc-300">{promptLabel}</span>. Type a command and press Enter (supports <code className="text-zinc-300">cd</code>, <code className="text-zinc-300">↑/↓</code> history, <code className="text-zinc-300">Ctrl+L</code> clear).
+          <div className="text-[var(--text-muted)] text-[11px]">
+            Interactive project shell scoped to <span className="text-[var(--text-secondary)] font-medium">{promptLabel}</span>. Type a command and press Enter (supports <code className="text-[var(--text-primary)]">cd</code>, <code className="text-[var(--text-primary)]">↑/↓</code> history, <code className="text-[var(--text-primary)]">Ctrl+L</code> clear).
           </div>
         ) : (
           activeTab.entries.map((entry) => {
             const failed = !entry.running && entry.exitCode !== 0;
             return (
-              <div key={entry.id} className="group space-y-1">
+              <div
+                key={entry.id}
+                onContextMenu={(ev) => handleEntryContextMenu(ev, entry)}
+                className="group space-y-1 rounded-[var(--radius-sm)] px-1.5 py-1 -mx-1.5 hover:bg-[var(--bg-hover)]/45 transition-colors"
+              >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="text-emerald-400 shrink-0">➜</span>
-                    <span className="text-sky-400 shrink-0 truncate max-w-[200px]">
+                    <span className="text-[var(--terminal-prompt-arrow)] shrink-0">➜</span>
+                    <span className="text-[var(--terminal-prompt-path)] shrink-0 truncate max-w-[200px]">
                       {projectName || 'project'}
                       {entry.cwd ? `/${entry.cwd}` : ''}
                     </span>
-                    <span className="text-zinc-100 break-all">{entry.command}</span>
+                    <span className="text-[var(--text-primary)] font-medium break-all">{entry.command}</span>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     {entry.running ? (
-                      <span className="inline-flex items-center gap-1 text-[10px] text-amber-400">
+                      <span className="inline-flex items-center gap-1 text-[10px] text-amber-600 dark:text-amber-400">
                         <Loader2 className="w-3 h-3 animate-spin" />
                         running
                       </span>
                     ) : (
                       <>
                         <span
-                          className={`px-1.5 py-0.5 rounded text-[9.5px] tabular-nums ${
+                          className={`px-1.5 py-0.5 rounded-[var(--radius-sm)] text-[9.5px] tabular-nums border ${
                             failed
-                              ? 'bg-red-500/15 text-red-400 border border-red-500/30'
-                              : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                              ? 'bg-red-500/12 text-red-600 dark:text-red-400 border-red-500/30'
+                              : 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 border-emerald-500/25'
                           }`}
                         >
                           {entry.timedOut ? 'timeout' : `exit ${entry.exitCode}`} · {entry.durationMs}ms
@@ -415,10 +633,10 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
                             handleCopyEntry(entry);
                           }}
                           title="Copy output"
-                          className="p-1 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 opacity-0 group-hover:opacity-100 transition-opacity"
+                          className="p-1 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
                         >
                           {copiedId === entry.id ? (
-                            <Check className="w-3 h-3 text-emerald-400" />
+                            <Check className="w-3 h-3 text-[var(--terminal-prompt-arrow)]" />
                           ) : (
                             <Copy className="w-3 h-3" />
                           )}
@@ -430,10 +648,10 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
                             handleSendEntryToChat(entry, failed);
                           }}
                           title={failed ? 'Send error to chat so the agent can fix it' : 'Send output to chat'}
-                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-sans transition-colors ${
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[var(--radius-sm)] text-[10px] font-sans transition-colors cursor-pointer ${
                             failed
-                              ? 'bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 border border-amber-500/30'
-                              : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 opacity-0 group-hover:opacity-100'
+                              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 border border-amber-500/30'
+                              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] opacity-0 group-hover:opacity-100'
                           }`}
                         >
                           <Sparkles className="w-2.5 h-2.5" />
@@ -445,12 +663,12 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
                 </div>
 
                 {entry.stdout && (
-                  <pre className="whitespace-pre-wrap break-words text-zinc-200 pl-4 m-0">
+                  <pre className="whitespace-pre-wrap break-words text-[var(--text-primary)] pl-4 m-0">
                     {renderAnsiText(entry.stdout)}
                   </pre>
                 )}
                 {entry.stderr && (
-                  <pre className="whitespace-pre-wrap break-words text-red-300/95 pl-4 m-0">
+                  <pre className="whitespace-pre-wrap break-words text-[var(--terminal-stderr)] pl-4 m-0">
                     {renderAnsiText(entry.stderr)}
                   </pre>
                 )}
@@ -461,12 +679,12 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
       </div>
 
       {/* Prompt Input Bar */}
-      <div className="shrink-0 px-3 py-1.5 border-t border-zinc-800/90 bg-[#101217] flex items-center gap-2 font-mono text-[12px]">
-        <span className="text-emerald-400 shrink-0">➜</span>
-        <span className="text-sky-400 shrink-0 truncate max-w-[180px] text-[11px]">
+      <div className="shrink-0 px-3 py-1.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center gap-2 font-mono text-[12px]">
+        <span className="text-[var(--terminal-prompt-arrow)] shrink-0">➜</span>
+        <span className="text-[var(--terminal-prompt-path)] shrink-0 truncate max-w-[180px] text-[11px]">
           {promptLabel}
         </span>
-        <span className="text-zinc-500 shrink-0">$</span>
+        <span className="text-[var(--text-muted)] shrink-0">$</span>
         <input
           ref={inputRef}
           type="text"
@@ -481,7 +699,7 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
               ? 'Running command…'
               : 'Type a command (e.g. git status, npm test, ls -la)…'
           }
-          className="flex-1 bg-transparent text-zinc-100 placeholder:text-zinc-600 outline-none disabled:opacity-50"
+          className="flex-1 bg-transparent text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none disabled:opacity-50"
           autoComplete="off"
           spellCheck={false}
         />
@@ -490,7 +708,7 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
           disabled={!canRun || isRunning || !input.trim()}
           onClick={() => void runCommand(input)}
           title="Run command (Enter)"
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[10.5px] disabled:opacity-40 transition-colors"
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--border-subtle)] text-[var(--text-primary)] text-[10.5px] disabled:opacity-40 transition-colors cursor-pointer"
         >
           {isRunning ? <Loader2 className="w-3 h-3 animate-spin" /> : <CornerDownLeft className="w-3 h-3" />}
           Run
@@ -499,3 +717,4 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
     </div>
   );
 };
+

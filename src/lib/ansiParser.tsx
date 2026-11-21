@@ -16,30 +16,30 @@ export interface AnsiSegment {
 }
 
 const STANDARD_COLORS = [
-  '#3f3f46', // 0 black (readable on dark & light code backgrounds)
-  '#ef4444', // 1 red
-  '#22c55e', // 2 green
-  '#eab308', // 3 yellow
-  '#3b82f6', // 4 blue
-  '#c084fc', // 5 magenta
-  '#06b6d4', // 6 cyan
-  '#d4d4d8', // 7 white
+  'var(--ansi-black, #3f3f46)', // 0 black
+  'var(--ansi-red, #ef4444)', // 1 red
+  'var(--ansi-green, #22c55e)', // 2 green
+  'var(--ansi-yellow, #eab308)', // 3 yellow
+  'var(--ansi-blue, #3b82f6)', // 4 blue
+  'var(--ansi-magenta, #c084fc)', // 5 magenta
+  'var(--ansi-cyan, #06b6d4)', // 6 cyan
+  'var(--ansi-white, #d4d4d8)', // 7 white
 ];
 
 const BRIGHT_COLORS = [
-  '#71717a', // 0 bright black (gray)
-  '#f87171', // 1 bright red
-  '#4ade80', // 2 bright green
-  '#fde047', // 3 bright yellow
-  '#60a5fa', // 4 bright blue
-  '#e879f9', // 5 bright magenta
-  '#22d3ee', // 6 bright cyan
-  '#fafafa', // 7 bright white
+  'var(--ansi-bright-black, #71717a)', // 0 bright black (gray)
+  'var(--ansi-bright-red, #f87171)', // 1 bright red
+  'var(--ansi-bright-green, #4ade80)', // 2 bright green
+  'var(--ansi-bright-yellow, #fde047)', // 3 bright yellow
+  'var(--ansi-bright-blue, #60a5fa)', // 4 bright blue
+  'var(--ansi-bright-magenta, #e879f9)', // 5 bright magenta
+  'var(--ansi-bright-cyan, #22d3ee)', // 6 bright cyan
+  'var(--ansi-bright-white, #fafafa)', // 7 bright white
 ];
 
-/** Convert xterm 256-color index (0..255) to CSS hex color. */
+/** Convert xterm 256-color index (0..255) to CSS color. */
 function xterm256ToHex(n: number): string {
-  if (n < 0 || n > 255) return '#d4d4d8';
+  if (n < 0 || n > 255) return 'var(--text-primary)';
   if (n < 8) return STANDARD_COLORS[n];
   if (n < 16) return BRIGHT_COLORS[n - 8];
   if (n >= 232) {

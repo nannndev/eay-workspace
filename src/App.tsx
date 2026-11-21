@@ -17,7 +17,25 @@ import {
   renameGatewaySession,
   updateProject,
 } from './lib/gatewayClient';
-import { Check, ShieldAlert, Volume2, VolumeX, X } from 'lucide-react';
+import {
+  Check,
+  Command,
+  FolderOpen,
+  MessageSquarePlus,
+  Palette,
+  PanelLeft,
+  PanelRight,
+  RefreshCw,
+  ShieldAlert,
+  Terminal,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import {
+  ContextMenuPayload,
+  ContextMenuProvider,
+} from './components/ui/ContextMenuProvider';
 import {
   approvalRemainingSeconds,
   isApprovalActive,
@@ -277,7 +295,80 @@ export default function App() {
   const viewDuration =
     appearance.motionPreset === 'snappy' ? 0.12 : appearance.motionPreset === 'reduced' ? 0.01 : 0.18;
 
+  const getDefaultContextMenuPayload = useCallback((): ContextMenuPayload => ({
+    title: 'Eay Workspace',
+    subtitle: activeProject?.name || activeSession.title,
+    items: [
+      {
+        id: 'global-command-palette',
+        label: 'Command Palette',
+        shortcut: 'Ctrl+K',
+        icon: <Command className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+        onSelect: () => setCommandPaletteOpen(true),
+      },
+      {
+        id: 'global-new-chat',
+        label: 'New Chat Session',
+        icon: <MessageSquarePlus className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+        onSelect: () => newSession(activeSession?.mode || 'vibe', { projectId: activeProjectId }),
+      },
+      { type: 'separator', id: 'sep-global-panels' },
+      {
+        id: 'global-toggle-sidebar',
+        label: sidebarOpen ? 'Hide Sidebar' : 'Show Sidebar',
+        shortcut: 'Ctrl+B',
+        icon: <PanelLeft className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+        onSelect: () => setSidebarOpen((v) => !v),
+      },
+      {
+        id: 'global-toggle-files',
+        label: showFiles ? 'Hide Files Explorer' : 'Show Files Explorer',
+        icon: <FolderOpen className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+        onSelect: () => setShowFiles((v) => !v),
+      },
+      {
+        id: 'global-toggle-canvas',
+        label: showCanvas ? 'Hide Split Canvas' : 'Show Split Canvas',
+        shortcut: 'Ctrl+.',
+        icon: <PanelRight className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+        onSelect: () => setShowCanvas((v) => !v),
+      },
+      { type: 'separator', id: 'sep-global-appearance' },
+      {
+        id: 'global-theme-studio',
+        label: 'Theme & Appearance Studio',
+        shortcut: 'Ctrl+Shift+K',
+        icon: <Palette className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+        onSelect: () => setThemeModalOpen(true),
+      },
+      {
+        id: 'global-terminal-ui-mode',
+        label: theme.isTerminal ? 'Switch to Standard UI' : 'Switch to Terminal UI',
+        shortcut: 'Ctrl+Shift+T',
+        icon: <Terminal className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+        onSelect: () => theme.toggleTerminalMode(),
+      },
+      {
+        id: 'global-refresh-gateway',
+        label: 'Refresh Gateway State',
+        icon: <RefreshCw className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+        onSelect: () => void refreshAll(),
+      },
+    ],
+  }), [
+    activeProject?.name,
+    activeProjectId,
+    activeSession.mode,
+    activeSession.title,
+    refreshAll,
+    showCanvas,
+    showFiles,
+    sidebarOpen,
+    theme,
+  ]);
+
   return (
+    <ContextMenuProvider getDefaultPayload={getDefaultContextMenuPayload}>
     <div className="h-screen w-screen flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <AnimatePresence initial={false}>
         {sidebarOpen && (
@@ -601,5 +692,6 @@ export default function App() {
         )}
       </AnimatePresence>
     </div>
+    </ContextMenuProvider>
   );
 }

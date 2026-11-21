@@ -1,10 +1,21 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Command, FolderOpen, Palette, PanelLeftOpen, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import {
+  Command,
+  Copy,
+  FolderOpen,
+  LayoutPanelTop,
+  Palette,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
+  Terminal,
+} from 'lucide-react';
 import { NavSection } from '../../types/gateway';
 import { AppearancePreferences, ThemeTransitionPattern, WorkspaceTheme } from '../../types/theme';
 import { EayLogo } from '../EayLogo';
 import { ThemeSwitcherDropdown } from '../ThemeSwitcherDropdown';
+import { useContextMenu } from '../ui/ContextMenuProvider';
 
 const SECTION_TITLES: Record<Exclude<NavSection, 'workspace'>, string> = {
   agents: 'Agents & Teams',
@@ -46,8 +57,88 @@ interface AppTopBarProps {
 
 export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
   const { navSection } = props;
+  const { openContextMenu } = useContextMenu();
+
+  const handleHeaderContextMenu = (e: React.MouseEvent<HTMLElement>) => {
+    const titleLabel = navSection === 'workspace' ? props.sessionTitle : SECTION_TITLES[navSection];
+    openContextMenu(e, {
+      title: 'Top Bar',
+      subtitle: props.projectName ? `${props.projectName} / ${titleLabel}` : titleLabel,
+      headerIcon: <LayoutPanelTop className="w-3.5 h-3.5 text-[var(--accent)]" />,
+      items: [
+        {
+          id: 'topbar-command',
+          label: 'Open Command Palette',
+          shortcut: 'Ctrl+K',
+          icon: <Command className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+          onSelect: props.onOpenCommandPalette,
+        },
+        {
+          id: 'topbar-copy-title',
+          label: 'Copy Current Title',
+          icon: <Copy className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+          onSelect: () => {
+            const full = props.projectName ? `${props.projectName} / ${titleLabel}` : titleLabel;
+            void navigator.clipboard?.writeText(full).catch(() => {});
+          },
+        },
+        { type: 'separator', id: 'sep-topbar-panels' },
+        ...(!props.sidebarOpen
+          ? [
+              {
+                id: 'topbar-open-sidebar',
+                label: 'Expand Sidebar',
+                shortcut: 'Ctrl+B',
+                icon: <PanelLeftOpen className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+                onSelect: props.onOpenSidebar,
+              },
+            ]
+          : []),
+        {
+          id: 'topbar-toggle-files',
+          label: props.showFiles ? 'Hide Files Explorer' : 'Show Files Explorer',
+          icon: <FolderOpen className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+          onSelect: props.onToggleFiles,
+        },
+        ...(navSection === 'workspace'
+          ? [
+              {
+                id: 'topbar-toggle-canvas',
+                label: props.showCanvas ? 'Hide Split Canvas' : 'Show Split Canvas',
+                shortcut: 'Ctrl+.',
+                icon: props.showCanvas ? (
+                  <PanelRightClose className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                ) : (
+                  <PanelRightOpen className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                ),
+                onSelect: props.onToggleCanvas,
+              },
+            ]
+          : []),
+        { type: 'separator', id: 'sep-topbar-theme' },
+        {
+          id: 'topbar-theme-studio',
+          label: 'Theme & Appearance Studio',
+          shortcut: 'Ctrl+Shift+K',
+          icon: <Palette className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+          onSelect: props.onOpenThemeStudio,
+        },
+        {
+          id: 'topbar-terminal-mode',
+          label: props.isTerminal ? 'Switch to Standard UI' : 'Switch to Terminal UI',
+          shortcut: 'Ctrl+Shift+T',
+          icon: <Terminal className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+          onSelect: () => props.onToggleTerminalMode({ x: e.clientX, y: e.clientY }),
+        },
+      ],
+    });
+  };
+
   return (
-    <header className="h-13 px-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between gap-6 shrink-0">
+    <header
+      onContextMenu={handleHeaderContextMenu}
+      className="h-13 px-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between gap-6 shrink-0"
+    >
       {/* Breadcrumb */}
       <div className="flex items-center gap-2.5 min-w-0">
         <AnimatePresence initial={false}>

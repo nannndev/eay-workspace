@@ -636,4 +636,77 @@ html[data-icon-style="monochrome"] {
   --icon-file-md: var(--text-muted);
 }
 
+/* Theme-adaptive Terminal & ANSI palette (Light mode defaults: WCAG AA on light --bg-code) */
+:root {
+  --terminal-prompt-arrow: #059669;
+  --terminal-prompt-path: #0284c7;
+  --terminal-stderr: #dc2626;
+  --ansi-black: #27272a;
+  --ansi-red: #dc2626;
+  --ansi-green: #15803d;
+  --ansi-yellow: #b45309;
+  --ansi-blue: #1d4ed8;
+  --ansi-magenta: #7e22ce;
+  --ansi-cyan: #0e7490;
+  --ansi-white: #52525b;
+  --ansi-bright-black: #71717a;
+  --ansi-bright-red: #ef4444;
+  --ansi-bright-green: #16a34a;
+  --ansi-bright-yellow: #d97706;
+  --ansi-bright-blue: #2563eb;
+  --ansi-bright-magenta: #9333ea;
+  --ansi-bright-cyan: #0891b2;
+  --ansi-bright-white: #18181b;
+}
 
+/* Dark mode Terminal & ANSI palette (luminous contrast on deep dark --bg-code) */
+.dark {
+  --terminal-prompt-arrow: #34d399;
+  --terminal-prompt-path: #38bdf8;
+  --terminal-stderr: #fca5a5;
+  --ansi-black: #52525b;
+  --ansi-red: #ef4444;
+  --ansi-green: #22c55e;
+  --ansi-yellow: #eab308;
+  --ansi-blue: #3b82f6;
+  --ansi-magenta: #c084fc;
+  --ansi-cyan: #06b6d4;
+  --ansi-white: #d4d4d8;
+  --ansi-bright-black: #71717a;
+  --ansi-bright-red: #f87171;
+  --ansi-bright-green: #4ade80;
+  --ansi-bright-yellow: #fde047;
+  --ansi-bright-blue: #60a5fa;
+  --ansi-bright-magenta: #e879f9;
+  --ansi-bright-cyan: #22d3ee;
+  --ansi-bright-white: #fafafa;
+}
+
+/* Colorful theme harmony for Integrated Terminal header & Custom Context Menus */
+html[data-theme-colorful="true"] .terminal-drawer-header {
+  background-image: linear-gradient(
+    90deg,
+    var(--accent-soft) 0%,
+    transparent 42%,
+    var(--accent-secondary-soft) 100%
+  );
+}
+
+.custom-context-menu {
+  box-shadow:
+    0 12px 32px -8px rgba(0, 0, 0, 0.22),
+    0 2px 8px -2px rgba(0, 0, 0, 0.12);
+}
+
+.dark .custom-context-menu {
+  box-shadow:
+    0 18px 42px -10px rgba(0, 0, 0, 0.62),
+    0 4px 12px -2px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+html[data-theme-colorful="true"] .custom-context-menu {
+  box-shadow:
+    0 16px 38px -10px var(--accent-glow),
+    0 6px 18px -4px rgba(0, 0, 0, 0.22);
+}
