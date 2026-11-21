@@ -15,6 +15,7 @@ import {
   getProjectDetail,
   getProjectUsage,
 } from '../lib/gatewayClient';
+import { ProviderIcon } from './ProviderIcon';
 
 interface UsageProjectsPanelProps {
   config: GatewayConfig;
@@ -280,12 +281,12 @@ export const UsageProjectsPanel: React.FC<UsageProjectsPanelProps> = ({
       {/* Project Detail & Usage Inspector Modal */}
       {inspectingProject && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-[2px] p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-[3px] p-4 animate-modal-backdrop"
           onClick={() => setInspectingProject(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl max-h-[84vh] flex flex-col rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] overflow-hidden"
+            className="w-full max-w-2xl max-h-[84vh] flex flex-col rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] overflow-hidden animate-modal-panel"
           >
             <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--border-subtle)]">
               <div>
@@ -445,7 +446,12 @@ export const UsageProjectsPanel: React.FC<UsageProjectsPanelProps> = ({
                         {new Date(row.ts * 1000).toLocaleTimeString()}
                       </td>
                       <td className="px-3.5 py-2 text-[var(--text-primary)] whitespace-nowrap">
-                        {row.provider}/{row.model}
+                        <span className="inline-flex items-center gap-1.5">
+                          <ProviderIcon value={row.provider || row.model} size={13} />
+                          <span>
+                            {row.provider}/{row.model}
+                          </span>
+                        </span>
                       </td>
                       <td className="px-3.5 py-2 text-[var(--text-secondary)] whitespace-nowrap">
                         {[row.agent, row.team, row.key_name].filter(Boolean).join(' · ') || '—'}

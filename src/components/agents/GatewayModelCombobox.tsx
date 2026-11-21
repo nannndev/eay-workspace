@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Check, ChevronDown, Layers, Search, Sparkles } from 'lucide-react';
 import { GatewayModel, GatewayProvider } from '../../types/gateway';
+import { ProviderIcon } from '../ProviderIcon';
 
 interface GatewayModelComboboxProps {
   value: string;
@@ -162,6 +163,9 @@ export const GatewayModelCombobox: React.FC<GatewayModelComboboxProps> = ({
   return (
     <div ref={containerRef} className="relative">
       <div className="relative flex items-center">
+        <span className="absolute left-2.5 pointer-events-none flex items-center">
+          <ProviderIcon value={value} size={13} />
+        </span>
         <input
           type="text"
           value={value}
@@ -175,7 +179,7 @@ export const GatewayModelCombobox: React.FC<GatewayModelComboboxProps> = ({
             setOpen(true);
           }}
           placeholder="auto, auto/coding, or provider/model"
-          className="w-full pl-3 pr-8 py-2 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+          className="w-full pl-8 pr-8 py-2 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
         />
         <button
           type="button"
@@ -253,6 +257,7 @@ export const GatewayModelCombobox: React.FC<GatewayModelComboboxProps> = ({
                         }`}
                       >
                         <div className="min-w-0 flex items-center gap-2">
+                          <ProviderIcon value={opt.id} size={13} />
                           <span
                             className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                               opt.connected ? 'bg-emerald-400' : 'bg-[var(--border-strong)]'

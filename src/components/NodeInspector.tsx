@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
@@ -21,8 +21,11 @@ import {
 } from 'lucide-react';
 import {
   GatewaySubagentRun,
+  GatewayVirtualKey,
 } from '../types/gateway';
+import { approvalRemainingSeconds, isApprovalActive } from '../lib/approvalTimer';
 import { LatencyHeartbeat } from './LatencyHeartbeat';
+import { CustomSelect } from './CustomSelect';
 import {
   NodeState,
   TreeViewMode,
@@ -64,6 +67,12 @@ interface NodeInspectorProps {
   loadingDetail: boolean;
   spawnPrompt: string;
   setSpawnPrompt: (v: string) => void;
+  spawnParentId?: string;
+  setSpawnParentId?: (v: string) => void;
+  spawnApiKey?: string;
+  setSpawnApiKey?: (v: string) => void;
+  virtualKeys?: GatewayVirtualKey[];
+  subagentTree?: GatewaySubagentRun[];
   spawning: boolean;
   spawnNotice: string;
   focusNode: (id: string) => void;
@@ -92,6 +101,12 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
   loadingDetail,
   spawnPrompt,
   setSpawnPrompt,
+  spawnParentId = '',
+  setSpawnParentId,
+  spawnApiKey = '',
+  setSpawnApiKey,
+  virtualKeys = [],
+  subagentTree = [],
   spawning,
   spawnNotice,
   focusNode,
@@ -103,6 +118,13 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
   handleDeleteRun,
   handleSpawnSubagent,
 }) => {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (!selectedNode?.approval) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [selectedNode?.approval]);
   return (
     <AnimatePresence>
       {inspectorOpen && selectedNode && (
@@ -273,10 +295,26 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
                 )}
 
                 {/* Pending Tool Approval Box */}
-                {selectedNode.approval && (
+                {selectedNode.approval && isApprovalActive(selectedNode.approval, nowMs) && (
                   <div className="p-3 rounded-[var(--radius-sm)] border border-amber-500/45 bg-[var(--bg-canvas)] space-y-2.5">
-                    <div className="font-semibold text-amber-400">
-                      Tool Call Awaiting Approval
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="font-semibold text-amber-400">
+                        Tool Call Awaiting Approval
+                      </div>
+                      {(() => {
+                        const rem = approvalRemainingSeconds(selectedNode.approval, nowMs);
+                        return rem !== null ? (
+                          <span
+                            className={`px-1.5 py-0.5 rounded font-mono text-[10px] tabular-nums ${
+                              rem <= 15
+                                ? 'bg-red-500/20 text-red-300 animate-pulse'
+                                : 'bg-amber-500/15 text-amber-300'
+                            }`}
+                          >
+                            {rem}s left
+                          </span>
+                        ) : null;
+                      })()}
                     </div>
                     <div className="font-mono text-[var(--text-primary)]">
                       {selectedNode.approval.tool}
@@ -421,6 +459,46 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
                     <Terminal className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                     <span>Dispatch Task to {selectedNode.name}</span>
                   </div>
+                  {(setSpawnParentId || setSpawnApiKey) && (
+                    <div className="space-y-1.5">
+                      {setSpawnParentId && subagentTree.length > 0 && (
+                        <CustomSelect
+                          mono
+                          size="sm"
+                          value={spawnParentId || (!selectedNode.isSimulated && selectedNode.runId ? selectedNode.runId : '')}
+                          onChange={setSpawnParentId}
+                          options={[
+                            { value: '', label: 'Parent: root (top-level run)' },
+                            ...subagentTree.map((r) => ({
+                              value: r.id,
+                              label: `Parent: ${r.agent || r.role || r.id} (${r.id.slice(0, 10)})`,
+                            })),
+                          ]}
+                        />
+                      )}
+                      {setSpawnApiKey && (
+                        <input
+                          type="text"
+                          value={spawnApiKey}
+                          onChange={(e) => setSpawnApiKey(e.target.value)}
+                          list="inspector-vkeys-list"
+                          placeholder="Optional api_key (gw-sk-… budget key)"
+                          className="w-full px-2.5 py-1 text-[11px] font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)]"
+                        />
+                      )}
+                      {virtualKeys.length > 0 && (
+                        <datalist id="inspector-vkeys-list">
+                          {virtualKeys
+                            .filter((k) => k.enabled && k.key)
+                            .map((k) => (
+                              <option key={k.id} value={k.key}>
+                                {k.name}
+                              </option>
+                            ))}
+                        </datalist>
+                      )}
+                    </div>
+                  )}
                   <textarea
                     value={spawnPrompt}
                     onChange={(e) => setSpawnPrompt(e.target.value)}

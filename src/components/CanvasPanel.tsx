@@ -21,6 +21,7 @@ import { DiffViewer } from './DiffViewer';
 import { detectLanguage, renderHighlightedLine } from '../lib/codeHighlighter';
 import { computeLineDiff, getDiffStats } from '../lib/diffEngine';
 import { renderFileIcon } from './FileEditorModal';
+import { CustomSelect } from './CustomSelect';
 
 interface CanvasPanelProps {
   mode: WorkspaceMode;
@@ -280,22 +281,23 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
                 aria-label="Artifact filename"
                 className="w-36 px-2 py-1 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
               />
-              <select
+              <CustomSelect
+                size="sm"
                 value={active.kind}
-                onChange={(e) => {
-                  const kind = e.target.value as CanvasArtifact['kind'];
+                onChange={(val) => {
+                  const kind = val as CanvasArtifact['kind'];
                   onUpdateArtifact(active.id, {
                     kind,
                     language: kind === 'html' ? 'html' : kind === 'markdown' ? 'markdown' : active.language,
                   });
                 }}
-                aria-label="Artifact type"
-                className="px-2 py-1 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-secondary)] outline-none"
-              >
-                <option value="code">Code</option>
-                <option value="html">HTML</option>
-                <option value="markdown">Markdown</option>
-              </select>
+                ariaLabel="Artifact type"
+                options={[
+                  { value: 'code', label: 'Code' },
+                  { value: 'html', label: 'HTML' },
+                  { value: 'markdown', label: 'Markdown' },
+                ]}
+              />
             </div>
 
             <div className="flex items-center gap-1 shrink-0 flex-wrap">

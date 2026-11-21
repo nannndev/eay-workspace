@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useGateway } from '../hooks/useGatewayConnection';
 import {
   useAgents,
@@ -16,34 +17,162 @@ import {
 import {
   Bot,
   ChevronDown,
+  Copy,
   Crown,
+  FolderGit2,
+  Globe,
+  Loader2,
   MessageSquarePlus,
   Pencil,
   Play,
   Plus,
+  Power,
+  RefreshCw,
   Search,
   Shield,
   Sparkles,
   Trash2,
-  Upload,
   Users,
   Wrench,
   X,
 } from 'lucide-react';
-import { GatewayAgent, GatewaySkill, GatewayTeam, ToolPolicy } from '../types/gateway';
+import { GatewayAgent, GatewayTeam, ToolPolicy } from '../types/gateway';
 import { GatewayAgentStats } from './GatewayAgentStats';
 import { GatewayModelCombobox } from './agents/GatewayModelCombobox';
+import { SkillsPanel } from './agents/SkillsPanel';
+import { ProviderIcon } from './ProviderIcon';
+import { CustomSelect } from './CustomSelect';
 import {
   deleteAgent,
-  deleteSkill,
   deleteTeam,
   linkTeamToProject,
+  listMcpServerTools,
   saveTeam,
   spawnSubagent,
-  toggleSkill,
+  toggleAgent,
   upsertAgent,
-  upsertSkill,
 } from '../lib/gatewayClient';
+
+const BUILTIN_PROJECT_TOOLS: Array<{
+  pattern: string;
+  label: string;
+  readOnly: boolean;
+  desc: string;
+}> = [
+  {
+    pattern: 'eay_project/*',
+    label: 'eay_project/* (all project tools)',
+    readOnly: false,
+    desc: 'All built-in project workspace tools',
+  },
+  {
+    pattern: 'eay_project/read_file',
+    label: 'read_file',
+    readOnly: true,
+    desc: 'Read project text files',
+  },
+  {
+    pattern: 'eay_project/list_dir',
+    label: 'list_dir',
+    readOnly: true,
+    desc: 'List project directory contents',
+  },
+  {
+    pattern: 'eay_project/grep',
+    label: 'grep',
+    readOnly: true,
+    desc: 'Search text across project files',
+  },
+  {
+    pattern: 'eay_project/write_file',
+    label: 'write_file',
+    readOnly: false,
+    desc: 'Create or overwrite project files',
+  },
+  {
+    pattern: 'eay_project/edit_file',
+    label: 'edit_file',
+    readOnly: false,
+    desc: 'Replace exact snippet in project file',
+  },
+];
+
+const SAFETY_DENY_PRESETS: Array<{ pattern: string; label: string }> = [
+  { pattern: 'eay_project/write_file', label: 'Block write_file' },
+  { pattern: 'eay_project/edit_file', label: 'Block edit_file' },
+  { pattern: '*delete*', label: 'Block *delete*' },
+  { pattern: '*drop*', label: 'Block *drop*' },
+  { pattern: '*remove*', label: 'Block *remove*' },
+  { pattern: '*exec*', label: 'Block *exec*' },
+];
+
+const AGENT_ROLE_PRESETS = [
+  {
+    id: 'builder',
+    label: 'Builder / Coder',
+    name: 'builder',
+    model: 'auto/coding',
+    description: 'Full-stack implementation & test specialist',
+    personality:
+      'Write clean, minimal, well-tested code matching project conventions. Verify builds after edits.',
+    mode: 'all' as const,
+    approval: 'manual_for_writes' as const,
+    maxSubagents: 3,
+    temperature: 0.2,
+  },
+  {
+    id: 'reviewer',
+    label: 'Code Reviewer',
+    name: 'reviewer',
+    model: 'auto/reasoning',
+    description: 'Read-only code & architecture auditor',
+    personality:
+      'Audit diffs carefully for edge cases, security issues, and regressions. Be concise and direct.',
+    mode: 'read_only' as const,
+    approval: 'auto' as const,
+    maxSubagents: 0,
+    temperature: 0.1,
+  },
+  {
+    id: 'researcher',
+    label: 'Researcher',
+    name: 'researcher',
+    model: 'auto',
+    description: 'Deep codebase & documentation researcher',
+    personality:
+      'Investigate thoroughly, cite exact file paths and symbols, and summarize trade-offs clearly.',
+    mode: 'read_only' as const,
+    approval: 'auto' as const,
+    maxSubagents: 2,
+    temperature: 0.3,
+  },
+  {
+    id: 'lead',
+    label: 'Architect / Lead',
+    name: 'lead',
+    model: 'auto/reasoning',
+    description: 'System architect & multi-agent task coordinator',
+    personality:
+      'Break complex goals into clear subtasks, delegate to specialist agents via eay_delegate, and synthesize verified results.',
+    mode: 'all' as const,
+    approval: 'manual_for_writes' as const,
+    maxSubagents: 5,
+    temperature: 0.2,
+  },
+  {
+    id: 'writer',
+    label: 'Docs & UX Writer',
+    name: 'writer',
+    model: 'auto',
+    description: 'Technical documentation & UX copy specialist',
+    personality:
+      'Produce clear, structured markdown documentation, API guides, and concise UI microcopy.',
+    mode: 'all' as const,
+    approval: 'manual_for_writes' as const,
+    maxSubagents: 0,
+    temperature: 0.5,
+  },
+];
 
 interface AgentsTeamsViewProps {
   onLaunchAgentSession: (model: string, teamId?: string | null) => void;
@@ -83,7 +212,8 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
   const [runPrompt, setRunPrompt] = useState('');
   const [dispatchingRun, setDispatchingRun] = useState(false);
 
-  // Agent form state
+  // Agent form state (collapsed by default — opens on "+ New Agent", Edit, Duplicate, or Template)
+  const [agentFormOpen, setAgentFormOpen] = useState(false);
   const [editingAgentName, setEditingAgentName] = useState<string | null>(null);
   const [agentName, setAgentName] = useState('');
   const [agentDesc, setAgentDesc] = useState('');
@@ -91,27 +221,29 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
   const [agentPersonality, setAgentPersonality] = useState('');
   const [agentTemp, setAgentTemp] = useState(0.3);
   const [agentMaxTokens, setAgentMaxTokens] = useState('');
+  const [agentEnabled, setAgentEnabled] = useState(true);
   const [agentSkills, setAgentSkills] = useState<string[]>([]);
   const [agentMcp, setAgentMcp] = useState<string[]>([]);
   const [policyMode, setPolicyMode] = useState<NonNullable<ToolPolicy['mode']>>('all');
   const [policyApproval, setPolicyApproval] =
     useState<NonNullable<ToolPolicy['approval']>>('auto');
   const [maxSubagents, setMaxSubagents] = useState(0);
-  const [policyAllow, setPolicyAllow] = useState('');
-  const [policyDeny, setPolicyDeny] = useState('');
+  const [policyAllowList, setPolicyAllowList] = useState<string[]>([]);
+  const [policyDenyList, setPolicyDenyList] = useState<string[]>([]);
+  const [customAllowInput, setCustomAllowInput] = useState('');
+  const [customDenyInput, setCustomDenyInput] = useState('');
   const [advancedPolicyOpen, setAdvancedPolicyOpen] = useState(false);
+  const [discoveredMcpTools, setDiscoveredMcpTools] = useState<
+    Record<string, Array<{ name: string; description?: string }>>
+  >({});
+  const [loadingMcpServer, setLoadingMcpServer] = useState<string | null>(null);
 
-  // Team form state
+  // Team form state (collapsed by default — opens on "+ New Roster" or Edit)
+  const [teamFormOpen, setTeamFormOpen] = useState(false);
   const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
   const [teamName, setTeamName] = useState('');
   const [teamLead, setTeamLead] = useState('');
   const [teamMembers, setTeamMembers] = useState<string[]>([]);
-
-  // Skill form state
-  const [editingSkillName, setEditingSkillName] = useState<string | null>(null);
-  const [skillName, setSkillName] = useState('');
-  const [skillDesc, setSkillDesc] = useState('');
-  const [skillPrompt, setSkillPrompt] = useState('');
 
   const filteredAgents = useMemo(() => {
     const q = agentSearch.trim().toLowerCase();
@@ -125,6 +257,7 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
   }, [agents, agentSearch]);
 
   const resetAgentForm = () => {
+    setAgentFormOpen(false);
     setEditingAgentName(null);
     setAgentName('');
     setAgentDesc('');
@@ -132,41 +265,87 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
     setAgentPersonality('');
     setAgentTemp(0.3);
     setAgentMaxTokens('');
+    setAgentEnabled(true);
     setAgentSkills([]);
     setAgentMcp([]);
     setPolicyMode('all');
     setPolicyApproval('auto');
     setMaxSubagents(0);
-    setPolicyAllow('');
-    setPolicyDeny('');
+    setPolicyAllowList([]);
+    setPolicyDenyList([]);
+    setCustomAllowInput('');
+    setCustomDenyInput('');
     setAdvancedPolicyOpen(false);
   };
 
-  const loadAgentIntoForm = (ag: GatewayAgent) => {
-    setEditingAgentName(ag.name);
-    setAgentName(ag.name);
+  const openNewAgentForm = () => {
+    resetAgentForm();
+    setAgentFormOpen(true);
+  };
+
+  const loadAgentIntoForm = (ag: GatewayAgent, asDuplicate = false) => {
+    const nextName = asDuplicate ? `${ag.name}-copy` : ag.name;
+    setEditingAgentName(asDuplicate ? null : ag.name);
+    setAgentName(nextName);
     setAgentDesc(ag.description || '');
     setAgentModel(ag.model || 'auto');
     setAgentPersonality(ag.personality || '');
     setAgentTemp(ag.temperature ?? 0.3);
     setAgentMaxTokens(ag.max_tokens ? String(ag.max_tokens) : '');
+    setAgentEnabled(ag.enabled ?? true);
     setAgentSkills(ag.skills || []);
     setAgentMcp(ag.mcp || []);
     setPolicyMode(ag.tool_policy?.mode || 'all');
     setPolicyApproval(ag.tool_policy?.approval || 'auto');
     setMaxSubagents(ag.tool_policy?.max_subagents ?? 0);
-    const allowStr = (ag.tool_policy?.allow || []).join(', ');
-    const denyStr = (ag.tool_policy?.deny || []).join(', ');
-    setPolicyAllow(allowStr);
-    setPolicyDeny(denyStr);
-    setAdvancedPolicyOpen(Boolean(allowStr || denyStr));
+    const allowItems = ag.tool_policy?.allow || [];
+    const denyItems = ag.tool_policy?.deny || [];
+    setPolicyAllowList(allowItems);
+    setPolicyDenyList(denyItems);
+    setCustomAllowInput('');
+    setCustomDenyInput('');
+    setAdvancedPolicyOpen(allowItems.length > 0 || denyItems.length > 0);
+    setAgentFormOpen(true);
+  };
+
+  const handleDiscoverMcpTools = async (serverName: string) => {
+    if (!isConnected) return;
+    setLoadingMcpServer(serverName);
+    try {
+      const tools = await listMcpServerTools(config, serverName);
+      setDiscoveredMcpTools((prev) => ({ ...prev, [serverName]: tools }));
+      setAdvancedPolicyOpen(true);
+    } catch (err) {
+      setStatusMsg(
+        err instanceof Error ? err.message : `Failed to discover tools for MCP '${serverName}'.`
+      );
+    } finally {
+      setLoadingMcpServer(null);
+    }
+  };
+
+  const togglePatternInList = (
+    pattern: string,
+    setter: React.Dispatch<React.SetStateAction<string[]>>
+  ) => {
+    const trimmed = pattern.trim();
+    if (!trimmed) return;
+    setter((prev) =>
+      prev.includes(trimmed) ? prev.filter((p) => p !== trimmed) : [...prev, trimmed]
+    );
   };
 
   const resetTeamForm = () => {
+    setTeamFormOpen(false);
     setEditingTeamId(null);
     setTeamName('');
     setTeamLead('');
     setTeamMembers([]);
+  };
+
+  const openNewTeamForm = () => {
+    resetTeamForm();
+    setTeamFormOpen(true);
   };
 
   const loadTeamIntoForm = (tm: GatewayTeam) => {
@@ -174,6 +353,7 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
     setTeamName(tm.name);
     setTeamLead(tm.lead);
     setTeamMembers(tm.members);
+    setTeamFormOpen(true);
   };
 
   const applyAgentTemplate = (preset: {
@@ -184,29 +364,21 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
     mode: NonNullable<ToolPolicy['mode']>;
     approval: NonNullable<ToolPolicy['approval']>;
     maxSubagents: number;
+    temperature?: number;
   }) => {
-    setEditingAgentName(null);
-    setAgentName(preset.name);
+    if (!editingAgentName) {
+      setAgentName(preset.name);
+    }
     setAgentModel(preset.model);
     setAgentDesc(preset.description);
     setAgentPersonality(preset.personality);
     setPolicyMode(preset.mode);
     setPolicyApproval(preset.approval);
     setMaxSubagents(preset.maxSubagents);
-  };
-
-  const resetSkillForm = () => {
-    setEditingSkillName(null);
-    setSkillName('');
-    setSkillDesc('');
-    setSkillPrompt('');
-  };
-
-  const loadSkillIntoForm = (sk: GatewaySkill) => {
-    setEditingSkillName(sk.name);
-    setSkillName(sk.name);
-    setSkillDesc(sk.description || '');
-    setSkillPrompt(sk.prompt || '');
+    if (preset.temperature !== undefined) {
+      setAgentTemp(preset.temperature);
+    }
+    setAgentFormOpen(true);
   };
 
   const handleSaveAgent = async (e: React.FormEvent) => {
@@ -215,14 +387,16 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
     setBusy(true);
     setStatusMsg('');
     try {
-      const allowList = policyAllow
+      const pendingAllow = customAllowInput
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
-      const denyList = policyDeny
+      const pendingDeny = customDenyInput
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
+      const allowList = Array.from(new Set([...policyAllowList, ...pendingAllow]));
+      const denyList = Array.from(new Set([...policyDenyList, ...pendingDeny]));
       const parsedMaxTokens = agentMaxTokens.trim() ? Number(agentMaxTokens) : undefined;
       await upsertAgent(config, {
         name: agentName.trim(),
@@ -234,6 +408,7 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
           parsedMaxTokens && Number.isFinite(parsedMaxTokens) && parsedMaxTokens > 0
             ? parsedMaxTokens
             : undefined,
+        enabled: agentEnabled,
         skills: agentSkills,
         mcp: agentMcp,
         tool_policy: {
@@ -300,38 +475,6 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
     } finally {
       setBusy(false);
     }
-  };
-
-  const handleSaveSkill = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!skillName.trim() || !skillPrompt.trim()) return;
-    setBusy(true);
-    setStatusMsg('');
-    try {
-      await upsertSkill(config, {
-        name: skillName.trim(),
-        description: skillDesc.trim() || undefined,
-        prompt: skillPrompt.trim(),
-      });
-      resetSkillForm();
-      await onRefresh();
-      setStatusMsg(editingSkillName ? `Updated skill +${editingSkillName}.` : 'Skill preset saved.');
-    } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : 'Failed to save skill.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleUploadSkillMd = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const text = await file.text();
-    const baseName = file.name.replace(/\.md$/i, '').toLowerCase().replace(/[^a-z0-9_-]/g, '-');
-    setSkillName(baseName || 'imported-skill');
-    setSkillDesc(`Imported from ${file.name}`);
-    setSkillPrompt(text);
-    e.target.value = '';
   };
 
   return (
@@ -412,29 +555,41 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* List */}
-              <div className="lg:col-span-7 space-y-3">
-              {agents.length > 3 && (
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={agentSearch}
-                    onChange={(e) => setAgentSearch(e.target.value)}
-                    placeholder="Filter agents by name, model, or description..."
-                    className="w-full pl-9 pr-8 py-2 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)]"
-                  />
-                  {agentSearch && (
-                    <button
-                      type="button"
-                      onClick={() => setAgentSearch('')}
-                      aria-label="Clear agent search"
-                      className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              )}
+              <div className={`${agentFormOpen ? 'lg:col-span-7' : 'lg:col-span-12'} space-y-3`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {agents.length > 0 ? (
+                  <div className="relative flex-1 min-w-[200px] max-w-md">
+                    <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={agentSearch}
+                      onChange={(e) => setAgentSearch(e.target.value)}
+                      placeholder="Filter agents by name, model, or description..."
+                      className="w-full pl-9 pr-8 py-1.5 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)]"
+                    />
+                    {agentSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setAgentSearch('')}
+                        aria-label="Clear agent search"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div />
+                )}
+                <button
+                  type="button"
+                  onClick={openNewAgentForm}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 transition-opacity cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>New Agent</span>
+                </button>
+              </div>
               {agents.length === 0 ? (
                 <div className="p-7 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-center space-y-4">
                   <div>
@@ -498,13 +653,16 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                 filteredAgents.map((ag) => {
                   const isEditing = editingAgentName === ag.name;
                   const isRunningBox = runningAgentName === ag.name;
+                  const isAgentEnabled = ag.enabled ?? true;
                   return (
                   <div
                     key={ag.name}
                     className={`p-4 rounded-[var(--radius-base)] border bg-[var(--bg-surface)] space-y-3 transition-colors ${
                       isEditing
                         ? 'border-[var(--accent)] shadow-[0_0_20px_-10px_var(--accent-soft)]'
-                        : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
+                        : !isAgentEnabled
+                          ? 'border-[var(--border-subtle)] opacity-70'
+                          : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -513,12 +671,20 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                           <Bot className="w-4 h-4 text-[var(--accent)]" />
                         </div>
                         <div className="min-w-0">
-                          <div className="text-sm font-semibold text-[var(--text-primary)] font-mono truncate">
-                            agent/{ag.name}
+                          <div className="flex items-center gap-2">
+                            <div className="text-sm font-semibold text-[var(--text-primary)] font-mono truncate">
+                              agent/{ag.name}
+                            </div>
+                            {!isAgentEnabled && (
+                              <span className="px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[10px] font-mono text-[var(--text-muted)]">
+                                paused
+                              </span>
+                            )}
                           </div>
                           <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                            <span className="px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[10px] font-mono text-[var(--text-secondary)]">
-                              {ag.model}
+                            <span className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[10px] font-mono text-[var(--text-secondary)]">
+                              <ProviderIcon value={ag.model} size={11} />
+                              <span>{ag.model}</span>
                             </span>
                             {ag.tool_policy?.mode && (
                               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[10px] font-mono text-[var(--text-muted)]">
@@ -537,21 +703,32 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                                 subagents: {ag.tool_policy.max_subagents}
                               </span>
                             ) : null}
+                            {ag.temperature !== undefined && (
+                              <span className="px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[10px] font-mono text-[var(--text-muted)]">
+                                temp: {ag.temperature}
+                              </span>
+                            )}
+                            {ag.max_tokens ? (
+                              <span className="px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[10px] font-mono text-[var(--text-muted)]">
+                                max: {ag.max_tokens} tok
+                              </span>
+                            ) : null}
                           </div>
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
+                          disabled={!isAgentEnabled}
                           onClick={() => onLaunchAgentSession(`agent/${ag.name}`)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-40 transition-opacity whitespace-nowrap cursor-pointer"
                         >
                           <MessageSquarePlus className="w-3.5 h-3.5" />
                           <span>Chat</span>
                         </button>
                         <button
                           type="button"
-                          disabled={!isConnected}
+                          disabled={!isConnected || !isAgentEnabled}
                           onClick={() => {
                             setRunningAgentName(isRunningBox ? null : ag.name);
                             setRunPrompt('');
@@ -565,6 +742,41 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                         >
                           <Play className="w-3 h-3" />
                           <span>Run</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!isConnected}
+                          onClick={async () => {
+                            try {
+                              const updated = await toggleAgent(config, ag.name);
+                              await onRefresh();
+                              setStatusMsg(
+                                `agent/${ag.name} ${updated.enabled ? 'enabled' : 'paused'}.`
+                              );
+                            } catch (err) {
+                              setStatusMsg(
+                                err instanceof Error ? err.message : 'Failed to toggle agent.'
+                              );
+                            }
+                          }}
+                          aria-label={isAgentEnabled ? `Pause ${ag.name}` : `Enable ${ag.name}`}
+                          title={isAgentEnabled ? 'Pause agent' : 'Enable agent'}
+                          className={`p-1.5 rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
+                            isAgentEnabled
+                              ? 'text-emerald-400 hover:bg-[var(--bg-hover)]'
+                              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                          }`}
+                        >
+                          <Power className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => loadAgentIntoForm(ag, true)}
+                          aria-label={`Duplicate ${ag.name}`}
+                          title="Duplicate agent profile"
+                          className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
@@ -675,40 +887,107 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
               )}
             </div>
 
-            {/* Create / Edit form */}
-            <form
+            {/* Create / Edit form (animated on-demand) */}
+            <AnimatePresence mode="wait">
+            {agentFormOpen && (
+            <motion.form
+              key={editingAgentName || 'new-agent'}
+              initial={{ opacity: 0, x: 18, scale: 0.985 }}
+              animate={{ opacity: 1, x: 0, scale: 1 }}
+              exit={{ opacity: 0, x: 14, scale: 0.985 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
               onSubmit={handleSaveAgent}
-              className="lg:col-span-5 p-5 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-4"
+              className="lg:col-span-5 p-5 rounded-[var(--radius-base)] border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-xl space-y-4"
             >
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-sm font-semibold text-[var(--text-primary)] font-mono">
-                  {editingAgentName ? `Edit agent/${editingAgentName}` : 'Create Agent Profile'}
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[var(--border-subtle)]">
+                <div>
+                  <div className="text-sm font-semibold text-[var(--text-primary)] font-mono">
+                    {editingAgentName ? `Edit agent/${editingAgentName}` : 'Create Agent Profile'}
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                    {editingAgentName
+                      ? 'Configure model routing, tool guardrails, MCP servers & skills'
+                      : 'Start from a role preset or customize a specialist agent'}
+                  </div>
                 </div>
-                {editingAgentName && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setAgentEnabled((v) => !v)}
+                    className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
+                      agentEnabled
+                        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)]'
+                    }`}
+                  >
+                    <Power className="w-3 h-3" />
+                    <span>{agentEnabled ? 'Active' : 'Paused'}</span>
+                  </button>
                   <button
                     type="button"
                     onClick={resetAgentForm}
+                    aria-label="Close agent form"
+                    title="Close"
                     className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                   >
-                    <X className="w-3 h-3" />
-                    <span>Cancel</span>
+                    <X className="w-3.5 h-3.5" />
                   </button>
-                )}
+                </div>
               </div>
 
+              {/* Quick Role Presets */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-[var(--text-secondary)] font-medium">
+                    Quick Role Presets
+                  </span>
+                  <span className="text-[10px] text-[var(--text-muted)]">
+                    {editingAgentName ? 'Applies prompt & tool policy' : '1-click starter template'}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {AGENT_ROLE_PRESETS.map((tpl) => {
+                    const isSelectedPreset =
+                      agentDesc === tpl.description && policyMode === tpl.mode;
+                    return (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => applyAgentTemplate(tpl)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
+                          isSelectedPreset
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <Sparkles className="w-3 h-3 text-[var(--accent)] shrink-0" />
+                        <span>{tpl.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Section 1: Identity & Routing */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="flex items-center justify-between text-xs text-[var(--text-secondary)] mb-1">
                     <span>Name</span>
-                    {editingAgentName && (
+                    {editingAgentName ? (
                       <span className="text-[10px] font-mono text-[var(--text-muted)]">locked</span>
+                    ) : (
+                      <span className="text-[10px] font-mono text-[var(--text-muted)]">
+                        agent/{agentName.trim() || '...'}
+                      </span>
                     )}
                   </label>
                   <input
                     type="text"
                     value={agentName}
                     disabled={Boolean(editingAgentName)}
-                    onChange={(e) => setAgentName(e.target.value)}
+                    onChange={(e) =>
+                      setAgentName(e.target.value.replace(/[^a-zA-Z0-9_-]/g, ''))
+                    }
                     placeholder="researcher"
                     className="w-full px-3 py-2 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)] disabled:opacity-60 disabled:cursor-not-allowed"
                   />
@@ -740,9 +1019,38 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs text-[var(--text-secondary)] mb-1">
-                  Personality / System Prompt
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs text-[var(--text-secondary)]">
+                    Personality / System Prompt
+                  </label>
+                  <div className="flex items-center gap-1">
+                    {[
+                      {
+                        label: '+Verify builds',
+                        snippet: ' Always verify builds and tests after editing files.',
+                      },
+                      {
+                        label: '+Concise',
+                        snippet: ' Keep explanations concise and cite exact file paths.',
+                      },
+                    ].map((s) => (
+                      <button
+                        key={s.label}
+                        type="button"
+                        onClick={() =>
+                          setAgentPersonality((prev) =>
+                            prev.includes(s.snippet.trim())
+                              ? prev
+                              : `${prev.trim()}${s.snippet}`.trim()
+                          )
+                        }
+                        className="px-1.5 py-0.5 text-[10px] font-mono rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <textarea
                   value={agentPersonality}
                   onChange={(e) => setAgentPersonality(e.target.value)}
@@ -752,177 +1060,629 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
-                    Tool Mode
-                  </label>
-                  <select
-                    value={policyMode}
-                    onChange={(e) =>
-                      setPolicyMode(e.target.value as NonNullable<ToolPolicy['mode']>)
-                    }
-                    className="w-full px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                  >
-                    <option value="all">all</option>
-                    <option value="read_only">read_only</option>
-                    <option value="none">none</option>
-                  </select>
+              {/* Section 2: Tool Execution & Guardrails */}
+              <div className="p-3 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/50 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
+                      Tool Mode
+                    </label>
+                    <CustomSelect
+                      mono
+                      value={policyMode}
+                      onChange={(val) =>
+                        setPolicyMode(val as NonNullable<ToolPolicy['mode']>)
+                      }
+                      options={[
+                        {
+                          value: 'all',
+                          label: 'all (Read & Write)',
+                          sublabel: 'All permitted workspace & MCP tools',
+                        },
+                        {
+                          value: 'read_only',
+                          label: 'read_only (Safe)',
+                          sublabel: 'Only tools marked readOnlyHint',
+                        },
+                        {
+                          value: 'none',
+                          label: 'none (Chat only)',
+                          sublabel: 'Disable all gateway MCP & file tools',
+                        },
+                      ]}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
+                      Approval Gate
+                    </label>
+                    <CustomSelect
+                      mono
+                      value={policyApproval}
+                      onChange={(val) =>
+                        setPolicyApproval(val as NonNullable<ToolPolicy['approval']>)
+                      }
+                      options={[
+                        {
+                          value: 'auto',
+                          label: 'auto (Immediate)',
+                          sublabel: 'Run tools without waiting for approval',
+                        },
+                        {
+                          value: 'manual_for_writes',
+                          label: 'manual_for_writes',
+                          sublabel: 'Ask human approval before file/state writes',
+                        },
+                        {
+                          value: 'manual',
+                          label: 'manual (Strict)',
+                          sublabel: 'Ask human approval before every tool call',
+                        },
+                      ]}
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
-                    Approval Gate
-                  </label>
-                  <select
-                    value={policyApproval}
-                    onChange={(e) =>
-                      setPolicyApproval(e.target.value as NonNullable<ToolPolicy['approval']>)
-                    }
-                    className="w-full px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                  >
-                    <option value="auto">auto</option>
-                    <option value="manual_for_writes">manual_for_writes</option>
-                    <option value="manual">manual</option>
-                  </select>
-                </div>
-              </div>
 
-              <div className="grid grid-cols-3 gap-2.5">
+                {/* Max Subagents Pill Selector */}
                 <div>
-                  <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
-                    Max Subagents
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={8}
-                    value={maxSubagents}
-                    onChange={(e) => setMaxSubagents(Number(e.target.value))}
-                    className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                  />
+                  <div className="flex items-center justify-between text-[11px] mb-1.5">
+                    <span className="text-[var(--text-secondary)]">
+                      Max Subagents (<code className="font-mono">eay_delegate</code>)
+                    </span>
+                    <span className="text-[10px] font-mono text-[var(--text-muted)]">
+                      {maxSubagents === 0
+                        ? 'Delegation disabled'
+                        : `Can spawn up to ${maxSubagents} child worker${maxSubagents > 1 ? 's' : ''}`}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-6 gap-1.5">
+                    {[
+                      { val: 0, label: 'Off (0)' },
+                      { val: 1, label: '1' },
+                      { val: 2, label: '2' },
+                      { val: 3, label: '3' },
+                      { val: 5, label: '5' },
+                      { val: 8, label: '8 (Max)' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.val}
+                        type="button"
+                        onClick={() => setMaxSubagents(opt.val)}
+                        className={`py-1.5 text-[11px] font-mono rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
+                          maxSubagents === opt.val
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-semibold'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
-                    Temperature
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={2}
-                    step={0.1}
-                    value={agentTemp}
-                    onChange={(e) => setAgentTemp(Number(e.target.value))}
-                    className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
-                    Max Tokens
-                  </label>
-                  <input
-                    type="number"
-                    min={128}
-                    step={256}
-                    value={agentMaxTokens}
-                    onChange={(e) => setAgentMaxTokens(e.target.value)}
-                    placeholder="auto"
-                    className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)]"
-                  />
-                </div>
-              </div>
 
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setAdvancedPolicyOpen((v) => !v)}
-                  className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-                >
-                  <ChevronDown
-                    className={`w-3.5 h-3.5 transition-transform ${advancedPolicyOpen ? 'rotate-180' : ''}`}
-                  />
-                  <span>Advanced Tool Allow / Deny Patterns</span>
-                </button>
-                {advancedPolicyOpen && (
-                  <div className="grid grid-cols-2 gap-2.5 mt-2">
-                    <div>
-                      <label className="block text-[10px] font-mono text-[var(--text-muted)] mb-1">
-                        allow (comma-separated globs)
+                {/* Temperature & Max Tokens Interactive Controls */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-[var(--border-subtle)]/70">
+                  <div>
+                    <div className="flex items-center justify-between text-[11px] mb-1">
+                      <label htmlFor="agent-temp-input" className="text-[var(--text-secondary)]">
+                        Temperature
                       </label>
-                      <input
-                        type="text"
-                        value={policyAllow}
-                        onChange={(e) => setPolicyAllow(e.target.value)}
-                        placeholder="github/*, docs/*"
-                        className="w-full px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                      />
+                      <span className="font-mono text-[var(--text-primary)] tabular-nums">
+                        {agentTemp.toFixed(1)}
+                      </span>
                     </div>
-                    <div>
-                      <label className="block text-[10px] font-mono text-[var(--text-muted)] mb-1">
-                        deny (comma-separated globs)
+                    <input
+                      id="agent-temp-input"
+                      type="range"
+                      min={0}
+                      max={1.5}
+                      step={0.1}
+                      value={agentTemp}
+                      onChange={(e) => setAgentTemp(Number(e.target.value))}
+                      className="w-full accent-[var(--accent)] cursor-pointer h-1.5 rounded-lg bg-[var(--bg-surface)]"
+                    />
+                    <div className="flex items-center justify-between gap-1 mt-1.5">
+                      {[
+                        { val: 0.1, label: '0.1 Precise' },
+                        { val: 0.3, label: '0.3 Balanced' },
+                        { val: 0.7, label: '0.7 Creative' },
+                      ].map((p) => (
+                        <button
+                          key={p.val}
+                          type="button"
+                          onClick={() => setAgentTemp(p.val)}
+                          className={`px-1.5 py-0.5 text-[10px] font-mono rounded border transition-colors cursor-pointer ${
+                            Math.abs(agentTemp - p.val) < 0.05
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between text-[11px] mb-1">
+                      <label htmlFor="agent-max-tokens-input" className="text-[var(--text-secondary)]">
+                        Max Output Tokens
                       </label>
-                      <input
-                        type="text"
-                        value={policyDeny}
-                        onChange={(e) => setPolicyDeny(e.target.value)}
-                        placeholder="*delete*, *drop*"
-                        className="w-full px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                      />
+                      <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                        {agentMaxTokens ? `${agentMaxTokens} tok` : 'Provider default'}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1 mb-1.5">
+                      {[
+                        { val: '', label: 'Auto' },
+                        { val: '2048', label: '2K' },
+                        { val: '4096', label: '4K' },
+                        { val: '8192', label: '8K' },
+                        { val: '16384', label: '16K' },
+                      ].map((p) => (
+                        <button
+                          key={p.label}
+                          type="button"
+                          onClick={() => setAgentMaxTokens(p.val)}
+                          className={`px-2 py-0.5 text-[10px] font-mono rounded border transition-colors cursor-pointer ${
+                            agentMaxTokens === p.val
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      id="agent-max-tokens-input"
+                      type="number"
+                      min={128}
+                      step={256}
+                      value={agentMaxTokens}
+                      onChange={(e) => setAgentMaxTokens(e.target.value)}
+                      placeholder="Auto (or custom token limit)"
+                      className="w-full px-2.5 py-1 text-[11px] font-mono tabular-nums rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)]"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 3: Interactive Tool Allow / Deny Filter */}
+              <div className="rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/40 p-3 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => setAdvancedPolicyOpen((v) => !v)}
+                    className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                  >
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform ${advancedPolicyOpen ? 'rotate-180' : ''}`}
+                    />
+                    <span>Tool Allow / Deny Rules</span>
+                  </button>
+                  <div className="flex items-center gap-1.5 text-[10px] font-mono">
+                    {policyAllowList.length > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-300">
+                        allow: {policyAllowList.length}
+                      </span>
+                    )}
+                    {policyDenyList.length > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-rose-500/10 border border-rose-500/30 text-rose-300">
+                        deny: {policyDenyList.length}
+                      </span>
+                    )}
+                    {policyAllowList.length === 0 && policyDenyList.length === 0 && (
+                      <span className="text-[var(--text-muted)]">No custom filters</span>
+                    )}
+                  </div>
+                </div>
+
+                {advancedPolicyOpen && (
+                  <div className="space-y-3 pt-1 border-t border-[var(--border-subtle)]/60">
+                    {/* Allow Section */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[10px] font-mono">
+                        <span className="text-emerald-400 font-semibold">
+                          ALLOWLIST (empty = allow all permitted by Tool Mode)
+                        </span>
+                        {policyAllowList.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setPolicyAllowList([])}
+                            className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Quick Pickers for Allow */}
+                      <div className="flex flex-wrap gap-1">
+                        {BUILTIN_PROJECT_TOOLS.map((t) => {
+                          const active = policyAllowList.includes(t.pattern);
+                          return (
+                            <button
+                              key={`allow-${t.pattern}`}
+                              type="button"
+                              title={t.desc}
+                              onClick={() => togglePatternInList(t.pattern, setPolicyAllowList)}
+                              className={`px-2 py-0.5 text-[10px] font-mono rounded border transition-colors cursor-pointer ${
+                                active
+                                  ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
+                                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                              }`}
+                            >
+                              {active ? '✓ ' : '+ '}
+                              {t.pattern}
+                            </button>
+                          );
+                        })}
+                        {mcpServers.map((srv) => {
+                          const pat = `${srv.name}/*`;
+                          const active = policyAllowList.includes(pat);
+                          return (
+                            <button
+                              key={`allow-mcp-${srv.name}`}
+                              type="button"
+                              onClick={() => togglePatternInList(pat, setPolicyAllowList)}
+                              className={`px-2 py-0.5 text-[10px] font-mono rounded border transition-colors cursor-pointer ${
+                                active
+                                  ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
+                                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                              }`}
+                            >
+                              {active ? '✓ ' : '+ '}
+                              {pat}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Discovered MCP tools quick-allow */}
+                      {Object.entries(discoveredMcpTools).map(([srvName, srvTools]) =>
+                        srvTools.length > 0 ? (
+                          <div key={`disc-allow-${srvName}`} className="flex flex-wrap gap-1 pt-0.5">
+                            {srvTools.map((tool) => {
+                              const pat = `${srvName}/${tool.name}`;
+                              const active = policyAllowList.includes(pat);
+                              return (
+                                <button
+                                  key={`allow-tool-${pat}`}
+                                  type="button"
+                                  title={tool.description || pat}
+                                  onClick={() => togglePatternInList(pat, setPolicyAllowList)}
+                                  className={`px-1.5 py-0.5 text-[10px] font-mono rounded border transition-colors cursor-pointer ${
+                                    active
+                                      ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
+                                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                                  }`}
+                                >
+                                  {active ? '✓ ' : '+ '}
+                                  {pat}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : null
+                      )}
+
+                      {/* Active Allow Chips + Custom Pattern Input */}
+                      {policyAllowList.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pt-1">
+                          {policyAllowList.map((pat) => (
+                            <span
+                              key={`active-allow-${pat}`}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/15 border border-emerald-500/40 text-emerald-200"
+                            >
+                              <span>{pat}</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPolicyAllowList((prev) => prev.filter((x) => x !== pat))
+                                }
+                                className="hover:text-white cursor-pointer"
+                              >
+                                <X className="w-2.5 h-2.5" />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={customAllowInput}
+                          onChange={(e) => setCustomAllowInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && customAllowInput.trim()) {
+                              e.preventDefault();
+                              const items = customAllowInput
+                                .split(',')
+                                .map((s) => s.trim())
+                                .filter(Boolean);
+                              setPolicyAllowList((prev) =>
+                                Array.from(new Set([...prev, ...items]))
+                              );
+                              setCustomAllowInput('');
+                            }
+                          }}
+                          placeholder="Add custom allow pattern (e.g. github/*, read_*) + Enter"
+                          className="flex-1 px-2.5 py-1 text-[11px] font-mono rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                        />
+                        {customAllowInput.trim() && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const items = customAllowInput
+                                .split(',')
+                                .map((s) => s.trim())
+                                .filter(Boolean);
+                              setPolicyAllowList((prev) =>
+                                Array.from(new Set([...prev, ...items]))
+                              );
+                              setCustomAllowInput('');
+                            }}
+                            className="px-2 py-1 text-[10px] font-mono rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] cursor-pointer"
+                          >
+                            Add
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Deny Section */}
+                    <div className="space-y-1.5 pt-2 border-t border-[var(--border-subtle)]/50">
+                      <div className="flex items-center justify-between text-[10px] font-mono">
+                        <span className="text-rose-400 font-semibold">
+                          DENYLIST (always blocked, overrides allowlist)
+                        </span>
+                        {policyDenyList.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setPolicyDenyList([])}
+                            className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap gap-1">
+                        {SAFETY_DENY_PRESETS.map((d) => {
+                          const active = policyDenyList.includes(d.pattern);
+                          return (
+                            <button
+                              key={`deny-${d.pattern}`}
+                              type="button"
+                              onClick={() => togglePatternInList(d.pattern, setPolicyDenyList)}
+                              className={`px-2 py-0.5 text-[10px] font-mono rounded border transition-colors cursor-pointer ${
+                                active
+                                  ? 'border-rose-500/50 bg-rose-500/15 text-rose-200'
+                                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                              }`}
+                            >
+                              {active ? '✕ ' : '+ '}
+                              {d.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {policyDenyList.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pt-1">
+                          {policyDenyList.map((pat) => (
+                            <span
+                              key={`active-deny-${pat}`}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-rose-500/15 border border-rose-500/40 text-rose-200"
+                            >
+                              <span>{pat}</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPolicyDenyList((prev) => prev.filter((x) => x !== pat))
+                                }
+                                className="hover:text-white cursor-pointer"
+                              >
+                                <X className="w-2.5 h-2.5" />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={customDenyInput}
+                          onChange={(e) => setCustomDenyInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && customDenyInput.trim()) {
+                              e.preventDefault();
+                              const items = customDenyInput
+                                .split(',')
+                                .map((s) => s.trim())
+                                .filter(Boolean);
+                              setPolicyDenyList((prev) =>
+                                Array.from(new Set([...prev, ...items]))
+                              );
+                              setCustomDenyInput('');
+                            }
+                          }}
+                          placeholder="Add custom deny pattern (e.g. *delete*, *drop*) + Enter"
+                          className="flex-1 px-2.5 py-1 text-[11px] font-mono rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                        />
+                        {customDenyInput.trim() && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const items = customDenyInput
+                                .split(',')
+                                .map((s) => s.trim())
+                                .filter(Boolean);
+                              setPolicyDenyList((prev) =>
+                                Array.from(new Set([...prev, ...items]))
+                              );
+                              setCustomDenyInput('');
+                            }}
+                            className="px-2 py-1 text-[10px] font-mono rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] cursor-pointer"
+                          >
+                            Add
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 )}
               </div>
 
-              <div>
-                <label className="block text-[11px] text-[var(--text-secondary)] mb-1.5">
-                  MCP Servers
-                </label>
-                  {mcpServers.length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5 pt-0.5">
-                      {mcpServers.map((m) => {
-                        const selected = agentMcp.includes(m.name);
-                        return (
-                          <button
-                            key={m.name}
-                            type="button"
-                            onClick={() =>
-                              setAgentMcp((prev) =>
-                                selected ? prev.filter((x) => x !== m.name) : [...prev, m.name]
-                              )
-                            }
-                            className={`px-2 py-1 text-[11px] font-mono rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
-                              selected
-                                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
-                                : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                            }`}
-                          >
-                            {m.name}
-                          </button>
-                        );
-                      })}
+              {/* Section 4: Workspace Project Tools & External MCP Connectors */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] text-[var(--text-secondary)]">
+                    Tools & MCP Connectors
+                  </label>
+                  <span className="text-[10px] font-mono text-[var(--text-muted)]">
+                    {agentMcp.includes('*')
+                      ? 'All active MCP servers (*)'
+                      : `${agentMcp.length} MCP selected`}
+                  </span>
+                </div>
+
+                {/* Built-in Project Tools Banner */}
+                <div className="px-2.5 py-2 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 flex items-center justify-between gap-2 text-[11px]">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <FolderGit2 className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                    <div className="truncate">
+                      <span className="font-mono text-[var(--text-primary)]">eay_project</span>
+                      <span className="text-[var(--text-muted)] ml-1.5">
+                        Built-in file tools (auto-enabled on project folders)
+                      </span>
                     </div>
-                  ) : (
-                    <input
-                      type="text"
-                      value={agentMcp.join(', ')}
-                      onChange={(e) =>
-                        setAgentMcp(
-                          e.target.value
-                            .split(',')
-                            .map((s) => s.trim())
-                            .filter(Boolean)
-                        )
-                      }
-                      placeholder="filesystem, github"
-                      className="w-full px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
-                    />
-                  )}
+                  </div>
+                  <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] shrink-0">
+                    {policyMode === 'none'
+                      ? 'disabled'
+                      : policyMode === 'read_only'
+                        ? '3 read tools'
+                        : '5 read/write tools'}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  {/* Wildcard * All Active MCP Servers chip */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAgentMcp((prev) =>
+                        prev.includes('*') ? prev.filter((x) => x !== '*') : ['*']
+                      )
+                    }
+                    title="Attach all enabled MCP servers registered in the gateway"
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-mono rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
+                      agentMcp.includes('*')
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <Globe className="w-3 h-3 text-[var(--accent)]" />
+                    <span>* (All active MCP)</span>
+                  </button>
+
+                  {mcpServers.map((m) => {
+                    const selected = agentMcp.includes('*') || agentMcp.includes(m.name);
+                    const isLoadingTools = loadingMcpServer === m.name;
+                    const discoveredCount = discoveredMcpTools[m.name]?.length;
+                    return (
+                      <div key={m.name} className="inline-flex items-center">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAgentMcp((prev) => {
+                              const withoutWildcard = prev.filter((x) => x !== '*');
+                              return prev.includes(m.name)
+                                ? withoutWildcard.filter((x) => x !== m.name)
+                                : [...withoutWildcard, m.name];
+                            })
+                          }
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-mono rounded-l-[var(--radius-sm)] border transition-colors cursor-pointer ${
+                            selected
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              m.enabled ? 'bg-emerald-400' : 'bg-zinc-500'
+                            }`}
+                          />
+                          <span>{m.name}</span>
+                          {discoveredCount !== undefined && (
+                            <span className="text-[9px] text-[var(--text-muted)]">
+                              ({discoveredCount})
+                            </span>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!isConnected || isLoadingTools}
+                          onClick={() => handleDiscoverMcpTools(m.name)}
+                          title={`Inspect tools on MCP server '${m.name}' for allow/deny rules`}
+                          className="px-1.5 py-1 text-[10px] font-mono rounded-r-[var(--radius-sm)] border border-l-0 border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer disabled:opacity-40"
+                        >
+                          {isLoadingTools ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <RefreshCw className="w-3 h-3" />
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
-              {skills.length > 0 && (
-                <div>
-                  <span className="block text-[11px] text-[var(--text-secondary)] mb-1.5">
-                    Attached Skills
+              {/* Section 5: Attached Context Skills */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-[11px] text-[var(--text-secondary)]">
+                    Attached Skills (<code className="font-mono">x-eay-skills</code>)
                   </span>
+                  <div className="flex items-center gap-2">
+                    {skills.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAgentSkills((prev) =>
+                            prev.length === skills.length ? [] : skills.map((s) => s.name)
+                          )
+                        }
+                        className="text-[10px] font-mono text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                      >
+                        {agentSkills.length === skills.length ? 'Clear all' : 'Select all'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setTab('skills')}
+                      className="text-[10px] font-mono text-[var(--accent)] hover:underline cursor-pointer"
+                    >
+                      + Manage Skills
+                    </button>
+                  </div>
+                </div>
+                {skills.length === 0 ? (
+                  <div className="px-3 py-2 rounded-[var(--radius-sm)] border border-dashed border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)] flex items-center justify-between">
+                    <span>No skill presets created yet.</span>
+                    <button
+                      type="button"
+                      onClick={() => setTab('skills')}
+                      className="text-[var(--accent)] font-mono hover:underline cursor-pointer"
+                    >
+                      Create or import SKILL.md →
+                    </button>
+                  </div>
+                ) : (
                   <div className="flex flex-wrap gap-1.5">
                     {skills.map((sk) => {
                       const selected = agentSkills.includes(sk.name);
@@ -930,34 +1690,40 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                         <button
                           key={sk.name}
                           type="button"
+                          title={sk.description || sk.prompt.slice(0, 120)}
                           onClick={() =>
                             setAgentSkills((prev) =>
                               selected ? prev.filter((x) => x !== sk.name) : [...prev, sk.name]
                             )
                           }
-                          className={`px-2 py-1 text-[11px] font-mono rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-mono rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
                             selected
                               ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
                               : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                           }`}
                         >
-                          +{sk.name}
+                          <span>+{sk.name}</span>
+                          {!sk.enabled && (
+                            <span className="text-[9px] text-[var(--text-muted)]">(paused)</span>
+                          )}
                         </button>
                       );
                     })}
                   </div>
-                </div>
-              )}
+                )}
+              </div>
 
               <button
                 type="submit"
                 disabled={busy || !isConnected || !agentName.trim()}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>{editingAgentName ? 'Update Agent Profile' : 'Save Agent Profile'}</span>
               </button>
-            </form>
+            </motion.form>
+            )}
+            </AnimatePresence>
             </div>
           </div>
         )}
@@ -965,16 +1731,41 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
         {/* TEAMS TAB */}
         {tab === 'teams' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-7 space-y-3">
+            <div className={`${teamFormOpen ? 'lg:col-span-7' : 'lg:col-span-12'} space-y-3`}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs text-[var(--text-muted)]">
+                  {teams.length > 0
+                    ? `${teams.length} team roster${teams.length > 1 ? 's' : ''} configured`
+                    : 'Assemble saved agents into reusable delegation teams'}
+                </div>
+                <button
+                  type="button"
+                  onClick={openNewTeamForm}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 transition-opacity cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>New Roster</span>
+                </button>
+              </div>
               {teams.length === 0 ? (
-                <div className="p-8 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-center">
-                  <Users className="w-6 h-6 text-[var(--text-muted)] mx-auto mb-2" />
-                  <div className="text-sm font-medium text-[var(--text-primary)]">
-                    No team rosters assembled
+                <div className="p-8 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-center space-y-3">
+                  <Users className="w-6 h-6 text-[var(--text-muted)] mx-auto" />
+                  <div>
+                    <div className="text-sm font-medium text-[var(--text-primary)]">
+                      No team rosters assembled
+                    </div>
+                    <p className="text-xs text-[var(--text-muted)] mt-1">
+                      Assemble saved agents into a roster (tm_...) so the lead delegates strictly within that team.
+                    </p>
                   </div>
-                  <p className="text-xs text-[var(--text-muted)] mt-1">
-                    Assemble saved agents into a roster (tm_...) so the lead delegates strictly within that team.
-                  </p>
+                  <button
+                    type="button"
+                    onClick={openNewTeamForm}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Assemble Team Roster</span>
+                  </button>
                 </div>
               ) : (
                 teams.map((tm) => (
@@ -1050,11 +1841,13 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
 
                     <div className="flex items-center justify-between gap-3 pt-2.5 border-t border-[var(--border-subtle)] text-xs">
                       <span className="text-[var(--text-muted)]">Linked Project</span>
-                      <select
+                      <CustomSelect
+                        size="sm"
+                        align="right"
                         disabled={!isConnected}
                         value={tm.project || ''}
-                        onChange={async (e) => {
-                          const nextProject = e.target.value || null;
+                        onChange={async (val) => {
+                          const nextProject = val || null;
                           try {
                             await linkTeamToProject(config, tm.id, nextProject);
                             await onRefresh();
@@ -1069,39 +1862,44 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                             );
                           }
                         }}
-                        className="px-2.5 py-1 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none disabled:opacity-50"
-                      >
-                        <option value="">No project (global)</option>
-                        {projects.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                      </select>
+                        options={[
+                          { value: '', label: 'No project (global)' },
+                          ...projects.map((p) => ({
+                            value: p.id,
+                            label: p.name,
+                          })),
+                        ]}
+                      />
                     </div>
                   </div>
                 ))
               )}
             </div>
 
-            <form
+            <AnimatePresence mode="wait">
+            {teamFormOpen && (
+            <motion.form
+              key={editingTeamId || 'new-team'}
+              initial={{ opacity: 0, x: 18, scale: 0.985 }}
+              animate={{ opacity: 1, x: 0, scale: 1 }}
+              exit={{ opacity: 0, x: 14, scale: 0.985 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
               onSubmit={handleSaveTeam}
-              className="lg:col-span-5 p-5 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-4"
+              className="lg:col-span-5 p-5 rounded-[var(--radius-base)] border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-xl space-y-4"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="text-sm font-semibold text-[var(--text-primary)]">
                   {editingTeamId ? `Edit Roster (${editingTeamId})` : 'Assemble Team Roster'}
                 </div>
-                {editingTeamId && (
-                  <button
-                    type="button"
-                    onClick={resetTeamForm}
-                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                  >
-                    <X className="w-3 h-3" />
-                    <span>Cancel</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={resetTeamForm}
+                  aria-label="Close team form"
+                  title="Close"
+                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               </div>
               <div>
                 <label className="block text-xs text-[var(--text-secondary)] mb-1">
@@ -1156,17 +1954,12 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                   <label className="block text-xs text-[var(--text-secondary)] mb-1">
                     Lead Speaker
                   </label>
-                  <select
+                  <CustomSelect
+                    mono
                     value={teamLead || teamMembers[0]}
-                    onChange={(e) => setTeamLead(e.target.value)}
-                    className="w-full px-3 py-2 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
-                  >
-                    {teamMembers.map((m) => (
-                      <option key={m} value={m}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setTeamLead}
+                    options={teamMembers.map((m) => ({ value: m, label: m }))}
+                  />
                 </div>
               )}
 
@@ -1178,172 +1971,21 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                 <Plus className="w-3.5 h-3.5" />
                 <span>Save Roster</span>
               </button>
-            </form>
+            </motion.form>
+            )}
+            </AnimatePresence>
           </div>
         )}
 
         {/* SKILLS TAB */}
         {tab === 'skills' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-7 space-y-3">
-              {skills.length === 0 ? (
-                <div className="p-8 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-center">
-                  <Sparkles className="w-6 h-6 text-[var(--text-muted)] mx-auto mb-2" />
-                  <div className="text-sm font-medium text-[var(--text-primary)]">
-                    No skill presets yet
-                  </div>
-                  <p className="text-xs text-[var(--text-muted)] mt-1">
-                    Upload a SKILL.md or define reusable prompt rules injected via <code className="font-mono">x-eay-skills</code>.
-                  </p>
-                </div>
-              ) : (
-                skills.map((sk) => (
-                  <div
-                    key={sk.name}
-                    className="p-4 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2"
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold font-mono text-[var(--text-primary)]">
-                          +{sk.name}
-                        </div>
-                        {sk.description && (
-                          <div className="text-xs text-[var(--text-muted)] mt-0.5">
-                            {sk.description}
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await toggleSkill(config, sk.name, !sk.enabled);
-                            await onRefresh();
-                          }}
-                          className={`px-2.5 py-1 text-xs rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
-                            sk.enabled
-                              ? 'border-[var(--accent)] text-[var(--text-primary)]'
-                              : 'border-[var(--border-subtle)] text-[var(--text-muted)]'
-                          }`}
-                        >
-                          {sk.enabled ? 'Enabled' : 'Paused'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => loadSkillIntoForm(sk)}
-                          aria-label={`Edit skill ${sk.name}`}
-                          title="Edit skill"
-                          className={`p-1.5 rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
-                            editingSkillName === sk.name
-                              ? 'text-[var(--accent)] bg-[var(--accent-soft)]'
-                              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-                          }`}
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await deleteSkill(config, sk.name);
-                            if (editingSkillName === sk.name) resetSkillForm();
-                            await onRefresh();
-                          }}
-                          aria-label={`Delete skill ${sk.name}`}
-                          className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-red-400 hover:bg-[var(--bg-hover)] cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                    <p className="text-xs font-mono text-[var(--text-secondary)] line-clamp-3 m-0">
-                      {sk.prompt}
-                    </p>
-                  </div>
-                ))
-              )}
-            </div>
-
-            <form
-              onSubmit={handleSaveSkill}
-              className="lg:col-span-5 p-5 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-4"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-sm font-semibold text-[var(--text-primary)] font-mono">
-                  {editingSkillName ? `Edit +${editingSkillName}` : 'Create or Import Skill'}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  {editingSkillName && (
-                    <button
-                      type="button"
-                      onClick={resetSkillForm}
-                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                    >
-                      <X className="w-3 h-3" />
-                      <span>Cancel</span>
-                    </button>
-                  )}
-                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>Load SKILL.md</span>
-                    <input
-                      type="file"
-                      accept=".md,.txt"
-                      onChange={handleUploadSkillMd}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs text-[var(--text-secondary)] mb-1">
-                  Skill Name
-                </label>
-                <input
-                  type="text"
-                  value={skillName}
-                  onChange={(e) => setSkillName(e.target.value)}
-                  placeholder="react-best-practices"
-                  className="w-full px-3 py-2 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs text-[var(--text-secondary)] mb-1">
-                  Description
-                </label>
-                <input
-                  type="text"
-                  value={skillDesc}
-                  onChange={(e) => setSkillDesc(e.target.value)}
-                  placeholder="Performance and architecture guidelines"
-                  className="w-full px-3 py-2 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs text-[var(--text-secondary)] mb-1">
-                  Skill Prompt Instructions
-                </label>
-                <textarea
-                  value={skillPrompt}
-                  onChange={(e) => setSkillPrompt(e.target.value)}
-                  rows={6}
-                  placeholder="Paste markdown guidelines or SKILL.md instructions..."
-                  className="w-full px-3 py-2 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={busy || !isConnected || !skillName.trim() || !skillPrompt.trim()}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-40"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Save Skill</span>
-              </button>
-            </form>
-          </div>
+          <SkillsPanel
+            config={config}
+            isConnected={isConnected}
+            skills={skills}
+            onRefresh={onRefresh}
+            onStatus={setStatusMsg}
+          />
         )}
       </div>
     </div>

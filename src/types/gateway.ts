@@ -1,5 +1,6 @@
 export type WorkspaceMode = 'vibe' | 'research' | 'writing' | 'general';
 export type ReasoningEffort = 'off' | 'minimal' | 'low' | 'medium' | 'high';
+export type InferenceProtocol = 'chat_completions' | 'responses' | 'messages';
 export type NavSection = 'workspace' | 'agents' | 'activity' | 'gateway';
 
 export interface GatewayConfig {
@@ -47,6 +48,35 @@ export interface GatewaySkill {
   enabled: boolean;
 }
 
+export interface MarketplaceRepoStats {
+  stars: number;
+  forks: number;
+  watchers?: number;
+  description?: string | null;
+  pushed_at?: string | null;
+  default_branch?: string | null;
+  github_url: string;
+}
+
+export interface MarketplaceSkillItem {
+  id: string;
+  source: string;
+  skillId: string;
+  name: string;
+  installs?: number;
+  repo_stats?: MarketplaceRepoStats;
+}
+
+export interface MarketplaceSkillDetail {
+  name: string;
+  description: string;
+  prompt: string;
+  raw: string;
+  source_url: string;
+  github_url?: string;
+  path: string;
+}
+
 export interface GatewayAgent {
   name: string;
   description?: string;
@@ -57,6 +87,8 @@ export interface GatewayAgent {
   max_tokens?: number;
   mcp?: string[];
   tool_policy?: ToolPolicy;
+  enabled?: boolean;
+  updated_at?: number;
 }
 
 export interface GatewayTeam {
@@ -392,6 +424,7 @@ export interface WorkspaceSession {
   redactSecrets: boolean;
   maxContextChars: number;
   temperature: number;
+  protocol?: InferenceProtocol;
   messages: WorkspaceMessage[];
   artifacts: CanvasArtifact[];
   activeArtifactId: string | null;

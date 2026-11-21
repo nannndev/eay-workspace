@@ -11,6 +11,7 @@ import {
 } from '../../lib/gatewayClient';
 import { useGateway } from '../../hooks/useGatewayConnection';
 import { useMcpServers } from '../../hooks/gatewayQueries';
+import { CustomSelect } from '../CustomSelect';
 
 /** Gateway → MCP tab: register/import MCP servers, toggle them, and run a tool directly. */
 export const McpPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ onNotice: setNotice }) => {
@@ -194,28 +195,27 @@ export const McpPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ onNoti
                     {mcpToolsMap[srv.name].length > 0 && (
                       <div className="space-y-2">
                         <div className="flex items-center gap-2">
-                          <select
+                          <CustomSelect
+                            mono
+                            className="flex-1 min-w-0"
                             value={
                               mcpRunnerState[srv.name]?.tool || mcpToolsMap[srv.name][0].name
                             }
-                            onChange={(e) =>
+                            onChange={(val) =>
                               setMcpRunnerState((prev) => ({
                                 ...prev,
                                 [srv.name]: {
                                   ...(prev[srv.name] || { argsJson: '{}', busy: false }),
-                                  tool: e.target.value,
+                                  tool: val,
                                 },
                               }))
                             }
-                            className="flex-1 px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
-                          >
-                            {mcpToolsMap[srv.name].map((t) => (
-                              <option key={t.name} value={t.name}>
-                                {t.name}
-                                {t.description ? ` — ${t.description.slice(0, 48)}` : ''}
-                              </option>
-                            ))}
-                          </select>
+                            options={mcpToolsMap[srv.name].map((t) => ({
+                              value: t.name,
+                              label: t.name,
+                              sublabel: t.description ? t.description.slice(0, 64) : undefined,
+                            }))}
+                          />
                           <button
                             type="button"
                             disabled={!isConnected || mcpRunnerState[srv.name]?.busy}
@@ -302,15 +302,16 @@ export const McpPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ onNoti
                 <label htmlFor="mcp-transport" className="block text-xs text-[var(--text-secondary)] mb-1">
                   Transport
                 </label>
-                <select
+                <CustomSelect
                   id="mcp-transport"
+                  mono
                   value={mcpTransport}
-                  onChange={(e) => setMcpTransport(e.target.value as 'http' | 'stdio')}
-                  className="w-full px-3 py-2 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
-                >
-                  <option value="http">http (Streamable)</option>
-                  <option value="stdio">stdio (Local process)</option>
-                </select>
+                  onChange={(val) => setMcpTransport(val as 'http' | 'stdio')}
+                  options={[
+                    { value: 'http', label: 'http (Streamable)' },
+                    { value: 'stdio', label: 'stdio (Local process)' },
+                  ]}
+                />
               </div>
             </div>
 

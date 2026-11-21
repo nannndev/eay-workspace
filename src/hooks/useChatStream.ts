@@ -6,7 +6,7 @@ import {
   WorkspaceMessage,
   WorkspaceSession,
 } from '../types/gateway';
-import { streamChatCompletion } from '../lib/gatewayClient';
+import { cancelSubagent, streamChatCompletion } from '../lib/gatewayClient';
 import { extractArtifactsFromMarkdown } from '../lib/workspaceStore';
 
 type SessionUpdater = (updater: (prev: WorkspaceSession) => WorkspaceSession) => void;
@@ -14,18 +14,24 @@ type SessionUpdater = (updater: (prev: WorkspaceSession) => WorkspaceSession) =>
 /**
  * Sends one chat turn to the gateway and streams the reply into the session: adds the user
  * message and an assistant placeholder, appends tokens/reasoning/usage as they arrive, then
- * records duration and (in vibe mode) the first code artifact. Stop keeps the partial reply.
+ * records duration and the first code artifact. Stop aborts the stream and cancels any
+ * delegated subagent tree spawned under the active runId.
  */
 export function useChatStream(config: GatewayConfig, onUpdateSession: SessionUpdater) {
   const [isStreaming, setIsStreaming] = useState(false);
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const activeRunIdRef = useRef<string | null>(null);
 
   const stop = useCallback(() => {
     abortRef.current?.abort();
     abortRef.current = null;
+    const runToCancel = activeRunIdRef.current;
+    if (runToCancel) {
+      cancelSubagent(config, runToCancel).catch(() => {});
+    }
     setIsStreaming(false);
-  }, []);
+  }, [config]);
 
   /** `baseMessages` is the history to continue from (shorter than the session when scrubbed back). */
   const send = useCallback(
@@ -76,6 +82,7 @@ export function useChatStream(config: GatewayConfig, onUpdateSession: SessionUpd
 
       setIsStreaming(true);
       setActiveRunId(runId);
+      activeRunIdRef.current = runId;
       const startedAt = performance.now();
       const elapsed = () => Math.round(performance.now() - startedAt);
       const controller = new AbortController();
@@ -95,6 +102,7 @@ export function useChatStream(config: GatewayConfig, onUpdateSession: SessionUpd
         await streamChatCompletion({
           config,
           model: session.model,
+          protocol: session.protocol,
           messages,
           sessionId: session.id,
           runId,
@@ -142,6 +150,7 @@ export function useChatStream(config: GatewayConfig, onUpdateSession: SessionUpd
       } finally {
         setIsStreaming(false);
         abortRef.current = null;
+        activeRunIdRef.current = null;
       }
     },
     [config, onUpdateSession]

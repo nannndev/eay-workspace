@@ -24,6 +24,7 @@ import {
 } from '../../types/gateway';
 import { MarkdownRenderer } from '../MarkdownRenderer';
 import { EayLogo } from '../EayLogo';
+import { ProviderIcon } from '../ProviderIcon';
 import { LiveRunActivityPanel } from './LiveRunActivityPanel';
 
 
@@ -170,6 +171,8 @@ interface MessageListProps {
   activeRunApprovals?: GatewayApproval[];
   activeTeam?: GatewayTeam | null;
   onAnswerApproval?: (approvalId: string, approve: boolean) => Promise<void> | void;
+  onRetryTurn?: (assistantMsgId: string, overrideModel?: string) => void;
+  onOpenGatewaySettings?: () => void;
   messagesEndRef: React.RefObject<HTMLDivElement | null>;
   /** Put a starter prompt in the composer. */
   onPickStarter: (prompt: string) => void;
@@ -193,6 +196,8 @@ export const MessageList: React.FC<MessageListProps> = ({
   activeRunApprovals = [],
   activeTeam = null,
   onAnswerApproval,
+  onRetryTurn,
+  onOpenGatewaySettings,
   messagesEndRef,
   onPickStarter,
   onOpenArtifact: handleOpenArtifact,
@@ -398,6 +403,7 @@ export const MessageList: React.FC<MessageListProps> = ({
                 {/* Unboxed quiet metadata header */}
                 <div className="flex items-center justify-between gap-3 text-xs text-[var(--text-muted)] font-mono tabular-nums">
                   <div className="flex items-center gap-2 min-w-0 truncate">
+                    <ProviderIcon value={msg.model || session.model} size={13} />
                     <span className="text-[var(--text-secondary)] font-medium">
                       {msg.model || session.model}
                     </span>
@@ -460,7 +466,7 @@ export const MessageList: React.FC<MessageListProps> = ({
                 {(() => {
                   const runEvents =
                     (msg.runId && eventsByRunId?.get(msg.runId)) ||
-                    (streamingThis ? activeRunEvents : []);
+                    (streamingThis ? activeRunEvents : msg.toolEvents || []);
                   const runSubagents = (msg.runId && subagentsByRunId?.get(msg.runId)) || [];
                   const runApprovals = streamingThis ? activeRunApprovals : [];
                   return (
@@ -487,11 +493,46 @@ export const MessageList: React.FC<MessageListProps> = ({
                   />
                 )}
 
-                {/* Error state */}
+                {/* Error state with 1-click recovery actions */}
                 {msg.error ? (
-                  <div className="p-3.5 rounded-[var(--radius-sm)] border border-red-500/30 bg-red-500/10 text-xs text-red-300 space-y-1.5">
-                    <div className="font-medium">Gateway request error</div>
-                    <div className="font-mono text-[11px] break-all">{msg.error}</div>
+                  <div className="p-3.5 rounded-[var(--radius-sm)] border border-red-500/30 bg-red-500/10 text-xs text-red-300 space-y-2.5">
+                    <div className="space-y-1">
+                      <div className="font-medium">Gateway request error</div>
+                      <div className="font-mono text-[11px] break-all leading-relaxed">
+                        {msg.error}
+                      </div>
+                    </div>
+                    {!isStreaming && (onRetryTurn || onOpenGatewaySettings) && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        {onRetryTurn && (
+                          <button
+                            type="button"
+                            onClick={() => onRetryTurn(msg.id)}
+                            className="px-2.5 py-1 rounded-[var(--radius-sm)] border border-red-400/40 bg-red-500/15 text-red-200 hover:bg-red-500/25 font-medium transition-colors cursor-pointer"
+                          >
+                            Retry
+                          </button>
+                        )}
+                        {onRetryTurn && session.model !== 'auto' && (
+                          <button
+                            type="button"
+                            onClick={() => onRetryTurn(msg.id, 'auto')}
+                            className="px-2.5 py-1 rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent)] font-mono text-[11px] transition-colors cursor-pointer"
+                          >
+                            Switch to auto &amp; Retry
+                          </button>
+                        )}
+                        {onOpenGatewaySettings && (
+                          <button
+                            type="button"
+                            onClick={onOpenGatewaySettings}
+                            className="px-2.5 py-1 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                          >
+                            Configure Providers &amp; Combos
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ) : msg.content ? (
                   <MarkdownRenderer
@@ -499,8 +540,21 @@ export const MessageList: React.FC<MessageListProps> = ({
                     onOpenArtifact={handleOpenArtifact}
                   />
                 ) : !streamingThis ? (
-                  <div className="text-xs font-mono text-[var(--text-muted)]">
-                    Run finished without text output.
+                  <div className="p-3 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-mono text-[var(--text-muted)]">
+                      Tool loop finished before final summary text was generated.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onPickStarter(
+                          'Based on the files and tool calls you just ran above, please provide your complete findings and answer now.'
+                        )
+                      }
+                      className="px-2.5 py-1 rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] font-medium hover:opacity-90 transition-opacity cursor-pointer"
+                    >
+                      Ask for Final Summary
+                    </button>
                   </div>
                 ) : null}
               </motion.article>

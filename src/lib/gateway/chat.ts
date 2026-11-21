@@ -1,14 +1,16 @@
 import {
   GatewayConfig,
+  InferenceProtocol,
   MessageAttachment,
   ReasoningEffort,
 } from '../../types/gateway';
 import { cleanBaseUrl } from './http';
 
-// Streaming Chat Completions (/v1/chat/completions)
+// Streaming Chat Completions (/v1/chat/completions, /v1/responses, /v1/messages)
 export interface StreamChatOptions {
   config: GatewayConfig;
   model: string;
+  protocol?: InferenceProtocol;
   messages: Array<{
     role: 'system' | 'user' | 'assistant';
     content: string;
@@ -73,6 +75,59 @@ export function buildChatRequestSpec(opts: Omit<StreamChatOptions, 'onToken' | '
     return { role: m.role, content: parts };
   });
 
+  const protocol = opts.protocol || 'chat_completions';
+
+  if (protocol === 'responses') {
+    const sys = opts.messages.find((m) => m.role === 'system')?.content;
+    const nonSys = opts.messages.filter((m) => m.role !== 'system');
+    const lastUser = nonSys[nonSys.length - 1]?.content || '';
+    const input =
+      nonSys.length <= 1
+        ? lastUser
+        : nonSys.map((m) => ({
+            role: m.role,
+            content: m.content,
+          }));
+    const body: Record<string, unknown> = {
+      model: opts.model || 'auto',
+      input,
+      stream: true,
+    };
+    if (sys) body.instructions = sys;
+    if (opts.reasoningEffort && opts.reasoningEffort !== 'off') {
+      body.reasoning = { effort: opts.reasoningEffort };
+    } else if (typeof opts.temperature === 'number') {
+      body.temperature = opts.temperature;
+    }
+    return {
+      url: `${cleanBaseUrl(opts.config.baseUrl)}/v1/responses`,
+      headers,
+      body,
+    };
+  }
+
+  if (protocol === 'messages') {
+    const sys = opts.messages.find((m) => m.role === 'system')?.content;
+    const nonSys = opts.messages
+      .filter((m) => m.role !== 'system')
+      .map((m) => ({ role: m.role, content: m.content }));
+    const body: Record<string, unknown> = {
+      model: opts.model || 'auto',
+      max_tokens: 4096,
+      messages: nonSys.length > 0 ? nonSys : [{ role: 'user', content: 'Hello' }],
+      stream: true,
+    };
+    if (sys) body.system = sys;
+    if (typeof opts.temperature === 'number') {
+      body.temperature = opts.temperature;
+    }
+    return {
+      url: `${cleanBaseUrl(opts.config.baseUrl)}/v1/messages`,
+      headers,
+      body,
+    };
+  }
+
   const body: Record<string, unknown> = {
     model: opts.model || 'auto',
     messages: formattedMessages,
@@ -114,11 +169,25 @@ export async function streamChatCompletion(opts: StreamChatOptions): Promise<voi
   }
 
   const contentType = res.headers.get('content-type') || '';
-  if (!contentType.includes('text/event-stream') && !res.body) {
+  if (!contentType.includes('text/event-stream') || !res.body) {
     const json = await res.json();
     const choice = json?.choices?.[0]?.message;
     if (choice?.reasoning_content) opts.onToken({ reasoning: choice.reasoning_content, model: json.model });
     if (choice?.content) opts.onToken({ content: choice.content, model: json.model });
+    // Responses API non-stream fallback
+    if (typeof json?.output_text === 'string') {
+      opts.onToken({ content: json.output_text, model: json.model });
+    }
+    // Anthropic Messages API non-stream fallback
+    if (Array.isArray(json?.content)) {
+      for (const block of json.content) {
+        if (block?.type === 'text' && typeof block.text === 'string') {
+          opts.onToken({ content: block.text, model: json.model });
+        } else if (block?.type === 'thinking' && typeof block.thinking === 'string') {
+          opts.onToken({ reasoning: block.thinking, model: json.model });
+        }
+      }
+    }
     if (json?.usage && opts.onUsage) opts.onUsage(json.usage);
     return;
   }
@@ -159,6 +228,16 @@ export async function streamChatCompletion(opts: StreamChatOptions): Promise<voi
               : undefined;
           if (content || reasoning) {
             opts.onToken({ content, reasoning, model: parsed.model });
+          }
+        } else if (parsed?.type === 'response.output_text.delta' && typeof parsed.delta === 'string') {
+          opts.onToken({ content: parsed.delta, model: parsed.model });
+        } else if (parsed?.type === 'response.reasoning_summary_text.delta' && typeof parsed.delta === 'string') {
+          opts.onToken({ reasoning: parsed.delta, model: parsed.model });
+        } else if (parsed?.type === 'content_block_delta' && parsed?.delta) {
+          if (typeof parsed.delta.text === 'string') {
+            opts.onToken({ content: parsed.delta.text });
+          } else if (typeof parsed.delta.thinking === 'string') {
+            opts.onToken({ reasoning: parsed.delta.thinking });
           }
         }
       } catch {

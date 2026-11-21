@@ -25,6 +25,8 @@ import {
   GatewaySubagentRun,
   GatewayTeam,
 } from '../../types/gateway';
+import { approvalRemainingSeconds, isApprovalActive } from '../../lib/approvalTimer';
+import { ProviderIcon } from '../ProviderIcon';
 
 interface LiveRunActivityPanelProps {
   model: string;
@@ -154,13 +156,18 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
   const [now, setNow] = useState(() => Date.now());
   const [answeringId, setAnsweringId] = useState<string | null>(null);
 
-  // Live ticking elapsed timer while streaming
+  // Live ticking elapsed & approval countdown timer
   useEffect(() => {
-    if (!isStreaming) return;
+    if (!isStreaming && approvals.length === 0) return;
     setNow(Date.now());
-    const id = window.setInterval(() => setNow(Date.now()), 200);
+    const id = window.setInterval(() => setNow(Date.now()), isStreaming ? 200 : 1000);
     return () => window.clearInterval(id);
-  }, [isStreaming]);
+  }, [isStreaming, approvals.length]);
+
+  const liveApprovals = useMemo(
+    () => approvals.filter((a) => isApprovalActive(a, now)),
+    [approvals, now]
+  );
 
   const flatWorkers = useMemo(() => flattenSubagents(subagents), [subagents]);
   const latestEvent = events.length > 0 ? events[events.length - 1] : null;
@@ -197,7 +204,7 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
 
   const isAgentMode = model.startsWith('agent/');
   const isTeamMode = Boolean(team);
-  const hasPendingApproval = approvals.length > 0 || latestEvent?.phase === 'awaiting_approval';
+  const hasPendingApproval = liveApprovals.length > 0 || latestEvent?.phase === 'awaiting_approval';
 
   // Auto-open while streaming before final content arrives (or on pending approval), auto-collapse once done
   const isOpen =
@@ -208,7 +215,7 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
       : hasPendingApproval;
 
   // Hide completely when finished and there's nothing recorded at all
-  if (!isStreaming && events.length === 0 && flatWorkers.length === 0 && approvals.length === 0) {
+  if (!isStreaming && events.length === 0 && flatWorkers.length === 0 && liveApprovals.length === 0) {
     return null;
   }
 
@@ -223,7 +230,7 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
     : latestEvent?.phase || (isStreaming ? 'routing' : 'completed');
 
   const headline = hasPendingApproval
-    ? `Waiting for your approval on ${approvals[0]?.tool || latestEvent?.tool || 'tool call'}`
+    ? `Waiting for your approval on ${liveApprovals[0]?.tool || latestEvent?.tool || 'tool call'}`
     : isStreaming
     ? latestEvent
       ? summarizeMessage(latestEvent)
@@ -294,8 +301,9 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
             </span>
           )}
           {activeTarget && (
-            <span className="hidden md:inline truncate max-w-[160px] text-[10px] text-[var(--text-secondary)]">
-              {activeTarget}
+            <span className="hidden md:inline-flex items-center gap-1.5 truncate max-w-[175px] text-[10px] text-[var(--text-secondary)]">
+              <ProviderIcon value={activeTarget} size={12} />
+              <span className="truncate">{activeTarget}</span>
             </span>
           )}
           {elapsedSec !== null && <span>{elapsedSec}s</span>}
@@ -308,9 +316,11 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
       </button>
 
       {/* Inline Approval Prompt right inside the active chat message */}
-      {approvals.length > 0 && (
+      {liveApprovals.length > 0 && (
         <div className="px-3 py-2.5 border-t border-amber-500/30 bg-[var(--bg-canvas)] space-y-2">
-          {approvals.map((app) => (
+          {liveApprovals.map((app) => {
+            const remSec = approvalRemainingSeconds(app, now);
+            return (
             <div key={app.id} className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-1.5 min-w-0 font-mono">
@@ -318,6 +328,17 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
                   <span className="font-semibold text-amber-300">Tool approval needed:</span>
                   <code className="text-[var(--text-primary)] truncate">{app.tool}</code>
                   {app.agent && <span className="text-[var(--text-muted)]">({app.agent})</span>}
+                  {remSec !== null && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] tabular-nums shrink-0 ${
+                        remSec <= 15
+                          ? 'bg-red-500/20 text-red-300 animate-pulse'
+                          : 'bg-amber-500/15 text-amber-300'
+                      }`}
+                    >
+                      {remSec}s left
+                    </span>
+                  )}
                 </div>
                 {onAnswerApproval && (
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -364,7 +385,8 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
                 </pre>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

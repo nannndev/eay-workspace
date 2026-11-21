@@ -77,7 +77,7 @@ export function normalizeGatewayEvent(evt: GatewayEvent): GatewayEvent {
   };
 }
 
-// SSE subscription to GET /gateway/events
+// SSE subscription to GET /gateway/events with automatic exponential-backoff reconnect
 export function subscribeGatewayEvents(
   config: GatewayConfig,
   onEvent: (event: GatewayEvent) => void,
@@ -85,8 +85,11 @@ export function subscribeGatewayEvents(
 ): () => void {
   const controller = new AbortController();
   const base = cleanBaseUrl(config.baseUrl);
+  let retryTimer: number | null = null;
+  let attempt = 0;
 
-  (async () => {
+  const connect = async () => {
+    if (controller.signal.aborted) return;
     try {
       const headers: Record<string, string> = { accept: 'text/event-stream' };
       if (config.adminToken.trim()) {
@@ -101,6 +104,7 @@ export function subscribeGatewayEvents(
         throw new Error(`Events stream failed (${res.status})`);
       }
 
+      attempt = 0;
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
@@ -129,7 +133,24 @@ export function subscribeGatewayEvents(
         onError(err instanceof Error ? err : new Error('Event stream disconnected'));
       }
     }
-  })();
 
-  return () => controller.abort();
+    if (!controller.signal.aborted) {
+      const delayMs = Math.min(8000, 1000 * Math.pow(2, Math.min(attempt, 3)));
+      attempt += 1;
+      retryTimer = window.setTimeout(() => {
+        retryTimer = null;
+        void connect();
+      }, delayMs);
+    }
+  };
+
+  void connect();
+
+  return () => {
+    if (retryTimer !== null) {
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    controller.abort();
+  };
 }

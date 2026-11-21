@@ -16,6 +16,7 @@ export async function spawnSubagent(
     skills?: string[];
     mcp?: string[];
     parent_id?: string;
+    api_key?: string;
   }
 ): Promise<{ id?: string; subagent?: GatewaySubagentRun }> {
   return gwFetch(config, '/gateway/subagents', {

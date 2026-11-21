@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { CustomSelect } from './CustomSelect';
 import {
   Check,
   Copy,
@@ -898,32 +899,33 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
                           <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                             UI Font
                           </label>
-                          <select
+                          <CustomSelect
                             value={draft.fontUI}
-                            onChange={(e) =>
-                              updateStyleField('fontUI', e.target.value as ThemeFontUI)
+                            onChange={(val) =>
+                              updateStyleField('fontUI', val as ThemeFontUI)
                             }
-                            className="w-full px-3 py-2 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
-                          >
-                            <option value="Plus Jakarta Sans">Plus Jakarta Sans</option>
-                            <option value="Manrope">Manrope</option>
-                            <option value="DM Sans">DM Sans</option>
-                          </select>
+                            options={[
+                              { value: 'Plus Jakarta Sans', label: 'Plus Jakarta Sans' },
+                              { value: 'Manrope', label: 'Manrope' },
+                              { value: 'DM Sans', label: 'DM Sans' },
+                            ]}
+                          />
                         </div>
                         <div>
                           <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                             Code Font
                           </label>
-                          <select
+                          <CustomSelect
+                            mono
                             value={draft.fontMono}
-                            onChange={(e) =>
-                              updateStyleField('fontMono', e.target.value as ThemeFontMono)
+                            onChange={(val) =>
+                              updateStyleField('fontMono', val as ThemeFontMono)
                             }
-                            className="w-full px-3 py-2 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
-                          >
-                            <option value="JetBrains Mono">JetBrains Mono</option>
-                            <option value="IBM Plex Mono">IBM Plex Mono</option>
-                          </select>
+                            options={[
+                              { value: 'JetBrains Mono', label: 'JetBrains Mono' },
+                              { value: 'IBM Plex Mono', label: 'IBM Plex Mono' },
+                            ]}
+                          />
                         </div>
                       </div>
                     </div>

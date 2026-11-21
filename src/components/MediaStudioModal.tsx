@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { GatewayConfig } from '../types/gateway';
+import { CustomSelect } from './CustomSelect';
 import {
   callAnthropicMessages,
   callOpenAIResponses,
@@ -308,15 +309,16 @@ export const MediaStudioModal: React.FC<MediaStudioModalProps> = ({
                 </div>
                 <div>
                   <label className="block text-[var(--text-secondary)] mb-1">Size</label>
-                  <select
+                  <CustomSelect
+                    mono
                     value={imgSize}
-                    onChange={(e) => setImgSize(e.target.value)}
-                    className="w-full px-3 py-2 font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
-                  >
-                    <option value="1024x1024">1024x1024</option>
-                    <option value="1792x1024">1792x1024</option>
-                    <option value="1024x1792">1024x1792</option>
-                  </select>
+                    onChange={setImgSize}
+                    options={[
+                      { value: '1024x1024', label: '1024x1024' },
+                      { value: '1792x1024', label: '1792x1024' },
+                      { value: '1024x1792', label: '1024x1792' },
+                    ]}
+                  />
                 </div>
               </div>
               <div>
@@ -384,17 +386,15 @@ export const MediaStudioModal: React.FC<MediaStudioModalProps> = ({
                 </div>
                 <div>
                   <label className="block text-[var(--text-secondary)] mb-1">Voice</label>
-                  <select
+                  <CustomSelect
+                    mono
                     value={ttsVoice}
-                    onChange={(e) => setTtsVoice(e.target.value)}
-                    className="w-full px-3 py-2 font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
-                  >
-                    {['alloy', 'echo', 'fable', 'onyx', 'nova', 'shimmer'].map((v) => (
-                      <option key={v} value={v}>
-                        {v}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setTtsVoice}
+                    options={['alloy', 'echo', 'fable', 'onyx', 'nova', 'shimmer'].map((v) => ({
+                      value: v,
+                      label: v,
+                    }))}
+                  />
                 </div>
               </div>
               <div>
@@ -530,19 +530,20 @@ export const MediaStudioModal: React.FC<MediaStudioModalProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[var(--text-secondary)] mb-1">Endpoint</label>
-                  <select
+                  <CustomSelect
+                    mono
                     value={protoKind}
-                    onChange={(e) => {
-                      const next = e.target.value as 'messages' | 'responses' | 'embeddings';
+                    onChange={(val) => {
+                      const next = val as 'messages' | 'responses' | 'embeddings';
                       setProtoKind(next);
                       setProtoModel(next === 'embeddings' ? 'oa/text-embedding-3-small' : 'auto');
                     }}
-                    className="w-full px-3 py-2 font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
-                  >
-                    <option value="messages">POST /v1/messages (Anthropic Native)</option>
-                    <option value="responses">POST /v1/responses (OpenAI Responses)</option>
-                    <option value="embeddings">POST /v1/embeddings (Vectors)</option>
-                  </select>
+                    options={[
+                      { value: 'messages', label: 'POST /v1/messages (Anthropic Native)' },
+                      { value: 'responses', label: 'POST /v1/responses (OpenAI Responses)' },
+                      { value: 'embeddings', label: 'POST /v1/embeddings (Vectors)' },
+                    ]}
+                  />
                 </div>
                 <div>
                   <label className="block text-[var(--text-secondary)] mb-1">Model ID</label>

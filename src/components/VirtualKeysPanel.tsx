@@ -7,6 +7,7 @@ import {
   linkKeyToProject,
   toggleVirtualKey,
 } from '../lib/gatewayClient';
+import { CustomSelect } from './CustomSelect';
 
 interface VirtualKeysPanelProps {
   config: GatewayConfig;
@@ -178,22 +179,23 @@ export const VirtualKeysPanel: React.FC<VirtualKeysPanelProps> = ({
                 {/* Link to Project */}
                 <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3 text-xs">
                   <span className="text-[var(--text-muted)]">Linked Project</span>
-                  <select
+                  <CustomSelect
+                    size="sm"
+                    align="right"
                     value={k.project || ''}
-                    onChange={async (e) => {
-                      await linkKeyToProject(config, k.id, e.target.value || null);
+                    onChange={async (val) => {
+                      await linkKeyToProject(config, k.id, val || null);
                       await onRefresh();
                       onNotice('Updated key project link.');
                     }}
-                    className="px-2.5 py-1 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
-                  >
-                    <option value="">None (unlinked)</option>
-                    {projects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} ({p.id})
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      { value: '', label: 'None (unlinked)' },
+                      ...projects.map((p) => ({
+                        value: p.id,
+                        label: `${p.name} (${p.id})`,
+                      })),
+                    ]}
+                  />
                 </div>
               </div>
             ))
@@ -297,31 +299,33 @@ export const VirtualKeysPanel: React.FC<VirtualKeysPanelProps> = ({
               <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
                 Tool Policy Mode
               </label>
-              <select
+              <CustomSelect
+                mono
                 value={policyMode}
-                onChange={(e) => setPolicyMode(e.target.value as 'all' | 'read_only' | 'none')}
-                className="w-full px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
-              >
-                <option value="all">all</option>
-                <option value="read_only">read_only</option>
-                <option value="none">none</option>
-              </select>
+                onChange={(val) => setPolicyMode(val as 'all' | 'read_only' | 'none')}
+                options={[
+                  { value: 'all', label: 'all' },
+                  { value: 'read_only', label: 'read_only' },
+                  { value: 'none', label: 'none' },
+                ]}
+              />
             </div>
             <div>
               <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
                 Tool Approval
               </label>
-              <select
+              <CustomSelect
+                mono
                 value={policyApproval}
-                onChange={(e) =>
-                  setPolicyApproval(e.target.value as 'auto' | 'manual_for_writes' | 'manual')
+                onChange={(val) =>
+                  setPolicyApproval(val as 'auto' | 'manual_for_writes' | 'manual')
                 }
-                className="w-full px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
-              >
-                <option value="auto">auto</option>
-                <option value="manual_for_writes">manual_for_writes</option>
-                <option value="manual">manual</option>
-              </select>
+                options={[
+                  { value: 'auto', label: 'auto' },
+                  { value: 'manual_for_writes', label: 'manual_for_writes' },
+                  { value: 'manual', label: 'manual' },
+                ]}
+              />
             </div>
           </div>
 

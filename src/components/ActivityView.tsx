@@ -1,16 +1,28 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useGateway } from '../hooks/useGatewayConnection';
-import { useAgents, useTeams, useSubagentTree, useApprovals, useUsageLogs, useAnalytics } from '../hooks/gatewayQueries';
+import {
+  useAgents,
+  useTeams,
+  useSubagentTree,
+  useApprovals,
+  useUsageLogs,
+  useAnalytics,
+  useStats,
+  useRoutingSettings,
+  useVirtualKeys,
+} from '../hooks/gatewayQueries';
 import { motion } from 'motion/react';
 import {
   Activity,
   Check,
+  Clock,
   GitBranch,
   RefreshCw,
   ShieldAlert,
   X,
 } from 'lucide-react';
 import { answerApproval } from '../lib/gatewayClient';
+import { approvalRemainingSeconds, isApprovalActive } from '../lib/approvalTimer';
 import { AgentTreeCanvas } from './AgentTreeCanvas';
 
 interface ActivityViewProps {
@@ -33,12 +45,34 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
   const { data: agents = [] } = useAgents();
   const { data: teams = [] } = useTeams();
   const { data: subagentTree = [] } = useSubagentTree();
-  const { data: approvals = [] } = useApprovals();
+  const { data: rawApprovals = [], refetch: refetchApprovals } = useApprovals();
   const { data: usageLogs = [] } = useUsageLogs();
   const { data: analytics = null } = useAnalytics();
+  const { data: stats = null } = useStats();
+  const { data: routingSettings = null } = useRoutingSettings();
+  const { data: virtualKeys = [] } = useVirtualKeys();
   const [tab, setTab] = useState<'tree' | 'events' | 'approvals'>('tree');
   const [phaseFilter, setPhaseFilter] = useState<string>('all');
   const [refreshing, setRefreshing] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (rawApprovals.length === 0) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => {
+      const t = Date.now();
+      setNowMs(t);
+      if (rawApprovals.some((a) => !isApprovalActive(a, t))) {
+        void refetchApprovals();
+      }
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [rawApprovals, refetchApprovals]);
+
+  const approvals = useMemo(
+    () => rawApprovals.filter((a) => isApprovalActive(a, nowMs)),
+    [rawApprovals, nowMs]
+  );
 
   const handleManualRefresh = async () => {
     setRefreshing(true);
@@ -144,6 +178,9 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
             approvals={approvals}
             usageLogs={usageLogs}
             analytics={analytics}
+            stats={stats}
+            routingSettings={routingSettings}
+            virtualKeys={virtualKeys}
             onRefresh={onRefresh}
             onLaunchChat={onLaunchChat}
           />
@@ -162,15 +199,31 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
               </div>
             ) : (
               <div className="space-y-2.5">
-                {approvals.map((app) => (
+                {approvals.map((app) => {
+                  const remSec = approvalRemainingSeconds(app, nowMs);
+                  return (
                   <div
                     key={app.id}
                     className="p-4 rounded-[var(--radius-base)] border border-amber-500/40 bg-[var(--bg-surface)] space-y-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <div className="text-sm font-semibold font-mono text-[var(--text-primary)]">
-                          {app.tool}
+                        <div className="flex items-center gap-2">
+                          <div className="text-sm font-semibold font-mono text-[var(--text-primary)]">
+                            {app.tool}
+                          </div>
+                          {remSec !== null && (
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono text-[10px] tabular-nums ${
+                                remSec <= 15
+                                  ? 'bg-red-500/20 text-red-300 animate-pulse'
+                                  : 'bg-amber-500/15 text-amber-300'
+                              }`}
+                            >
+                              <Clock className="w-2.5 h-2.5" />
+                              <span>{remSec}s left</span>
+                            </span>
+                          )}
                         </div>
                         <div className="text-xs font-mono text-[var(--text-muted)] mt-0.5">
                           id: {app.id}
@@ -209,7 +262,8 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
                         : JSON.stringify(app.arguments, null, 2)}
                     </pre>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useGateway } from '../../hooks/useGatewayConnection';
 import { ManageProviderModal } from './ManageProviderModal';
+import { ProviderIcon } from '../ProviderIcon';
 import { useProviders, useAccounts, useAccountUsage } from '../../hooks/gatewayQueries';
 import {
   AlertCircle,
@@ -329,13 +330,18 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ 
                 >
                   <div className="space-y-1.5">
                     <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold text-[var(--text-primary)] truncate">
-                          {cat.name}
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <div className="w-7 h-7 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0 mt-0.5">
+                          <ProviderIcon value={cat.id} size={15} />
                         </div>
-                        <div className="text-[11px] font-mono text-[var(--text-muted)]">
-                          {cat.alias}/* · {cat.flow} login
-                          {cat.experimental ? ' · experimental' : ''}
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                            {cat.name}
+                          </div>
+                          <div className="text-[11px] font-mono text-[var(--text-muted)]">
+                            {cat.alias}/* · {cat.flow} login
+                            {cat.experimental ? ' · experimental' : ''}
+                          </div>
                         </div>
                       </div>
                       {providerAccounts.length > 0 && (
@@ -552,14 +558,21 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ 
                       className="border-b last:border-b-0 border-[var(--border-subtle)] hover:bg-[var(--bg-hover)]/40"
                     >
                       <td className="px-4 py-2.5">
-                        <div className="font-medium text-[var(--text-primary)]">
-                          {item.catalog.name}
-                        </div>
-                        {item.catalog.notes && (
-                          <div className="text-[11px] text-[var(--text-muted)]">
-                            {item.catalog.notes}
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-6 h-6 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
+                            <ProviderIcon value={item.catalog.id} size={13} />
                           </div>
-                        )}
+                          <div>
+                            <div className="font-medium text-[var(--text-primary)]">
+                              {item.catalog.name}
+                            </div>
+                            {item.catalog.notes && (
+                              <div className="text-[11px] text-[var(--text-muted)]">
+                                {item.catalog.notes}
+                              </div>
+                            )}
+                          </div>
+                        </div>
                       </td>
                       <td className="px-4 py-2.5 font-mono text-[var(--text-secondary)]">
                         {item.catalog.alias}/*
@@ -665,13 +678,13 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ 
     {/* API Provider Connect Modal */}
     {connectModalProvider && (
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-[2px] p-4"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-[3px] p-4 animate-modal-backdrop"
         onClick={() => setConnectModalProvider(null)}
       >
         <form
           onSubmit={handleConnectApiProviderSubmit}
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-md rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] overflow-hidden"
+          className="w-full max-w-md rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] overflow-hidden animate-modal-panel"
         >
           <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)]">
             <div className="text-sm font-semibold">
@@ -749,12 +762,12 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ 
     {/* OAuth Subscription Login Modal */}
     {oauthModal && (
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-[2px] p-4"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-[3px] p-4 animate-modal-backdrop"
         onClick={() => setOauthModal(null)}
       >
         <div
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-md rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] overflow-hidden"
+          className="w-full max-w-md rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] overflow-hidden animate-modal-panel"
         >
           <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)]">
             <div className="text-sm font-semibold">Sign in to {oauthModal.provider.name}</div>

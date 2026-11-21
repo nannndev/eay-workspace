@@ -20,6 +20,8 @@ import {
   saveCombo,
   updateRoutingSettings,
 } from '../../lib/gatewayClient';
+import { ProviderIcon } from '../ProviderIcon';
+import { CustomSelect } from '../CustomSelect';
 
 
 /** Gateway → Connection tab: daemon URL/tokens, routing strategy, provider priority, combos, Gemini client. */
@@ -204,39 +206,41 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
                 <label className="block text-xs text-[var(--text-secondary)] mb-1">
                   Account Strategy
                 </label>
-                <select
+                <CustomSelect
+                  mono
                   disabled={!isConnected}
                   value={routingSettings?.routing_strategy || 'priority'}
-                  onChange={(e) =>
+                  onChange={(val) =>
                     handleUpdateRouting({
-                      routing_strategy: e.target.value as GatewaySettings['routing_strategy'],
+                      routing_strategy: val as GatewaySettings['routing_strategy'],
                     })
                   }
-                  className="w-full px-3 py-2 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none disabled:opacity-50"
-                >
-                  <option value="priority">priority</option>
-                  <option value="round_robin">round_robin</option>
-                  <option value="fill_first">fill_first</option>
-                </select>
+                  options={[
+                    { value: 'priority', label: 'priority' },
+                    { value: 'round_robin', label: 'round_robin' },
+                    { value: 'fill_first', label: 'fill_first' },
+                  ]}
+                />
               </div>
 
               <div>
                 <label className="block text-xs text-[var(--text-secondary)] mb-1">
                   Fallback Order
                 </label>
-                <select
+                <CustomSelect
+                  mono
                   disabled={!isConnected}
                   value={routingSettings?.fallback_order || 'model_first'}
-                  onChange={(e) =>
+                  onChange={(val) =>
                     handleUpdateRouting({
-                      fallback_order: e.target.value as GatewaySettings['fallback_order'],
+                      fallback_order: val as GatewaySettings['fallback_order'],
                     })
                   }
-                  className="w-full px-3 py-2 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none disabled:opacity-50"
-                >
-                  <option value="model_first">model_first</option>
-                  <option value="account_first">account_first</option>
-                </select>
+                  options={[
+                    { value: 'model_first', label: 'model_first' },
+                    { value: 'account_first', label: 'account_first' },
+                  ]}
+                />
               </div>
             </div>
 
@@ -362,11 +366,12 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
                     key={provId}
                     className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs font-mono"
                   >
-                    <span className="text-[var(--text-primary)]">
-                      <span className="text-[var(--text-muted)] mr-2 tabular-nums">
+                    <span className="inline-flex items-center gap-2 text-[var(--text-primary)]">
+                      <span className="text-[var(--text-muted)] tabular-nums">
                         {idx + 1}.
                       </span>
-                      {provId}
+                      <ProviderIcon value={provId} size={13} />
+                      <span>{provId}</span>
                     </span>
                     <div className="flex items-center gap-1">
                       <button

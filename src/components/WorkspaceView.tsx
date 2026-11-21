@@ -21,6 +21,7 @@ import {
   answerApproval,
   buildChatRequestSpec,
 } from '../lib/gatewayClient';
+import { approvalRemainingSeconds, isApprovalActive } from '../lib/approvalTimer';
 import { useChatStream } from '../hooks/useChatStream';
 import { MessageList } from './workspace/MessageList';
 import { Composer } from './workspace/Composer';
@@ -423,12 +424,58 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
     [eventsByRunId, activeRunId]
   );
 
+  // Persist live run events into msg.toolEvents so execution history survives page reloads
+  useEffect(() => {
+    if (!activeRunId || activeRunEvents.length === 0) return;
+    onUpdateSession((prev) => {
+      const target = prev.messages.find((m) => m.runId === activeRunId);
+      if (!target || (target.toolEvents && target.toolEvents.length === activeRunEvents.length)) {
+        return prev;
+      }
+      return {
+        ...prev,
+        messages: prev.messages.map((m) =>
+          m.runId === activeRunId ? { ...m, toolEvents: activeRunEvents } : m
+        ),
+      };
+    });
+  }, [activeRunId, activeRunEvents, onUpdateSession]);
+
+  const handleRetryTurn = (assistantMsgId: string, overrideModel?: string) => {
+    if (isStreaming) return;
+    const idx = session.messages.findIndex((m) => m.id === assistantMsgId);
+    if (idx < 1) return;
+    const prevUser = session.messages[idx - 1];
+    if (!prevUser || prevUser.role !== 'user') return;
+    const baseMessages = session.messages.slice(0, idx - 1);
+    const nextSession = overrideModel ? { ...session, model: overrideModel } : session;
+    if (overrideModel) {
+      onUpdateSession((prev) => ({ ...prev, model: overrideModel }));
+    }
+    void chat.send(nextSession, baseMessages, prevUser.content, prevUser.attachments || []);
+  };
+
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (approvals.length === 0) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => {
+      const t = Date.now();
+      setNowMs(t);
+      if (approvals.some((a) => !isApprovalActive(a, t))) {
+        void refetchApprovals();
+      }
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [approvals, refetchApprovals]);
+
   const activeRunApprovals = useMemo(() => {
-    if (!activeRunId) return approvals;
-    return approvals.filter(
+    const live = approvals.filter((a) => isApprovalActive(a, nowMs));
+    if (!activeRunId) return live;
+    return live.filter(
       (a) => !a.run_id || a.run_id === activeRunId || activeLineageIds.has(a.run_id)
     );
-  }, [approvals, activeRunId, activeLineageIds]);
+  }, [approvals, activeRunId, activeLineageIds, nowMs]);
 
   const handleAnswerApproval = async (approvalId: string, approve: boolean) => {
     await answerApproval(config, approvalId, approve).catch(() => {});
@@ -443,6 +490,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
     return buildChatRequestSpec({
       config,
       model: session.model,
+      protocol: session.protocol,
       messages: msgs.length > 0 ? msgs : [{ role: 'user', content: 'Hello gateway' }],
       sessionId: session.id,
       runId: 'run_preview',
@@ -532,6 +580,20 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
                   {app.agent && (
                     <span className="text-[var(--text-muted)]">· {app.agent}</span>
                   )}
+                  {(() => {
+                    const rem = approvalRemainingSeconds(app, nowMs);
+                    return rem !== null ? (
+                      <span
+                        className={`px-1.5 py-0.5 rounded font-mono text-[10px] tabular-nums shrink-0 ${
+                          rem <= 15
+                            ? 'bg-red-500/20 text-red-300 animate-pulse'
+                            : 'bg-amber-500/15 text-amber-300'
+                        }`}
+                      >
+                        {rem}s left
+                      </span>
+                    ) : null;
+                  })()}
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <button
@@ -587,6 +649,8 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
           activeRunApprovals={activeRunApprovals}
           activeTeam={activeTeam}
           onAnswerApproval={handleAnswerApproval}
+          onRetryTurn={handleRetryTurn}
+          onOpenGatewaySettings={onOpenGatewaySettings}
           messagesEndRef={messagesEndRef}
           onPickStarter={(prompt) => {
             setInput(prompt);
@@ -615,7 +679,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
           onSend={() => handleSend()}
           onStop={handleStop}
           onOpenInspector={() => setInspectOpen(true)}
-          onOpenMedia={() => setMediaStudio({ open: true, tab: 'images', text: '' })}
+          onOpenMedia={(tab = 'images') => setMediaStudio({ open: true, tab, text: '' })}
         />
       </div>
 

@@ -426,7 +426,7 @@ export const FileEditorModal: React.FC<FileEditorModalProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-[3px] ${
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-[3px] animate-modal-backdrop ${
         maximized ? 'p-0' : 'p-3 sm:p-5'
       }`}
       onClick={onCloseModal}
@@ -435,7 +435,7 @@ export const FileEditorModal: React.FC<FileEditorModalProps> = ({
         role="dialog"
         aria-label={`Editor: ${activeFile.path}`}
         onClick={(e) => e.stopPropagation()}
-        className={`flex flex-col border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] overflow-hidden shadow-2xl ${
+        className={`flex flex-col border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] overflow-hidden animate-modal-panel ${
           maximized
             ? 'w-screen h-screen rounded-none border-0'
             : 'w-[94vw] max-w-6xl h-[88vh] rounded-[var(--radius-lg)]'

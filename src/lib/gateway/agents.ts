@@ -3,6 +3,8 @@ import {
   GatewayConfig,
   GatewaySkill,
   GatewayTeam,
+  MarketplaceSkillDetail,
+  MarketplaceSkillItem,
 } from '../../types/gateway';
 import { gwFetch } from './http';
 
@@ -13,6 +15,48 @@ export async function listSkills(config: GatewayConfig): Promise<GatewaySkill[]>
     '/gateway/skills'
   );
   return Array.isArray(data) ? data : data.skills || [];
+}
+
+export async function searchMarketplaceSkills(
+  config: GatewayConfig,
+  query = 'best',
+  limit = 16,
+  offset = 0
+): Promise<{
+  skills: MarketplaceSkillItem[];
+  total: number;
+  offset: number;
+  has_more: boolean;
+}> {
+  const params = new URLSearchParams({
+    q: query.trim() || 'best',
+    limit: String(limit),
+    offset: String(offset),
+  });
+  const data = await gwFetch<{
+    skills?: MarketplaceSkillItem[];
+    total?: number;
+    offset?: number;
+    has_more?: boolean;
+  }>(config, `/gateway/skills/marketplace?${params.toString()}`);
+  const skills = data.skills || [];
+  return {
+    skills,
+    total: data.total ?? skills.length,
+    offset: data.offset ?? offset,
+    has_more: Boolean(data.has_more),
+  };
+}
+
+export async function fetchMarketplaceSkill(
+  config: GatewayConfig,
+  source: string,
+  skillId: string
+): Promise<MarketplaceSkillDetail> {
+  return gwFetch<MarketplaceSkillDetail>(config, '/gateway/skills/marketplace/fetch', {
+    method: 'POST',
+    body: JSON.stringify({ source, skillId }),
+  });
 }
 
 export async function upsertSkill(
@@ -54,6 +98,15 @@ export async function upsertAgent(config: GatewayConfig, agent: GatewayAgent): P
     method: 'PUT',
     body: JSON.stringify(agent),
   });
+}
+
+export async function toggleAgent(config: GatewayConfig, name: string): Promise<GatewayAgent> {
+  const data = await gwFetch<{ agent?: GatewayAgent } & Partial<GatewayAgent>>(
+    config,
+    `/gateway/agents/${encodeURIComponent(name)}/toggle`,
+    { method: 'PATCH', body: '{}' }
+  );
+  return data.agent || (data as GatewayAgent);
 }
 
 export async function deleteAgent(config: GatewayConfig, name: string): Promise<void> {

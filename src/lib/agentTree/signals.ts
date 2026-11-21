@@ -130,17 +130,20 @@ export function nodeEventRows(selectedNode: UnifiedTreeNode, events: GatewayEven
     return steps;
   }
 
+  const cleanNodeName = selectedNode.name.replace(/^agent[/:]/i, '').toLowerCase();
   return events
-    .filter(
-      (ev) =>
-        (selectedNode.runId && ev.run_id === selectedNode.runId) ||
-        (ev.agent && ev.agent.toLowerCase() === selectedNode.name.toLowerCase())
-    )
-    .slice(0, 20)
+    .filter((ev) => {
+      const rid = ev.run_id || ev.id;
+      return (
+        (selectedNode.runId && rid === selectedNode.runId) ||
+        (ev.agent && ev.agent.replace(/^agent[/:]/i, '').toLowerCase() === cleanNodeName)
+      );
+    })
+    .slice(0, 24)
     .map((ev) => ({
       phase: ev.phase,
       detail:
-        [ev.provider, ev.model, ev.meta?.tool, ev.meta?.file, ev.message]
+        [ev.provider, ev.model || ev.target, ev.meta?.tool || ev.tool, ev.meta?.file, ev.message]
           .filter(Boolean)
           .join(' · ') || 'Event recorded',
       ms: ev.meta?.duration_ms || 0,

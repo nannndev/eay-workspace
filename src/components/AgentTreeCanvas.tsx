@@ -36,9 +36,12 @@ import {
   GatewayEvent,
   GatewayHealth,
   GatewayLatencySample,
+  GatewaySettings,
+  GatewayStats,
   GatewaySubagentRun,
   GatewayTeam,
   GatewayUsageRow,
+  GatewayVirtualKey,
 } from '../types/gateway';
 import {
   answerApproval,
@@ -61,6 +64,8 @@ import {
 } from '../lib/agentTree/layout';
 import { nodeEventRows, nodeLatencySignal } from '../lib/agentTree/signals';
 import { NodeInspector } from './NodeInspector';
+import { ProviderIcon } from './ProviderIcon';
+import { CustomSelect } from './CustomSelect';
 
 interface AgentTreeCanvasProps {
   config: GatewayConfig;
@@ -76,6 +81,9 @@ interface AgentTreeCanvasProps {
   approvals: GatewayApproval[];
   usageLogs?: GatewayUsageRow[];
   analytics?: GatewayAnalytics | null;
+  stats?: GatewayStats | null;
+  routingSettings?: GatewaySettings | null;
+  virtualKeys?: GatewayVirtualKey[];
   onRefresh: () => Promise<void>;
   onLaunchChat: (model: string, teamId?: string | null) => void;
 }
@@ -110,6 +118,9 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
   approvals,
   usageLogs = [],
   analytics = null,
+  stats = null,
+  routingSettings = null,
+  virtualKeys = [],
   onRefresh,
   onLaunchChat,
 }) => {
@@ -139,6 +150,8 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
   const [quickSpawnOpen, setQuickSpawnOpen] = useState(false);
   const [quickSpawnModel, setQuickSpawnModel] = useState('auto');
   const [quickSpawnRole, setQuickSpawnRole] = useState('');
+  const [quickSpawnParentId, setQuickSpawnParentId] = useState('');
+  const [quickSpawnApiKey, setQuickSpawnApiKey] = useState('');
   const [spawnPrompt, setSpawnPrompt] = useState('');
   const [spawning, setSpawning] = useState(false);
   const [spawnNotice, setSpawnNotice] = useState('');
@@ -162,10 +175,10 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
   }, [viewMode]);
 
   useEffect(() => {
-    if (isConnected && (subagentTree.length > 0 || agents.length > 0)) {
+    if (isConnected && (subagentTree.length > 0 || agents.length > 0 || events.length > 0)) {
       setSimulationActive(false);
     }
-  }, [isConnected, subagentTree.length, agents.length]);
+  }, [isConnected, subagentTree.length, agents.length, events.length]);
 
   useEffect(() => {
     if (!simulationActive || !simPlaying) return;
@@ -177,7 +190,7 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
     return () => window.clearTimeout(timer);
   }, [simulationActive, simPlaying, simStep, simApproved]);
 
-  // Build real backend tree
+  // Build real backend tree (combining /gateway/subagents/tree AND live /gateway/events runs)
   const liveData = useMemo(() => {
     const activeAgentNames = new Set<string>();
     const approvalByRun = new Map<string, GatewayApproval>();
@@ -186,9 +199,21 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
     }
 
     const latestEventByRun = new Map<string, GatewayEvent>();
+    const eventsByRun = new Map<string, GatewayEvent[]>();
+    const latestEventByAgent = new Map<string, GatewayEvent>();
+
     for (const ev of events) {
-      if (ev.run_id && !latestEventByRun.has(ev.run_id)) {
-        latestEventByRun.set(ev.run_id, ev);
+      const rid = ev.run_id || ev.id;
+      if (rid) {
+        if (!latestEventByRun.has(rid)) {
+          latestEventByRun.set(rid, ev);
+        }
+        const arr = eventsByRun.get(rid) || [];
+        arr.push(ev);
+        eventsByRun.set(rid, arr);
+      }
+      if (ev.agent && !latestEventByAgent.has(ev.agent)) {
+        latestEventByAgent.set(ev.agent, ev);
       }
     }
 
@@ -197,7 +222,10 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
       return min;
     }, Infinity);
 
+    const seenRunIds = new Set<string>();
+
     const mapRun = (run: GatewaySubagentRun): UnifiedTreeNode => {
+      seenRunIds.add(run.id);
       const label = run.agent || run.role || 'worker';
       if (run.agent) activeAgentNames.add(run.agent);
       const ev = latestEventByRun.get(run.id);
@@ -213,7 +241,7 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
         runId: run.id,
         name: label,
         subtitle: run.parent_id ? 'Delegated Worker' : 'Lead Run',
-        model: run.model || 'auto',
+        model: ev?.model || ev?.target || run.model || 'auto',
         state: classifyPhase(rawPhase),
         phase: rawPhase,
         detail: ev?.meta?.tool
@@ -224,7 +252,7 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
         prompt: run.prompt,
         output: run.output,
         error: run.error,
-        durationMs: run.duration_ms,
+        durationMs: run.duration_ms || ev?.meta?.duration_ms,
         startOffsetMs,
         approval: apr,
         children: (run.children || []).map(mapRun),
@@ -232,6 +260,66 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
     };
 
     const working = subagentTree.map(mapRun);
+
+    // Synthesize live & recent foreground runs (Chat, Agent, or CLI sessions) from /gateway/events
+    // Deduplicate by agent name or session parent_id so each agent/session shows its latest run (no duplicate sibling clutter)
+    const seenEntityKeys = new Set<string>();
+    const eventRunEntries = Array.from(eventsByRun.entries()).filter(([rid, runEvs]) => {
+      if (seenRunIds.has(rid) || runEvs.length === 0) return false;
+      const latestEv = runEvs[0];
+      const entityKey = latestEv.agent
+        ? `agent:${latestEv.agent.toLowerCase()}`
+        : `session:${latestEv.parent_id || rid}`;
+      if (seenEntityKeys.has(entityKey)) return false;
+      seenEntityKeys.add(entityKey);
+      return true;
+    }).slice(0, 4);
+
+    for (const [rid, runEvs] of eventRunEntries) {
+      // runEvs[0] is the most recent event because events is sorted newest-first
+      const latestEv = runEvs[0];
+      const apr = approvalByRun.get(rid);
+      const rawPhase = apr ? 'awaiting_approval' : latestEv.phase || 'running';
+      const agentName = latestEv.agent || undefined;
+      if (agentName) activeAgentNames.add(agentName);
+
+      // Find the most informative detail & model from the run's events
+      const targetModel =
+        runEvs.find((e) => e.model || e.target)?.model ||
+        runEvs.find((e) => e.model || e.target)?.target ||
+        (agentName ? `agent/${agentName}` : 'auto');
+      const totalDurationMs = runEvs.reduce((sum, e) => sum + (e.meta?.duration_ms || 0), 0);
+      const toolCount = runEvs.filter((e) => e.phase === 'calling_tool').length;
+      const latestActionEv =
+        runEvs.find((e) => e.phase === 'calling_tool' && e.message) || latestEv;
+      const matchedAgentCfg = agentName ? agents.find((a) => a.name === agentName) : undefined;
+
+      working.push({
+        id: rid,
+        runId: rid,
+        name: agentName ? `agent/${agentName}` : latestEv.parent_id || rid.slice(0, 12),
+        subtitle:
+          toolCount > 0
+            ? `${runEvs.length} steps · ${toolCount} tools`
+            : latestEv.parent_id
+            ? `Session · ${latestEv.parent_id.slice(0, 12)}`
+            : 'Gateway Run',
+        model: targetModel,
+        state: classifyPhase(rawPhase),
+        phase: rawPhase,
+        detail:
+          latestActionEv.meta?.action && latestActionEv.meta?.file
+            ? `${latestActionEv.meta.action} ${latestActionEv.meta.file}`
+            : latestActionEv.message
+            ? latestActionEv.message.split('\n')[0]
+            : latestActionEv.tool || rawPhase,
+        durationMs: totalDurationMs > 0 ? totalDurationMs : undefined,
+        approval: apr,
+        agentConfig: matchedAgentCfg,
+        children: [],
+      });
+    }
+
     const idle: UnifiedTreeNode[] = [];
     const assigned = new Set<string>();
 
@@ -241,6 +329,7 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
         .map((m) => {
           assigned.add(m);
           const ag = agents.find((a) => a.name === m);
+          const lastEv = latestEventByAgent.get(m);
           return {
             id: `idle_${tm.id}_${m}`,
             name: m,
@@ -248,7 +337,9 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
             model: ag?.model || 'auto',
             state: 'idle',
             phase: 'idle',
-            detail: ag?.description || 'Ready for delegation',
+            detail: lastEv?.message
+              ? `Last: ${lastEv.message.split('\n')[0]}`
+              : ag?.description || 'Ready for delegation',
             agentConfig: ag,
             teamId: tm.id,
             children: [],
@@ -271,6 +362,7 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
 
     for (const ag of agents) {
       if (activeAgentNames.has(ag.name) || assigned.has(ag.name)) continue;
+      const lastEv = latestEventByAgent.get(ag.name);
       idle.push({
         id: `idle_${ag.name}`,
         name: ag.name,
@@ -278,7 +370,9 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
         model: ag.model || 'auto',
         state: 'idle',
         phase: 'idle',
-        detail: ag.description || `tools: ${ag.tool_policy?.mode || 'all'}`,
+        detail: lastEv?.message
+          ? `Last: ${lastEv.message.split('\n')[0]}`
+          : ag.description || `tools: ${ag.tool_policy?.mode || 'all'}`,
         agentConfig: ag,
         children: [],
       });
@@ -298,15 +392,40 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
     if (filter === 'all' || filter === 'idle') {
       children.push(...activeBranches.idle);
     }
+    const computeMaxDepth = (nodes: UnifiedTreeNode[], d = 1): number => {
+      if (nodes.length === 0) return 0;
+      let max = d;
+      for (const n of nodes) {
+        if (n.children.length > 0) {
+          max = Math.max(max, computeMaxDepth(n.children, d + 1));
+        }
+      }
+      return max;
+    };
+    const liveDepth = computeMaxDepth(activeBranches.working);
+    const dynamicModelMeta = simulationActive
+      ? `preview · depth ${liveDepth}/3`
+      : stats || routingSettings
+      ? [
+          stats?.connected_providers !== undefined
+            ? `${stats.connected_providers} prov`
+            : null,
+          routingSettings?.routing_strategy || null,
+          `depth ${liveDepth}/3`,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : `live · depth ${liveDepth}/3`;
+
     return {
       id: 'gateway_root',
       name: 'eay-gateway',
       subtitle: simulationActive
         ? 'Orchestrator · Preview'
         : isConnected
-        ? 'Orchestrator · Live'
+        ? `Orchestrator · ${gatewayHealth?.version ? `v${gatewayHealth.version}` : 'Live'}`
         : 'Orchestrator · Offline',
-      model: 'max 8 workers · depth 3',
+      model: dynamicModelMeta,
       state: 'root',
       phase: children.some((c) => c.state === 'working' || c.state === 'approval')
         ? 'routing'
@@ -314,7 +433,7 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
       detail: `${activeBranches.working.length} active tree · ${activeBranches.idle.length} standby`,
       children,
     };
-  }, [activeBranches, filter, simulationActive, isConnected]);
+  }, [activeBranches, filter, simulationActive, isConnected, stats, routingSettings, gatewayHealth?.version]);
 
   const layout = useMemo(
     () => computeTidyLayout(rootTree, collapsedIds, orientation),
@@ -369,10 +488,11 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
     if (vw === 0 || vh === 0) return;
 
     const isSingleRoot = layout.nodes.length <= 1;
-    const scaleX = (vw - 64) / Math.max(1, layout.bounds.width);
-    const scaleY = (vh - 64) / Math.max(1, layout.bounds.height);
+    const scaleX = (vw - 48) / Math.max(1, layout.bounds.width);
+    const scaleY = (vh - 48) / Math.max(1, layout.bounds.height);
     const maxZoom = isSingleRoot ? 1.0 : 1.04;
-    const zoom = Math.max(0.42, Math.min(maxZoom, Math.min(scaleX, scaleY)));
+    const minZoom = layout.nodes.length <= 5 ? 0.75 : 0.52;
+    const zoom = Math.max(minZoom, Math.min(maxZoom, Math.min(scaleX, scaleY)));
     const x = (vw - layout.bounds.width * zoom) / 2;
     const y = isSingleRoot
       ? Math.max(48, (vh - layout.bounds.height * zoom) / 2 - 56)
@@ -598,14 +718,21 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
           : 'auto');
       const targetRole =
         customRole || selectedNode?.agentConfig?.name || selectedNode?.name || 'Worker';
+      const parentRunId =
+        quickSpawnParentId ||
+        (!selectedNode?.isSimulated && selectedNode?.runId ? selectedNode.runId : undefined);
+      const effectiveApiKey = quickSpawnApiKey.trim() || config.virtualKey.trim() || undefined;
       await spawnSubagent(config, {
         role: targetRole,
         model: targetModel,
         prompt: spawnPrompt.trim(),
         mcp: selectedNode?.agentConfig?.mcp,
         skills: selectedNode?.agentConfig?.skills,
+        ...(parentRunId ? { parent_id: parentRunId } : {}),
+        ...(effectiveApiKey ? { api_key: effectiveApiKey } : {}),
       });
       setSpawnPrompt('');
+      setQuickSpawnParentId('');
       setQuickSpawnOpen(false);
       setSpawnNotice(`Dispatched ${targetRole}.`);
       await onRefresh();
@@ -897,21 +1024,47 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
                       placeholder="Role (e.g. auditor)"
                       className="px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
                     />
-                    <select
+                    <CustomSelect
+                      mono
+                      align="right"
                       value={quickSpawnModel}
-                      onChange={(e) => setQuickSpawnModel(e.target.value)}
-                      className="px-2 py-1.5 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
-                    >
-                      <option value="auto">auto</option>
-                      <option value="auto/coding">auto/coding</option>
-                      <option value="auto/reasoning">auto/reasoning</option>
-                      {agents.map((ag) => (
-                        <option key={ag.name} value={`agent/${ag.name}`}>
-                          agent/{ag.name}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setQuickSpawnModel}
+                      options={[
+                        { value: 'auto', label: 'auto', icon: <ProviderIcon value="auto" size={12} /> },
+                        { value: 'auto/coding', label: 'auto/coding', icon: <ProviderIcon value="auto/coding" size={12} /> },
+                        { value: 'auto/reasoning', label: 'auto/reasoning', icon: <ProviderIcon value="auto/reasoning" size={12} /> },
+                        ...agents.map((ag) => ({
+                          value: `agent/${ag.name}`,
+                          label: `agent/${ag.name}`,
+                          icon: <ProviderIcon value={`agent/${ag.name}`} size={12} />,
+                        })),
+                      ]}
+                    />
                   </div>
+                  <CustomSelect
+                    mono
+                    size="sm"
+                    value={quickSpawnParentId}
+                    onChange={setQuickSpawnParentId}
+                    options={[
+                      { value: '', label: 'Parent: root (top-level run)' },
+                      ...subagentTree.map((r) => ({
+                        value: r.id,
+                        label: `Parent: ${r.agent || r.role || r.id} (${r.id.slice(0, 12)})`,
+                      })),
+                    ]}
+                  />
+                  <input
+                    type="text"
+                    value={quickSpawnApiKey}
+                    onChange={(e) => setQuickSpawnApiKey(e.target.value)}
+                    placeholder={
+                      config.virtualKey.trim()
+                        ? `api_key (default: ${config.virtualKey.trim().slice(0, 12)}…)`
+                        : 'Optional api_key (gw-sk-… budget key)'
+                    }
+                    className="w-full px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)]"
+                  />
                   <textarea
                     value={spawnPrompt}
                     onChange={(e) => setSpawnPrompt(e.target.value)}
@@ -1346,7 +1499,10 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
                         )}
 
                         <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-[var(--text-muted)] tabular-nums pt-1.5 border-t border-[var(--border-subtle)]/70">
-                          <span className="truncate">{node.model}</span>
+                          <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                            {!isRoot && <ProviderIcon value={node.model} size={11} />}
+                            <span className="truncate">{node.model}</span>
+                          </span>
                           <span
                             className={`shrink-0 px-1.5 py-0.5 rounded text-[9px] font-medium ${
                               isApproval
@@ -1702,6 +1858,12 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
           loadingDetail={loadingDetail}
           spawnPrompt={spawnPrompt}
           setSpawnPrompt={setSpawnPrompt}
+          spawnParentId={quickSpawnParentId}
+          setSpawnParentId={setQuickSpawnParentId}
+          spawnApiKey={quickSpawnApiKey}
+          setSpawnApiKey={setQuickSpawnApiKey}
+          virtualKeys={virtualKeys}
+          subagentTree={subagentTree}
           spawning={spawning}
           spawnNotice={spawnNotice}
           focusNode={focusNode}

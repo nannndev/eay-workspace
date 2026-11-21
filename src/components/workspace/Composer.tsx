@@ -14,10 +14,13 @@ import {
   X,
 } from 'lucide-react';
 import {
+  InferenceProtocol,
   MessageAttachment,
   ReasoningEffort,
   WorkspaceSession,
 } from '../../types/gateway';
+import { ProviderIcon } from '../ProviderIcon';
+import { CustomSelect } from '../CustomSelect';
 
 
 interface ComposerProps {
@@ -37,7 +40,7 @@ interface ComposerProps {
   onSend: () => void;
   onStop: () => void;
   onOpenInspector: () => void;
-  onOpenMedia: () => void;
+  onOpenMedia: (initialTab?: 'images' | 'tts' | 'transcribe' | 'protocols') => void;
 }
 
 /** Prompt box with model picker, context menu (skills, MCP, team, guardrails), attachments and send/stop. */
@@ -253,8 +256,9 @@ export const Composer: React.FC<ComposerProps> = ({
                   setModelPickerOpen((v) => !v);
                   setContextMenuOpen(false);
                 }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors max-w-[200px]"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors max-w-[210px]"
               >
+                <ProviderIcon value={session.model} size={13} />
                 <span className="truncate">{session.model}</span>
                 <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
               </button>
@@ -312,7 +316,10 @@ export const Composer: React.FC<ComposerProps> = ({
                             : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
                         }`}
                       >
-                        <span className="font-mono truncate">{opt.id}</span>
+                        <span className="inline-flex items-center gap-2 min-w-0 font-mono truncate">
+                          <ProviderIcon value={opt.id} size={13} />
+                          <span className="truncate">{opt.id}</span>
+                        </span>
                         <span className="text-[10px] text-[var(--text-muted)] shrink-0">
                           {opt.group}
                         </span>
@@ -325,24 +332,25 @@ export const Composer: React.FC<ComposerProps> = ({
             </div>
 
             {/* Reasoning Effort selector */}
-            <select
+            <CustomSelect
+              direction="up"
               value={session.reasoningEffort}
-              onChange={(e) =>
+              onChange={(val) =>
                 onUpdateSession((prev) => ({
                   ...prev,
-                  reasoningEffort: e.target.value as ReasoningEffort,
+                  reasoningEffort: val as ReasoningEffort,
                 }))
               }
-              aria-label="Reasoning effort"
+              ariaLabel="Reasoning effort"
               title="Reasoning effort (translated to Claude thinking, Codex reasoning, Gemini thinkingBudget)"
-              className="px-2 py-1.5 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] outline-none cursor-pointer"
-            >
-              <option value="off">Think: Off</option>
-              <option value="minimal">Think: Minimal</option>
-              <option value="low">Think: Low</option>
-              <option value="medium">Think: Medium</option>
-              <option value="high">Think: High</option>
-            </select>
+              options={[
+                { value: 'off', label: 'Think: Off' },
+                { value: 'minimal', label: 'Think: Minimal' },
+                { value: 'low', label: 'Think: Low' },
+                { value: 'medium', label: 'Think: Medium' },
+                { value: 'high', label: 'Think: High' },
+              ]}
+            />
 
             {/* Context / Headers popover (Skills, Team, MCP, Guardrails) */}
             <div className="relative">
@@ -389,23 +397,22 @@ export const Composer: React.FC<ComposerProps> = ({
                     <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
                       Team Roster (x-eay-team)
                     </label>
-                    <select
+                    <CustomSelect
                       value={session.teamId || ''}
-                      onChange={(e) =>
+                      onChange={(val) =>
                         onUpdateSession((prev) => ({
                           ...prev,
-                          teamId: e.target.value || null,
+                          teamId: val || null,
                         }))
                       }
-                      className="w-full px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
-                    >
-                      <option value="">None (single model/agent)</option>
-                      {teams.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name} ({t.members.length} agents)
-                        </option>
-                      ))}
-                    </select>
+                      options={[
+                        { value: '', label: 'None (single model/agent)' },
+                        ...teams.map((t) => ({
+                          value: t.id,
+                          label: `${t.name} (${t.members.length} agents)`,
+                        })),
+                      ]}
+                    />
                   </div>
 
                   {/* Skills (x-eay-skills) */}
@@ -499,8 +506,41 @@ export const Composer: React.FC<ComposerProps> = ({
                     </div>
                   </div>
 
-                  {/* Guardrails */}
+                  {/* Guardrails & Inference Protocol */}
                   <div className="pt-2 border-t border-[var(--border-subtle)] space-y-2.5">
+                    <div>
+                      <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+                        Inference Endpoint Protocol
+                      </label>
+                      <CustomSelect
+                        mono
+                        size="sm"
+                        value={session.protocol || 'chat_completions'}
+                        onChange={(val) =>
+                          onUpdateSession((prev) => ({
+                            ...prev,
+                            protocol: val as InferenceProtocol,
+                          }))
+                        }
+                        options={[
+                          {
+                            value: 'chat_completions',
+                            label: 'POST /v1/chat/completions',
+                            sublabel: 'OpenAI Chat Completions SSE',
+                          },
+                          {
+                            value: 'responses',
+                            label: 'POST /v1/responses',
+                            sublabel: 'OpenAI Responses API',
+                          },
+                          {
+                            value: 'messages',
+                            label: 'POST /v1/messages',
+                            sublabel: 'Anthropic Native Messages API',
+                          },
+                        ]}
+                      />
+                    </div>
                     <label className="flex items-center justify-between gap-2 text-xs text-[var(--text-secondary)] cursor-pointer">
                       <span>Redact secrets (x-eay-redact)</span>
                       <input
@@ -534,6 +574,16 @@ export const Composer: React.FC<ComposerProps> = ({
                         className="w-16 px-2 py-1 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] tabular-nums outline-none"
                       />
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setContextMenuOpen(false);
+                        onOpenMedia('protocols');
+                      }}
+                      className="w-full py-1.5 px-2.5 text-[11px] font-mono rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors text-left cursor-pointer"
+                    >
+                      Open /v1/embeddings &amp; Protocol Tester →
+                    </button>
                   </div>
                   </motion.div>
                 )}
@@ -560,7 +610,7 @@ export const Composer: React.FC<ComposerProps> = ({
             {/* Media & Multi-Protocol Studio (/v1/images, /v1/audio, /v1/embeddings, /v1/messages, /v1/responses) */}
             <button
               type="button"
-              onClick={onOpenMedia}
+              onClick={() => onOpenMedia('images')}
               title="Media & Protocol Studio (Images, TTS, Audio Transcribe, Embeddings, /v1/messages, /v1/responses)"
               className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
             >

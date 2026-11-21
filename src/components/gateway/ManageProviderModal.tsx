@@ -16,6 +16,7 @@ import {
 import {
   ApiProviderCatalogItem,
 } from '../../lib/providerCatalog';
+import { ListRowShimmer } from '../ui/Shimmer';
 
 
 
@@ -51,12 +52,12 @@ export const ManageProviderModal: React.FC<{
 
   return (
 <div
-  className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-[2px] p-4"
+  className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-[3px] p-4 animate-modal-backdrop"
   onClick={onClose}
 >
   <div
     onClick={(e) => e.stopPropagation()}
-    className="w-full max-w-lg max-h-[84vh] flex flex-col rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] overflow-hidden"
+    className="w-full max-w-lg max-h-[84vh] flex flex-col rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] overflow-hidden animate-modal-panel"
   >
     <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)]">
       <div>
@@ -161,7 +162,7 @@ export const ManageProviderModal: React.FC<{
         </div>
 
         {loadingManageModels ? (
-          <div className="text-[var(--text-muted)] font-mono">Loading models...</div>
+          <ListRowShimmer count={3} compact />
         ) : (
           <>
             {(manageModels?.custom_models || []).length > 0 && (
