@@ -768,9 +768,15 @@ export const ProjectFilesTree: React.FC<Props> = ({
                 )}
                 {e.dir ? (
                   isOpen ? (
-                    <FolderOpen className="w-3.5 h-3.5 shrink-0 text-[var(--text-muted)]" />
+                    <FolderOpen
+                      className="w-3.5 h-3.5 shrink-0"
+                      style={{ color: 'var(--icon-folder-open)' }}
+                    />
                   ) : (
-                    <Folder className="w-3.5 h-3.5 shrink-0 text-[var(--text-muted)]" />
+                    <Folder
+                      className="w-3.5 h-3.5 shrink-0"
+                      style={{ color: 'var(--icon-folder)' }}
+                    />
                   )
                 ) : (
                   renderFileIcon(child, 'w-3.5 h-3.5 shrink-0')
@@ -789,11 +795,12 @@ export const ProjectFilesTree: React.FC<Props> = ({
                   onClick={() => openFileInEditor(child, false, false)}
                   title={`Quick preview ${e.name}`}
                   aria-label={`Quick preview ${e.name}`}
-                  className={`p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-opacity shrink-0 ${
+                  className={`p-0.5 rounded hover:bg-[var(--bg-canvas)]/70 transition-opacity shrink-0 ${
                     isActiveInEditor && !editorOpen
-                      ? 'opacity-100 text-[var(--text-primary)]'
+                      ? 'opacity-100'
                       : 'opacity-0 group-hover:opacity-100 focus:opacity-100'
                   }`}
+                  style={{ color: 'var(--icon-eye)' }}
                 >
                   <Eye className="w-3 h-3" />
                 </button>
@@ -802,12 +809,12 @@ export const ProjectFilesTree: React.FC<Props> = ({
                 <span
                   className={`font-mono text-[10px] font-semibold shrink-0 pr-0.5 ${
                     isDirty
-                      ? 'text-amber-400'
+                      ? 'text-amber-600 dark:text-amber-400'
                       : chg?.status === 'A'
-                      ? 'text-emerald-400'
+                      ? 'text-emerald-600 dark:text-emerald-400'
                       : chg?.status === 'D'
-                      ? 'text-red-400'
-                      : 'text-amber-400'
+                      ? 'text-red-600 dark:text-red-400'
+                      : 'text-amber-600 dark:text-amber-400'
                   }`}
                 >
                   {isDirty ? '●' : chg?.status}
@@ -862,7 +869,8 @@ export const ProjectFilesTree: React.FC<Props> = ({
             onClick={() => folderInputRef.current?.click()}
             title="Open a local folder in browser"
             aria-label="Open local folder"
-            className="p-1 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+            className="p-1 rounded-[var(--radius-sm)] hover:bg-[var(--bg-hover)] transition-colors"
+            style={{ color: 'var(--icon-folder)' }}
           >
             <FolderUp className="w-3 h-3" />
           </button>
@@ -914,7 +922,7 @@ export const ProjectFilesTree: React.FC<Props> = ({
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <Folder className="w-3 h-3" />
+          <Folder className="w-3 h-3" style={{ color: 'var(--icon-folder)' }} />
           <span>Files</span>
         </button>
         <button
@@ -926,7 +934,7 @@ export const ProjectFilesTree: React.FC<Props> = ({
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <GitCompare className="w-3 h-3" />
+          <GitCompare className="w-3 h-3" style={{ color: 'var(--icon-changes)' }} />
           <span>Changes</span>
           {mergedChanges.length > 0 && (
             <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
@@ -939,7 +947,10 @@ export const ProjectFilesTree: React.FC<Props> = ({
       {/* Quick Filter Input */}
       {(hasLoadedTree || mergedChanges.length > 0) && (
         <div className="relative mb-2">
-          <Search className="w-3 h-3 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search
+            className="w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            style={{ color: filterQuery ? 'var(--icon-search)' : 'var(--text-muted)' }}
+          />
           <input
             type="text"
             value={filterQuery}
@@ -963,12 +974,12 @@ export const ProjectFilesTree: React.FC<Props> = ({
       {/* Tab Body */}
       {sidebarTab === 'files' ? (
         <div className="flex-1 min-h-0 overflow-y-auto space-y-[1px]">
-          {error && <p className="px-1.5 py-1 text-[11px] text-red-400 m-0">{error}</p>}
+          {error && <p className="px-1.5 py-1 text-[11px] text-red-500 dark:text-red-400 m-0">{error}</p>}
 
           {!isLocalMode && (!hasGatewayRoot || gatewayFilesUnsupported) ? (
             <div className="px-2 py-5 text-center space-y-3">
               <div className="w-9 h-9 mx-auto rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] flex items-center justify-center">
-                <FolderOpen className="w-4 h-4 text-[var(--text-muted)]" />
+                <FolderOpen className="w-4 h-4" style={{ color: 'var(--icon-folder-open)' }} />
               </div>
               <div className="space-y-1">
                 <p className="text-xs font-medium text-[var(--text-primary)] m-0">

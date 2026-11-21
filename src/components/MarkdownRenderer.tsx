@@ -1,7 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Copy, PanelRightOpen, Play } from 'lucide-react';
 import { CanvasArtifact } from '../types/gateway';
-import { detectLanguage, renderHighlightedLine } from '../lib/codeHighlighter';
+import {
+  detectCodeBlockLanguage,
+  renderSyntaxTokens,
+  tokenizeCodeLines,
+} from '../lib/codeHighlighter';
 
 interface MarkdownRendererProps {
   content: string;
@@ -156,7 +160,7 @@ function renderInline(text: string): React.ReactNode[] {
       tokens.push(
         <code
           key={key++}
-          className="font-mono text-[0.86em] px-1.5 py-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+          className="font-mono text-[0.86em] px-1.5 py-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--syn-property)]"
         >
           {raw.slice(1, -1)}
         </code>
@@ -224,16 +228,25 @@ function CodeBlockView({
       ? 'notes.md'
       : `snippet.${lang || 'txt'}`);
 
-  const langInfo = detectLanguage(lang || hint || 'text');
+  const langInfo = useMemo(
+    () => detectCodeBlockLanguage(lang || hint || 'text', code),
+    [lang, hint, code]
+  );
   const isDiffBlock = langInfo.id === 'diff';
-  const codeLines = code.replace(/\r\n/g, '\n').split('\n');
-  const showLineNumbers = codeLines.length >= 3 && !isDiffBlock;
+  const codeLines = useMemo(() => code.replace(/\r\n/g, '\n').split('\n'), [code]);
+  const tokenizedLines = useMemo(
+    () => (isDiffBlock ? [] : tokenizeCodeLines(codeLines, langInfo.id)),
+    [codeLines, langInfo.id, isDiffBlock]
+  );
+  const showLineNumbers = codeLines.length >= 3 && !isDiffBlock && langInfo.id !== 'diagram';
 
   return (
-    <div className="my-3 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-code)] overflow-hidden">
-      <div className="flex items-center justify-between gap-3 px-3.5 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+    <div className="code-block-frame my-3 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-code)] overflow-hidden">
+      <div className="code-block-header flex items-center justify-between gap-3 px-3.5 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
         <div className="flex items-center gap-2 min-w-0 text-xs font-mono text-[var(--text-muted)]">
-          <span className="truncate text-[var(--text-secondary)]">{hint || langInfo.label}</span>
+          <span className="truncate font-medium text-[var(--text-primary)]">
+            {hint || langInfo.label}
+          </span>
           {hint && lang && (
             <>
               <span aria-hidden="true">·</span>
@@ -250,7 +263,7 @@ function CodeBlockView({
               onClick={() =>
                 onOpenArtifact({
                   title: defaultTitle,
-                  language: lang || 'text',
+                  language: lang || langInfo.id || 'text',
                   content: code,
                   kind: canPreview
                     ? 'html'
@@ -309,7 +322,9 @@ function CodeBlockView({
                   </span>
                 )}
                 <span className="whitespace-pre flex-1">
-                  {isDiffBlock ? line || '\u00A0' : renderHighlightedLine(line, langInfo.id)}
+                  {isDiffBlock
+                    ? line || '\u00A0'
+                    : renderSyntaxTokens(tokenizedLines[idx] || [])}
                 </span>
               </div>
             );

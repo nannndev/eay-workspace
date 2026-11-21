@@ -73,6 +73,9 @@ const EXT_LANGUAGE_MAP: Record<string, LanguageInfo> = {
   patch: { id: 'diff', label: 'Patch', previewKind: 'none' },
   env: { id: 'env', label: 'Environment', previewKind: 'none' },
   dockerfile: { id: 'shell', label: 'Dockerfile', previewKind: 'none' },
+  diagram: { id: 'diagram', label: 'Architecture', previewKind: 'none' },
+  architecture: { id: 'diagram', label: 'Architecture', previewKind: 'none' },
+  tree: { id: 'diagram', label: 'Tree', previewKind: 'none' },
 };
 
 export function isCodeLanguage(langId: string): boolean {
@@ -104,6 +107,28 @@ export function detectLanguage(pathOrLang: string): LanguageInfo {
   }
 
   return { id: 'text', label: 'Plain Text', previewKind: 'none' };
+}
+
+/**
+ * Enhanced language detector for fenced code blocks: auto-detects unlabeled
+ * architecture diagrams, crate/directory trees, and flow specs (as in architecture.md).
+ */
+export function detectCodeBlockLanguage(pathOrLang: string, code?: string): LanguageInfo {
+  const detected = detectLanguage(pathOrLang);
+  if (detected.id !== 'text' || !code) return detected;
+
+  const hasTreeChars = /[├└│▼▲→←⇄]/.test(code);
+  const hasHttpFlow = /\b(GET|POST|PUT|PATCH|DELETE)\s+\/[a-zA-Z0-9_/:.-]+/.test(code);
+  const hasLoopSpec = /^\s*(loop\s*\(|for each\b|policies\s*=|offered\s*=)/m.test(code);
+
+  if (hasTreeChars || hasHttpFlow || hasLoopSpec) {
+    return {
+      id: 'diagram',
+      label: hasHttpFlow ? 'Request Flow' : /[├└]/.test(code) ? 'Architecture Tree' : 'Architecture',
+      previewKind: 'none',
+    };
+  }
+  return detected;
 }
 
 const JS_KEYWORDS = new Set([
@@ -173,6 +198,59 @@ function getKeywordSet(lang: string): Set<string> {
 export function tokenizeLine(line: string, lang: string): SyntaxToken[] {
   if (!line) return [];
   if (lang === 'text') return [{ type: 'plain', value: line }];
+
+  // Architecture / tree / request flow diagram highlighting (inspired by architecture.md)
+  if (lang === 'diagram') {
+    const tokens: SyntaxToken[] = [];
+    // Detect crate/file tree lines with a right-hand column description: `├── providers.rs    description...`
+    const treeDescMatch = line.match(
+      /^(\s*(?:[│├└─ ]+)?)(?:([A-Za-z0-9_.-]+\/)|([A-Za-z0-9_.-]+\.[a-z0-9]+))(\s{2,})(.+)$/
+    );
+    if (treeDescMatch) {
+      const [, prefix, dirName, fileName, gap, desc] = treeDescMatch;
+      if (prefix) tokens.push({ type: 'operator', value: prefix });
+      if (dirName) tokens.push({ type: 'type', value: dirName });
+      if (fileName) tokens.push({ type: 'function', value: fileName });
+      tokens.push({ type: 'plain', value: gap });
+      tokens.push({ type: 'comment', value: desc });
+      return tokens;
+    }
+
+    const diagRegex =
+      /([├└]──|[├└]─|[│▼▲]|→|←|⇄|\b(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\b|\b(?:non-2xx|2xx|3xx|4xx|5xx|\d{3})\b|\/[A-Za-z0-9_<>:.-]+(?:\/[A-Za-z0-9_<>:.-]*)*|\b[A-Za-z0-9_-]+\/|\b[A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*\([^)]*\)|\b[A-Za-z_][A-Za-z0-9_.]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*\b(?=\s*:)|\b(?:loop|for each|if|else|and|or|true|false|none)\b|<[a-zA-Z0-9_-]+>|\b[A-Z][A-Za-z0-9_]{2,}\b|`[^`]+`|\([^)]{3,}\))/g;
+    let last = 0;
+    let m: RegExpExecArray | null;
+    while ((m = diagRegex.exec(line)) !== null) {
+      if (m.index > last) tokens.push({ type: 'plain', value: line.slice(last, m.index) });
+      const raw = m[0];
+      if (/^[├└│─]+$/.test(raw)) {
+        tokens.push({ type: 'operator', value: raw });
+      } else if (/^[▼▲→←⇄]$/.test(raw)) {
+        tokens.push({ type: 'keyword', value: raw });
+      } else if (/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|loop|for each|if|else|and|or|true|false|none)$/.test(raw)) {
+        tokens.push({ type: 'keyword', value: raw });
+      } else if (/^(non-2xx|2xx|3xx|4xx|5xx|\d{3})$/.test(raw)) {
+        tokens.push({ type: 'number', value: raw });
+      } else if (raw.startsWith('/') || raw.startsWith('`')) {
+        tokens.push({ type: 'string', value: raw });
+      } else if (raw.endsWith('/')) {
+        tokens.push({ type: 'type', value: raw });
+      } else if (raw.endsWith(')') && !raw.startsWith('(')) {
+        tokens.push({ type: 'function', value: raw });
+      } else if (raw.startsWith('<') && raw.endsWith('>')) {
+        tokens.push({ type: 'tag', value: raw });
+      } else if (raw.startsWith('(') && raw.endsWith(')')) {
+        tokens.push({ type: 'comment', value: raw });
+      } else if (/^[A-Z]/.test(raw)) {
+        tokens.push({ type: 'type', value: raw });
+      } else {
+        tokens.push({ type: 'property', value: raw });
+      }
+      last = m.index + raw.length;
+    }
+    if (last < line.length) tokens.push({ type: 'plain', value: line.slice(last) });
+    return tokens;
+  }
 
   // Diff language: color by prefix
   if (lang === 'diff') {
@@ -249,7 +327,24 @@ export function tokenizeLine(line: string, lang: string): SyntaxToken[] {
       tokens.push({ type: 'operator', value: kvMatch[3] });
       const val = kvMatch[4];
       if (val) {
-        if (/^(true|false|null|~)$/i.test(val.trim())) {
+        if (lang === 'toml' && val.trim().startsWith('{')) {
+          const inlineRegex =
+            /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|([A-Za-z0-9_.-]+)(\s*=\s*)|\b(true|false)\b|(-?\d+(?:\.\d+)?)|([{},])/g;
+          let last = 0;
+          let im: RegExpExecArray | null;
+          while ((im = inlineRegex.exec(val)) !== null) {
+            if (im.index > last) tokens.push({ type: 'plain', value: val.slice(last, im.index) });
+            if (im[1]) tokens.push({ type: 'string', value: im[1] });
+            else if (im[2]) {
+              tokens.push({ type: 'attr', value: im[2] });
+              tokens.push({ type: 'operator', value: im[3] });
+            } else if (im[4]) tokens.push({ type: 'keyword', value: im[4] });
+            else if (im[5]) tokens.push({ type: 'number', value: im[5] });
+            else if (im[6]) tokens.push({ type: 'operator', value: im[6] });
+            last = im.index + im[0].length;
+          }
+          if (last < val.length) tokens.push({ type: 'plain', value: val.slice(last) });
+        } else if (/^(true|false|null|~)$/i.test(val.trim())) {
           tokens.push({ type: 'keyword', value: val });
         } else if (/^-?\d+(\.\d+)?$/.test(val.trim())) {
           tokens.push({ type: 'number', value: val });
@@ -374,19 +469,25 @@ export function tokenizeLine(line: string, lang: string): SyntaxToken[] {
       }
     }
 
-    // Identifiers, keywords, types, functions
+    // Identifiers, keywords, types, functions, Rust macros
     if (/[A-Za-z_$]/.test(ch)) {
       let j = i + 1;
       while (j < len && /[A-Za-z0-9_$]/.test(line[j])) j++;
       const word = line.slice(i, j);
       const checkWord = lang === 'sql' ? word.toUpperCase() : word;
 
-      if (keywords.has(checkWord)) {
+      if (lang === 'rust' && line[j] === '!') {
+        tokens.push({ type: 'function', value: `${word}!` });
+        i = j + 1;
+        continue;
+      } else if (keywords.has(checkWord)) {
         tokens.push({ type: 'keyword', value: word });
       } else if (/^[A-Z][A-Za-z0-9_]*$/.test(word) && word.length > 1) {
         tokens.push({ type: 'type', value: word });
       } else if (line[j] === '(') {
         tokens.push({ type: 'function', value: word });
+      } else if (lang === 'rust' && line[j] === ':' && line[j + 1] === ':') {
+        tokens.push({ type: 'attr', value: word });
       } else if (i > 0 && line[i - 1] === '.') {
         tokens.push({ type: 'property', value: word });
       } else {

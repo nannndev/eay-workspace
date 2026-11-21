@@ -1,10 +1,41 @@
 export type ThemeDensity = 'compact' | 'comfortable';
 export type ThemeRadius = 'sharp' | 'balanced' | 'soft';
-export type ThemeFontUI = 'Plus Jakarta Sans' | 'Manrope' | 'DM Sans';
-export type ThemeFontMono = 'JetBrains Mono' | 'IBM Plex Mono';
+export type ThemeFontUI =
+  | 'Plus Jakarta Sans'
+  | 'Manrope'
+  | 'DM Sans'
+  | 'Outfit'
+  | 'Bricolage Grotesque'
+  | 'Urbanist'
+  | 'Public Sans'
+  | 'Lora';
+export type ThemeFontMono =
+  | 'JetBrains Mono'
+  | 'IBM Plex Mono'
+  | 'Fira Code'
+  | 'Space Mono';
+
+export const UI_FONT_OPTIONS: Array<{ value: ThemeFontUI; label: string; style: string }> = [
+  { value: 'Plus Jakarta Sans', label: 'Plus Jakarta Sans', style: 'Geometric Sans' },
+  { value: 'Manrope', label: 'Manrope', style: 'Modern Neo-Grotesque' },
+  { value: 'DM Sans', label: 'DM Sans', style: 'Clean Editorial' },
+  { value: 'Outfit', label: 'Outfit', style: 'Rounded Studio' },
+  { value: 'Bricolage Grotesque', label: 'Bricolage Grotesque', style: 'Expressive Display' },
+  { value: 'Urbanist', label: 'Urbanist', style: 'Airy Geometric' },
+  { value: 'Public Sans', label: 'Public Sans', style: 'Crisp Technical' },
+  { value: 'Lora', label: 'Lora', style: 'Editorial Serif' },
+];
+
+export const MONO_FONT_OPTIONS: Array<{ value: ThemeFontMono; label: string; style: string }> = [
+  { value: 'JetBrains Mono', label: 'JetBrains Mono', style: 'IDE Standard' },
+  { value: 'IBM Plex Mono', label: 'IBM Plex Mono', style: 'Technical Swiss' },
+  { value: 'Fira Code', label: 'Fira Code', style: 'Ligature Dev' },
+  { value: 'Space Mono', label: 'Space Mono', style: 'Retro Geometric' },
+];
 
 export type InterfaceMode = 'standard' | 'terminal';
-export type SurfacePattern = 'none' | 'dots' | 'grid' | 'mesh' | 'scanlines';
+export type IconStyle = 'colorful' | 'monochrome';
+export type SurfacePattern = 'none' | 'dots' | 'grid' | 'mesh' | 'aurora' | 'scanlines';
 export type FontScale = 'sm' | 'md' | 'lg';
 export type ChatWidth = 'narrow' | 'standard' | 'wide';
 export type MotionPreset = 'fluid' | 'snappy' | 'reduced';
@@ -21,12 +52,23 @@ export type ThemeTransitionPattern =
   | 'radial-ripple'
   | 'none';
 
-export type ThemeCategory = 'studio' | 'pastel-dark' | 'light' | 'terminal';
+export type ThemeCategory =
+  | 'colorful-dark'
+  | 'colorful-light'
+  | 'studio'
+  | 'pastel-dark'
+  | 'light'
+  | 'terminal';
 
 export interface AppearancePreferences {
   interfaceMode: InterfaceMode;
+  iconStyle: IconStyle;
   surfacePattern: SurfacePattern;
   fontScale: FontScale;
+  fontUIOverride: ThemeFontUI | 'theme' | 'custom';
+  fontMonoOverride: ThemeFontMono | 'theme' | 'custom';
+  customFontUI: string;
+  customFontMono: string;
   chatWidth: ChatWidth;
   motionPreset: MotionPreset;
   themeTransition: ThemeTransitionPattern;
@@ -35,13 +77,31 @@ export interface AppearancePreferences {
 
 export const DEFAULT_APPEARANCE: AppearancePreferences = {
   interfaceMode: 'standard',
+  iconStyle: 'colorful',
   surfacePattern: 'dots',
   fontScale: 'md',
+  fontUIOverride: 'theme',
+  fontMonoOverride: 'theme',
+  customFontUI: '',
+  customFontMono: '',
   chatWidth: 'standard',
   motionPreset: 'fluid',
   themeTransition: 'random',
   terminalScanlines: true,
 };
+
+export interface ThemeSyntaxPalette {
+  keyword: string;
+  string: string;
+  comment: string;
+  number: string;
+  type: string;
+  function: string;
+  property: string;
+  tag: string;
+  attr: string;
+  operator: string;
+}
 
 export interface ThemePalette {
   bgCanvas: string;
@@ -56,6 +116,8 @@ export interface ThemePalette {
   textMuted: string;
   accent: string;
   accentFg: string;
+  accentSecondary?: string;
+  accentTertiary?: string;
 }
 
 export interface WorkspaceTheme {
@@ -64,8 +126,10 @@ export interface WorkspaceTheme {
   description: string;
   isDark: boolean;
   isCustom?: boolean;
+  colorful?: boolean;
   category?: ThemeCategory;
   palette: ThemePalette;
+  syntax?: ThemeSyntaxPalette;
   density: ThemeDensity;
   radius: ThemeRadius;
   fontUI: ThemeFontUI;
@@ -73,6 +137,410 @@ export interface WorkspaceTheme {
 }
 
 export const BUILTIN_THEMES: WorkspaceTheme[] = [
+  // ── COLORFUL DARK STUDIO (MULTI-HUE DEPTH) ────────────────────
+  {
+    id: 'aurora-synth',
+    name: 'Aurora Synth',
+    description: 'Deep twilight indigo with luminous aurora cyan, electric violet, and coral depth.',
+    isDark: true,
+    colorful: true,
+    category: 'colorful-dark',
+    density: 'comfortable',
+    radius: 'balanced',
+    fontUI: 'Plus Jakarta Sans',
+    fontMono: 'JetBrains Mono',
+    palette: {
+      bgCanvas: '#090D1A',
+      bgSurface: '#10162B',
+      bgElevated: '#17203B',
+      bgHover: '#1F2A4D',
+      bgCode: '#0B1021',
+      borderSubtle: '#222F54',
+      borderStrong: '#34477A',
+      textPrimary: '#F0F6FF',
+      textSecondary: '#A9B9DB',
+      textMuted: '#6D80AB',
+      accent: '#22D3EE',
+      accentFg: '#041920',
+      accentSecondary: '#A78BFA',
+      accentTertiary: '#FB7185',
+    },
+    syntax: {
+      keyword: '#C084FC',
+      string: '#34D399',
+      comment: '#64748B',
+      number: '#FBBF24',
+      type: '#22D3EE',
+      function: '#60A5FA',
+      property: '#F472B6',
+      tag: '#FB7185',
+      attr: '#38BDF8',
+      operator: '#94A3B8',
+    },
+  },
+  {
+    id: 'tokyo-prism',
+    name: 'Tokyo Prism',
+    description: 'Vibrant nocturnal cobalt layered with magenta, electric sky, and warm gold syntax.',
+    isDark: true,
+    colorful: true,
+    category: 'colorful-dark',
+    density: 'comfortable',
+    radius: 'balanced',
+    fontUI: 'Manrope',
+    fontMono: 'JetBrains Mono',
+    palette: {
+      bgCanvas: '#0D0E1C',
+      bgSurface: '#15172E',
+      bgElevated: '#1D203F',
+      bgHover: '#262A52',
+      bgCode: '#101224',
+      borderSubtle: '#282C54',
+      borderStrong: '#3E447D',
+      textPrimary: '#F4F5FF',
+      textSecondary: '#B3B8DF',
+      textMuted: '#757CA8',
+      accent: '#F472B6',
+      accentFg: '#210615',
+      accentSecondary: '#38BDF8',
+      accentTertiary: '#FBBF24',
+    },
+    syntax: {
+      keyword: '#F472B6',
+      string: '#4ADE80',
+      comment: '#6E74A3',
+      number: '#FBBF24',
+      type: '#38BDF8',
+      function: '#818CF8',
+      property: '#2DD4BF',
+      tag: '#FB7185',
+      attr: '#FCD34D',
+      operator: '#9FA7D6',
+    },
+  },
+  {
+    id: 'ember-sunset',
+    name: 'Ember Sunset',
+    description: 'Rich dusk plum-espresso illuminated by tangerine, crimson-rose, and amber gold.',
+    isDark: true,
+    colorful: true,
+    category: 'colorful-dark',
+    density: 'comfortable',
+    radius: 'soft',
+    fontUI: 'DM Sans',
+    fontMono: 'IBM Plex Mono',
+    palette: {
+      bgCanvas: '#140B13',
+      bgSurface: '#1E111D',
+      bgElevated: '#291728',
+      bgHover: '#361F35',
+      bgCode: '#180D17',
+      borderSubtle: '#3A2138',
+      borderStrong: '#573254',
+      textPrimary: '#FFF4F0',
+      textSecondary: '#D8B7C4',
+      textMuted: '#997585',
+      accent: '#FB923C',
+      accentFg: '#240E02',
+      accentSecondary: '#F43F5E',
+      accentTertiary: '#FACC15',
+    },
+    syntax: {
+      keyword: '#FB7185',
+      string: '#FDE047',
+      comment: '#8E6B7B',
+      number: '#FB923C',
+      type: '#38BDF8',
+      function: '#F472B6',
+      property: '#FDBA74',
+      tag: '#F43F5E',
+      attr: '#C084FC',
+      operator: '#CBA6B5',
+    },
+  },
+  {
+    id: 'biolume-reef',
+    name: 'Biolume Reef',
+    description: 'Deep ocean abyssal teal enriched with glowing seafoam, azure, and coral reef highlights.',
+    isDark: true,
+    colorful: true,
+    category: 'colorful-dark',
+    density: 'comfortable',
+    radius: 'balanced',
+    fontUI: 'Plus Jakarta Sans',
+    fontMono: 'JetBrains Mono',
+    palette: {
+      bgCanvas: '#061218',
+      bgSurface: '#0B1D26',
+      bgElevated: '#112A36',
+      bgHover: '#173747',
+      bgCode: '#08171F',
+      borderSubtle: '#173645',
+      borderStrong: '#245269',
+      textPrimary: '#ECFEFF',
+      textSecondary: '#99C4D1',
+      textMuted: '#5D8C9C',
+      accent: '#2DD4BF',
+      accentFg: '#031E1B',
+      accentSecondary: '#38BDF8',
+      accentTertiary: '#FB7185',
+    },
+    syntax: {
+      keyword: '#38BDF8',
+      string: '#34D399',
+      comment: '#588292',
+      number: '#FDBA74',
+      type: '#2DD4BF',
+      function: '#A78BFA',
+      property: '#FDA4AF',
+      tag: '#FB7185',
+      attr: '#7DD3FC',
+      operator: '#8AB4C2',
+    },
+  },
+  {
+    id: 'catppuccin-chroma',
+    name: 'Chroma Mocha',
+    description: 'Velvet mocha-iris dark workspace with jewel lavender, peach, mint, and flamingo tokens.',
+    isDark: true,
+    colorful: true,
+    category: 'colorful-dark',
+    density: 'comfortable',
+    radius: 'soft',
+    fontUI: 'Manrope',
+    fontMono: 'JetBrains Mono',
+    palette: {
+      bgCanvas: '#13111E',
+      bgSurface: '#1B182B',
+      bgElevated: '#242038',
+      bgHover: '#2E2947',
+      bgCode: '#161424',
+      borderSubtle: '#2F2A47',
+      borderStrong: '#463F69',
+      textPrimary: '#F4F1FF',
+      textSecondary: '#BEB8DA',
+      textMuted: '#837CA6',
+      accent: '#A78BFA',
+      accentFg: '#140C2B',
+      accentSecondary: '#34D399',
+      accentTertiary: '#FB923C',
+    },
+    syntax: {
+      keyword: '#CBA6F7',
+      string: '#A6E3A1',
+      comment: '#7F849C',
+      number: '#FAB387',
+      type: '#F9E2AF',
+      function: '#89B4FA',
+      property: '#94E2D5',
+      tag: '#F38BA8',
+      attr: '#89DCEB',
+      operator: '#9399B2',
+    },
+  },
+
+  // ── COLORFUL LIGHT STUDIO (LUMINOUS MULTI-TONE) ────────────────
+  {
+    id: 'solaris-prism',
+    name: 'Solaris Prism',
+    description: 'Luminous pearl-indigo daylight canvas with vivid iris, ocean cyan, and coral depth.',
+    isDark: false,
+    colorful: true,
+    category: 'colorful-light',
+    density: 'comfortable',
+    radius: 'balanced',
+    fontUI: 'Plus Jakarta Sans',
+    fontMono: 'JetBrains Mono',
+    palette: {
+      bgCanvas: '#F4F5FF',
+      bgSurface: '#FFFFFF',
+      bgElevated: '#EAEBFF',
+      bgHover: '#DFE2FF',
+      bgCode: '#F1F2FE',
+      borderSubtle: '#D8DCF8',
+      borderStrong: '#B6BEEE',
+      textPrimary: '#131531',
+      textSecondary: '#474B78',
+      textMuted: '#757AA6',
+      accent: '#4F46E5',
+      accentFg: '#FFFFFF',
+      accentSecondary: '#0891B2',
+      accentTertiary: '#E11D48',
+    },
+    syntax: {
+      keyword: '#7C3AED',
+      string: '#059669',
+      comment: '#7A80A3',
+      number: '#D97706',
+      type: '#0284C7',
+      function: '#4F46E5',
+      property: '#DB2777',
+      tag: '#E11D48',
+      attr: '#0D9488',
+      operator: '#5B618A',
+    },
+  },
+  {
+    id: 'citrus-breeze',
+    name: 'Citrus Breeze',
+    description: 'Airy coastal sky-ivory paired with vivid cerulean, sunlit tangerine, and emerald.',
+    isDark: false,
+    colorful: true,
+    category: 'colorful-light',
+    density: 'comfortable',
+    radius: 'balanced',
+    fontUI: 'Manrope',
+    fontMono: 'JetBrains Mono',
+    palette: {
+      bgCanvas: '#F1F9FD',
+      bgSurface: '#FFFFFF',
+      bgElevated: '#E2F2FA',
+      bgHover: '#D4EBF7',
+      bgCode: '#EDF6FB',
+      borderSubtle: '#CCE4F2',
+      borderStrong: '#9ECBE4',
+      textPrimary: '#0C2233',
+      textSecondary: '#385C75',
+      textMuted: '#6588A1',
+      accent: '#0284C7',
+      accentFg: '#FFFFFF',
+      accentSecondary: '#EA580C',
+      accentTertiary: '#059669',
+    },
+    syntax: {
+      keyword: '#0369A1',
+      string: '#047857',
+      comment: '#6B8A9E',
+      number: '#EA580C',
+      type: '#7C3AED',
+      function: '#0284C7',
+      property: '#C2410C',
+      tag: '#E11D48',
+      attr: '#0D9488',
+      operator: '#486B82',
+    },
+  },
+  {
+    id: 'blossom-studio',
+    name: 'Blossom Studio',
+    description: 'Radiant rose-quartz daylight studio with berry magenta, royal violet, and warm amber.',
+    isDark: false,
+    colorful: true,
+    category: 'colorful-light',
+    density: 'comfortable',
+    radius: 'soft',
+    fontUI: 'DM Sans',
+    fontMono: 'JetBrains Mono',
+    palette: {
+      bgCanvas: '#FDF3F7',
+      bgSurface: '#FFFDFE',
+      bgElevated: '#F9E4EE',
+      bgHover: '#F4D5E4',
+      bgCode: '#FAF0F5',
+      borderSubtle: '#F0CEE0',
+      borderStrong: '#DFABC5',
+      textPrimary: '#29101F',
+      textSecondary: '#6E3F5A',
+      textMuted: '#9B6B86',
+      accent: '#DB2777',
+      accentFg: '#FFFFFF',
+      accentSecondary: '#7C3AED',
+      accentTertiary: '#D97706',
+    },
+    syntax: {
+      keyword: '#BE185D',
+      string: '#0F766E',
+      comment: '#967085',
+      number: '#D97706',
+      type: '#7C3AED',
+      function: '#2563EB',
+      property: '#DB2777',
+      tag: '#E11D48',
+      attr: '#9333EA',
+      operator: '#704960',
+    },
+  },
+  {
+    id: 'botanical-chroma',
+    name: 'Botanical Chroma',
+    description: 'Fresh dew-mint workspace accented with lush emerald, studio cobalt, and marigold.',
+    isDark: false,
+    colorful: true,
+    category: 'colorful-light',
+    density: 'comfortable',
+    radius: 'soft',
+    fontUI: 'Plus Jakarta Sans',
+    fontMono: 'JetBrains Mono',
+    palette: {
+      bgCanvas: '#EFFBF6',
+      bgSurface: '#FCFFFD',
+      bgElevated: '#DDF5EA',
+      bgHover: '#CEEDDF',
+      bgCode: '#E9F8F1',
+      borderSubtle: '#C5E9D9',
+      borderStrong: '#96D4B8',
+      textPrimary: '#0D261D',
+      textSecondary: '#356352',
+      textMuted: '#639180',
+      accent: '#059669',
+      accentFg: '#FFFFFF',
+      accentSecondary: '#2563EB',
+      accentTertiary: '#D97706',
+    },
+    syntax: {
+      keyword: '#047857',
+      string: '#2563EB',
+      comment: '#688F80',
+      number: '#D97706',
+      type: '#0D9488',
+      function: '#4F46E5',
+      property: '#059669',
+      tag: '#DC2626',
+      attr: '#7C3AED',
+      operator: '#456E5E',
+    },
+  },
+  {
+    id: 'apricot-mirage',
+    name: 'Apricot Mirage',
+    description: 'Sunlit apricot-cream daylight theme with vivid coral-orange, plum violet, and lagoon teal.',
+    isDark: false,
+    colorful: true,
+    category: 'colorful-light',
+    density: 'comfortable',
+    radius: 'balanced',
+    fontUI: 'DM Sans',
+    fontMono: 'IBM Plex Mono',
+    palette: {
+      bgCanvas: '#FFF6ED',
+      bgSurface: '#FFFDFB',
+      bgElevated: '#FDE8D4',
+      bgHover: '#FADCC0',
+      bgCode: '#FCF1E5',
+      borderSubtle: '#F4D4B8',
+      borderStrong: '#E4B48B',
+      textPrimary: '#29170B',
+      textSecondary: '#704B32',
+      textMuted: '#9E7559',
+      accent: '#EA580C',
+      accentFg: '#FFFFFF',
+      accentSecondary: '#9333EA',
+      accentTertiary: '#0D9488',
+    },
+    syntax: {
+      keyword: '#C2410C',
+      string: '#0F766E',
+      comment: '#9A775E',
+      number: '#9333EA',
+      type: '#0284C7',
+      function: '#DB2777',
+      property: '#B45309',
+      tag: '#DC2626',
+      attr: '#7C3AED',
+      operator: '#78533A',
+    },
+  },
+
   // ── DEEP DARK STUDIO ───────────────────────────────────────────
   {
     id: 'deep-obsidian',

@@ -102,7 +102,7 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
           title="Open Command Palette (Ctrl+K)"
           className="inline-flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap shrink-0"
         >
-          <Command className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+          <Command className="w-3.5 h-3.5" style={{ color: 'var(--icon-command)' }} />
           <span className="hidden sm:inline">Command</span>
           <kbd className="text-[10px] font-mono text-[var(--text-muted)] px-1 py-0.25 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
             Ctrl+K
@@ -114,21 +114,21 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
           aria-pressed={props.showFiles}
           className={toggleClass(props.showFiles)}
         >
-          <FolderOpen className="w-3.5 h-3.5" />
+          <FolderOpen className="w-3.5 h-3.5" style={{ color: 'var(--icon-files)' }} />
           <span>Files{props.changesCount > 0 ? ` · ${props.changesCount}` : ''}</span>
         </button>
         {navSection === 'workspace' ? (
           <button type="button" onClick={props.onToggleCanvas} className={toggleClass(props.showCanvas)}>
             {props.showCanvas ? (
-              <PanelRightClose className="w-3.5 h-3.5" />
+              <PanelRightClose className="w-3.5 h-3.5" style={{ color: 'var(--icon-canvas)' }} />
             ) : (
-              <PanelRightOpen className="w-3.5 h-3.5" />
+              <PanelRightOpen className="w-3.5 h-3.5" style={{ color: 'var(--icon-canvas)' }} />
             )}
             <span>Canvas{props.artifactCount > 0 ? ` (${props.artifactCount})` : ''}</span>
           </button>
         ) : (
           <button type="button" onClick={props.onOpenThemeStudio} className={toggleClass(false)}>
-            <Palette className="w-3.5 h-3.5" />
+            <Palette className="w-3.5 h-3.5" style={{ color: 'var(--icon-palette)' }} />
             <span>Appearance</span>
           </button>
         )}

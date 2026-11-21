@@ -64,10 +64,59 @@ export function isDarkHex(hexColor: string): boolean {
   }
 }
 
+function shiftHexHue(hex: string, degShift: number): string {
+  const [r0, g0, b0] = hexToRgb(hex).map((v) => v / 255);
+  const max = Math.max(r0, g0, b0);
+  const min = Math.min(r0, g0, b0);
+  let h = 0;
+  let s = 0;
+  const l = (max + min) / 2;
+
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    switch (max) {
+      case r0:
+        h = (g0 - b0) / d + (g0 < b0 ? 6 : 0);
+        break;
+      case g0:
+        h = (b0 - r0) / d + 2;
+        break;
+      default:
+        h = (r0 - g0) / d + 4;
+        break;
+    }
+    h *= 60;
+  }
+
+  const nextH = ((h + degShift) % 360 + 360) % 360;
+  const nextS = Math.max(0.35, Math.min(0.85, s || 0.6));
+  const c = (1 - Math.abs(2 * l - 1)) * nextS;
+  const x = c * (1 - Math.abs(((nextH / 60) % 2) - 1));
+  const m = l - c / 2;
+
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  if (nextH < 60) [r, g, b] = [c, x, 0];
+  else if (nextH < 120) [r, g, b] = [x, c, 0];
+  else if (nextH < 180) [r, g, b] = [0, c, x];
+  else if (nextH < 240) [r, g, b] = [0, x, c];
+  else if (nextH < 300) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+
+  return rgbToHex((r + m) * 255, (g + m) * 255, (b + m) * 255);
+}
+
 /**
- * Generates a cohesive 12-token theme palette from a base canvas color and accent color.
+ * Generates a cohesive multi-token theme palette from a base canvas color and accent color.
  */
-export function generateHarmoniousPalette(bgCanvas: string, accent: string): ThemePalette {
+export function generateHarmoniousPalette(
+  bgCanvas: string,
+  accent: string,
+  accentSecondary?: string,
+  accentTertiary?: string
+): ThemePalette {
   const dark = isDarkHex(bgCanvas);
   const liftTarget = dark ? '#FFFFFF' : '#000000';
   const surfaceMix = dark ? 0.045 : 0.0;
@@ -85,6 +134,8 @@ export function generateHarmoniousPalette(bgCanvas: string, accent: string): The
     textMuted: dark ? mixHex('#6D7282', accent, 0.05) : '#757B88',
     accent,
     accentFg: getContrastForeground(accent),
+    accentSecondary: accentSecondary || shiftHexHue(accent, 52),
+    accentTertiary: accentTertiary || shiftHexHue(accent, -58),
   };
 }
 
@@ -106,18 +157,43 @@ function getRadiusPx(
   }
 }
 
+const SYNTAX_VAR_KEYS = [
+  ['keyword', '--syn-keyword'],
+  ['string', '--syn-string'],
+  ['comment', '--syn-comment'],
+  ['number', '--syn-number'],
+  ['type', '--syn-type'],
+  ['function', '--syn-function'],
+  ['property', '--syn-property'],
+  ['tag', '--syn-tag'],
+  ['attr', '--syn-attr'],
+  ['operator', '--syn-operator'],
+] as const;
+
 export function applyThemeToDocument(
   theme: WorkspaceTheme,
   appearance: AppearancePreferences = DEFAULT_APPEARANCE
 ): void {
   const root = document.documentElement;
   const p = theme.palette;
+  const secondary = p.accentSecondary || shiftHexHue(p.accent, 48);
+  const tertiary = p.accentTertiary || shiftHexHue(p.accent, -54);
   const [ar, ag, ab] = hexToRgb(p.accent);
+  const [sr, sg, sb] = hexToRgb(secondary);
+  const [tr, tg, tb] = hexToRgb(tertiary);
   const isTerminal = appearance.interfaceMode === 'terminal';
+  const isColorful = Boolean(
+    theme.colorful ||
+      theme.category === 'colorful-dark' ||
+      theme.category === 'colorful-light' ||
+      (p.accentSecondary && p.accentSecondary !== p.accent)
+  );
   const rad = getRadiusPx(theme.radius, isTerminal);
 
   root.classList.toggle('dark', theme.isDark);
   root.dataset.theme = theme.id;
+  root.dataset.themeColorful = isColorful ? 'true' : 'false';
+  root.dataset.iconStyle = appearance.iconStyle || 'colorful';
   root.dataset.density = theme.density;
   root.dataset.interfaceMode = appearance.interfaceMode;
   root.dataset.surfacePattern = appearance.surfacePattern;
@@ -139,16 +215,66 @@ export function applyThemeToDocument(
   root.style.setProperty('--text-muted', p.textMuted);
   root.style.setProperty('--accent', p.accent);
   root.style.setProperty('--accent-fg', p.accentFg || getContrastForeground(p.accent));
-  root.style.setProperty('--accent-soft', `rgba(${ar}, ${ag}, ${ab}, ${theme.isDark ? 0.14 : 0.1})`);
-  root.style.setProperty('--accent-glow', `rgba(${ar}, ${ag}, ${ab}, ${theme.isDark ? 0.26 : 0.16})`);
+  root.style.setProperty('--accent-secondary', secondary);
+  root.style.setProperty('--accent-tertiary', tertiary);
+  root.style.setProperty('--accent-soft', `rgba(${ar}, ${ag}, ${ab}, ${theme.isDark ? 0.16 : 0.11})`);
+  root.style.setProperty('--accent-glow', `rgba(${ar}, ${ag}, ${ab}, ${theme.isDark ? 0.28 : 0.18})`);
+  root.style.setProperty(
+    '--accent-secondary-soft',
+    `rgba(${sr}, ${sg}, ${sb}, ${theme.isDark ? 0.15 : 0.11})`
+  );
+  root.style.setProperty(
+    '--accent-tertiary-soft',
+    `rgba(${tr}, ${tg}, ${tb}, ${theme.isDark ? 0.13 : 0.09})`
+  );
+  root.style.setProperty(
+    '--accent-gradient',
+    `linear-gradient(135deg, ${p.accent} 0%, ${secondary} 58%, ${tertiary} 100%)`
+  );
   root.style.setProperty('--radius-base', rad.base);
   root.style.setProperty('--radius-sm', rad.sm);
   root.style.setProperty('--radius-lg', rad.lg);
 
-  const monoStack = `"${theme.fontMono}", ui-monospace, SFMono-Regular, monospace`;
+  // Per-theme syntax palette (falls back cleanly to :root / .dark defaults when omitted)
+  if (theme.syntax) {
+    for (const [key, cssVar] of SYNTAX_VAR_KEYS) {
+      root.style.setProperty(cssVar, theme.syntax[key]);
+    }
+  } else {
+    for (const [, cssVar] of SYNTAX_VAR_KEYS) {
+      root.style.removeProperty(cssVar);
+    }
+  }
+
+  const sanitizeFontName = (raw?: string): string => {
+    const trimmed = (raw || '').trim().replace(/[;{}<>]/g, '');
+    if (!trimmed) return '';
+    return trimmed.includes(',') ? trimmed : `"${trimmed.replace(/"/g, '')}"`;
+  };
+
+  const resolvedMonoFont =
+    appearance.fontMonoOverride === 'custom' && appearance.customFontMono?.trim()
+      ? sanitizeFontName(appearance.customFontMono)
+      : appearance.fontMonoOverride && appearance.fontMonoOverride !== 'theme' && appearance.fontMonoOverride !== 'custom'
+      ? `"${appearance.fontMonoOverride}"`
+      : `"${theme.fontMono}"`;
+
+  const resolvedUIFontName =
+    appearance.fontUIOverride === 'custom' && appearance.customFontUI?.trim()
+      ? appearance.customFontUI.trim()
+      : appearance.fontUIOverride && appearance.fontUIOverride !== 'theme' && appearance.fontUIOverride !== 'custom'
+      ? appearance.fontUIOverride
+      : theme.fontUI;
+
+  const isSerifUI = resolvedUIFontName === 'Lora';
+  const uiFallback = isSerifUI
+    ? 'Georgia, "Times New Roman", serif'
+    : '-apple-system, BlinkMacSystemFont, sans-serif';
+
+  const monoStack = `${resolvedMonoFont}, ui-monospace, SFMono-Regular, monospace`;
   const uiStack = isTerminal
     ? monoStack
-    : `"${theme.fontUI}", -apple-system, BlinkMacSystemFont, sans-serif`;
+    : `${sanitizeFontName(resolvedUIFontName) || `"${theme.fontUI}"`}, ${uiFallback}`;
 
   root.style.setProperty('--font-ui', uiStack);
   root.style.setProperty('--font-mono', monoStack);

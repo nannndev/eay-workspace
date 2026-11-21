@@ -76,14 +76,14 @@ interface FileEditorModalProps {
 
 export function getFileExtBadgeColor(path: string): string {
   const ext = path.split('.').pop()?.toLowerCase() || '';
-  if (ext === 'ts' || ext === 'tsx') return 'text-sky-400';
-  if (ext === 'js' || ext === 'jsx' || ext === 'mjs') return 'text-amber-400';
-  if (ext === 'rs') return 'text-orange-400';
-  if (ext === 'py') return 'text-emerald-400';
-  if (ext === 'go') return 'text-cyan-400';
-  if (ext === 'json' || ext === 'toml' || ext === 'yaml' || ext === 'yml') return 'text-violet-400';
-  if (ext === 'css' || ext === 'scss' || ext === 'html' || ext === 'svg') return 'text-pink-400';
-  if (ext === 'md' || ext === 'markdown') return 'text-blue-400';
+  if (ext === 'ts' || ext === 'tsx') return 'text-[var(--icon-file-ts)]';
+  if (ext === 'js' || ext === 'jsx' || ext === 'mjs') return 'text-[var(--icon-file-js)]';
+  if (ext === 'rs') return 'text-[var(--icon-file-rs)]';
+  if (ext === 'py') return 'text-[var(--icon-file-py)]';
+  if (ext === 'go') return 'text-[var(--icon-file-go)]';
+  if (ext === 'json' || ext === 'toml' || ext === 'yaml' || ext === 'yml') return 'text-[var(--icon-file-json)]';
+  if (ext === 'css' || ext === 'scss' || ext === 'html' || ext === 'svg') return 'text-[var(--icon-file-style)]';
+  if (ext === 'md' || ext === 'markdown') return 'text-[var(--icon-file-md)]';
   return 'text-[var(--text-muted)]';
 }
 

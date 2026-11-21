@@ -14,8 +14,13 @@
   --text-muted: #6c6c7a;
   --accent: #e4e4e7;
   --accent-fg: #09090b;
+  --accent-secondary: #a78bfa;
+  --accent-tertiary: #fb7185;
   --accent-soft: rgba(228, 228, 231, 0.1);
   --accent-glow: rgba(228, 228, 231, 0.22);
+  --accent-secondary-soft: rgba(167, 139, 250, 0.12);
+  --accent-tertiary-soft: rgba(251, 113, 133, 0.1);
+  --accent-gradient: linear-gradient(135deg, var(--accent) 0%, var(--accent-secondary) 58%, var(--accent-tertiary) 100%);
   --status-ok: #22c55e;
   --status-warn: #f59e0b;
   --status-err: #ef4444;
@@ -110,7 +115,14 @@ html[data-surface-pattern="grid"] .workspace-canvas-surface {
 html[data-surface-pattern="mesh"] .workspace-canvas-surface {
   background-image:
     radial-gradient(ellipse 60% 45% at 15% 0%, var(--accent-soft), transparent 70%),
-    radial-gradient(ellipse 50% 40% at 88% 100%, var(--accent-soft), transparent 72%);
+    radial-gradient(ellipse 50% 40% at 88% 100%, var(--accent-secondary-soft), transparent 72%);
+}
+
+html[data-surface-pattern="aurora"] .workspace-canvas-surface {
+  background-image:
+    radial-gradient(ellipse 58% 46% at 12% 4%, var(--accent-soft), transparent 68%),
+    radial-gradient(ellipse 52% 44% at 88% 14%, var(--accent-secondary-soft), transparent 70%),
+    radial-gradient(ellipse 55% 42% at 50% 100%, var(--accent-tertiary-soft), transparent 74%);
 }
 
 html[data-surface-pattern="scanlines"] .workspace-canvas-surface {
@@ -120,6 +132,75 @@ html[data-surface-pattern="scanlines"] .workspace-canvas-surface {
     transparent 3px,
     rgba(128, 128, 128, 0.04) 3px,
     rgba(128, 128, 128, 0.04) 4px
+  );
+}
+
+/* Non-flat atmospheric depth for Colorful Dark & Colorful Light themes */
+html[data-theme-colorful="true"] .workspace-canvas-surface {
+  background-image:
+    radial-gradient(ellipse 62% 48% at 10% 0%, var(--accent-soft), transparent 68%),
+    radial-gradient(ellipse 54% 44% at 92% 12%, var(--accent-secondary-soft), transparent 68%),
+    radial-gradient(ellipse 56% 42% at 52% 100%, var(--accent-tertiary-soft), transparent 72%);
+}
+
+html[data-theme-colorful="true"][data-surface-pattern="dots"] .workspace-canvas-surface {
+  background-image:
+    radial-gradient(circle, var(--border-subtle) 1px, transparent 1px),
+    radial-gradient(ellipse 62% 48% at 10% 0%, var(--accent-soft), transparent 68%),
+    radial-gradient(ellipse 54% 44% at 92% 12%, var(--accent-secondary-soft), transparent 68%),
+    radial-gradient(ellipse 56% 42% at 52% 100%, var(--accent-tertiary-soft), transparent 72%);
+  background-size: 22px 22px, 100% 100%, 100% 100%, 100% 100%;
+}
+
+html[data-theme-colorful="true"][data-surface-pattern="grid"] .workspace-canvas-surface {
+  background-image:
+    linear-gradient(to right, var(--border-subtle) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border-subtle) 1px, transparent 1px),
+    radial-gradient(ellipse 62% 48% at 10% 0%, var(--accent-soft), transparent 68%),
+    radial-gradient(ellipse 54% 44% at 92% 12%, var(--accent-secondary-soft), transparent 68%);
+  background-size: 32px 32px, 32px 32px, 100% 100%, 100% 100%;
+}
+
+html[data-theme-colorful="true"] header {
+  background-image: linear-gradient(
+    90deg,
+    var(--accent-soft) 0%,
+    transparent 34%,
+    transparent 68%,
+    var(--accent-secondary-soft) 100%
+  );
+}
+
+html[data-theme-colorful="true"] aside {
+  background-image: linear-gradient(
+    180deg,
+    var(--accent-soft) 0%,
+    transparent 24%,
+    transparent 78%,
+    var(--accent-tertiary-soft) 100%
+  );
+}
+
+/* Chromatic code block frame elevation */
+.code-block-frame {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.dark .code-block-frame {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+html[data-theme-colorful="true"] .code-block-frame {
+  border-color: var(--border-strong);
+  box-shadow: 0 6px 20px -10px var(--accent-glow), 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+html[data-theme-colorful="true"] .code-block-header {
+  background-image: linear-gradient(
+    90deg,
+    var(--accent-soft) 0%,
+    transparent 45%,
+    var(--accent-secondary-soft) 100%
   );
 }
 
@@ -455,4 +536,104 @@ html[data-motion="reduced"] *::after {
   --editor-find-active-bg: rgba(245, 158, 11, 0.52);
   --editor-line-highlight: rgba(255, 255, 255, 0.05);
 }
+
+/* Theme-adaptive colorful semantic icon tokens (Light mode: rich jewel tones with high contrast) */
+:root {
+  --icon-workspace: #2563eb;
+  --icon-agents: #7c3aed;
+  --icon-tree: #059669;
+  --icon-gateway: #ea580c;
+  --icon-folder: #d97706;
+  --icon-folder-open: #ea580c;
+  --icon-files: #0284c7;
+  --icon-canvas: #9333ea;
+  --icon-palette: #db2777;
+  --icon-terminal: #0d9488;
+  --icon-db: #4f46e5;
+  --icon-search: #0284c7;
+  --icon-add: #059669;
+  --icon-command: #7c3aed;
+  --icon-changes: #d97706;
+  --icon-code: #0284c7;
+  --icon-research: #7c3aed;
+  --icon-writing: #db2777;
+  --icon-chat: #059669;
+  --icon-eye: #0284c7;
+  --icon-edit: #d97706;
+  --icon-file-ts: #0284c7;
+  --icon-file-js: #ca8a04;
+  --icon-file-rs: #ea580c;
+  --icon-file-py: #059669;
+  --icon-file-go: #0891b2;
+  --icon-file-json: #7c3aed;
+  --icon-file-style: #db2777;
+  --icon-file-md: #2563eb;
+}
+
+/* Dark mode: luminous vivid tones tuned for crisp clarity on deep dark surfaces */
+.dark {
+  --icon-workspace: #60a5fa;
+  --icon-agents: #c084fc;
+  --icon-tree: #34d399;
+  --icon-gateway: #fb923c;
+  --icon-folder: #fbbf24;
+  --icon-folder-open: #fcd34d;
+  --icon-files: #38bdf8;
+  --icon-canvas: #a78bfa;
+  --icon-palette: #f472b6;
+  --icon-terminal: #2dd4bf;
+  --icon-db: #818cf8;
+  --icon-search: #38bdf8;
+  --icon-add: #34d399;
+  --icon-command: #a78bfa;
+  --icon-changes: #fbbf24;
+  --icon-code: #38bdf8;
+  --icon-research: #c084fc;
+  --icon-writing: #f472b6;
+  --icon-chat: #34d399;
+  --icon-eye: #38bdf8;
+  --icon-edit: #fbbf24;
+  --icon-file-ts: #38bdf8;
+  --icon-file-js: #fbbf24;
+  --icon-file-rs: #fb923c;
+  --icon-file-py: #34d399;
+  --icon-file-go: #22d3ee;
+  --icon-file-json: #a78bfa;
+  --icon-file-style: #f472b6;
+  --icon-file-md: #60a5fa;
+}
+
+/* Optional Monochrome Icon override via Appearance Studio */
+html[data-icon-style="monochrome"] {
+  --icon-workspace: var(--text-muted);
+  --icon-agents: var(--text-muted);
+  --icon-tree: var(--text-muted);
+  --icon-gateway: var(--text-muted);
+  --icon-folder: var(--text-muted);
+  --icon-folder-open: var(--text-secondary);
+  --icon-files: var(--text-muted);
+  --icon-canvas: var(--text-muted);
+  --icon-palette: var(--text-muted);
+  --icon-terminal: var(--text-muted);
+  --icon-db: var(--text-muted);
+  --icon-search: var(--text-muted);
+  --icon-add: var(--text-secondary);
+  --icon-command: var(--text-muted);
+  --icon-changes: var(--text-muted);
+  --icon-code: var(--text-muted);
+  --icon-research: var(--text-muted);
+  --icon-writing: var(--text-muted);
+  --icon-chat: var(--text-muted);
+  --icon-eye: var(--text-muted);
+  --icon-edit: var(--text-muted);
+  --icon-file-ts: var(--text-muted);
+  --icon-file-js: var(--text-muted);
+  --icon-file-rs: var(--text-muted);
+  --icon-file-py: var(--text-muted);
+  --icon-file-go: var(--text-muted);
+  --icon-file-json: var(--text-muted);
+  --icon-file-style: var(--text-muted);
+  --icon-file-md: var(--text-muted);
+}
+
 

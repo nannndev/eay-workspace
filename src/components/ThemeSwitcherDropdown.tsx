@@ -15,7 +15,7 @@ import {
 } from '../types/theme';
 import { TRANSITION_PATTERN_LABELS } from '../lib/themeTransition';
 
-type DropdownFilter = 'all' | 'dark' | 'pastel' | 'light';
+type DropdownFilter = 'all' | 'colorful' | 'dark' | 'light';
 
 const QUICK_TRANSITIONS: ThemeTransitionPattern[] = [
   'random',
@@ -77,6 +77,8 @@ export const ThemeSwitcherDropdown: React.FC<ThemeSwitcherDropdownProps> = ({
     };
   }, [open]);
 
+  const colorfulDarkThemes = BUILTIN_THEMES.filter((t) => t.category === 'colorful-dark');
+  const colorfulLightThemes = BUILTIN_THEMES.filter((t) => t.category === 'colorful-light');
   const studioThemes = BUILTIN_THEMES.filter((t) => t.category === 'studio');
   const pastelDarkThemes = BUILTIN_THEMES.filter((t) => t.category === 'pastel-dark');
   const lightThemes = BUILTIN_THEMES.filter((t) => t.category === 'light');
@@ -132,25 +134,45 @@ export const ThemeSwitcherDropdown: React.FC<ThemeSwitcherDropdownProps> = ({
                     className="w-5 h-5 rounded-[var(--radius-sm)] border flex items-center justify-center shrink-0 overflow-hidden"
                     style={{
                       backgroundColor: theme.palette.bgCanvas,
+                      backgroundImage: theme.palette.accentSecondary
+                        ? `radial-gradient(circle at 20% 20%, ${theme.palette.accent}55, transparent 65%), radial-gradient(circle at 85% 85%, ${theme.palette.accentSecondary}55, transparent 65%)`
+                        : undefined,
                       borderColor: theme.palette.borderStrong,
                     }}
                   >
                     <span
-                      className="w-2 h-2 rounded-full"
-                      style={{ backgroundColor: theme.palette.accent }}
+                      className="w-2.5 h-2.5 rounded-full"
+                      style={{
+                        background: theme.palette.accentSecondary
+                          ? `linear-gradient(135deg, ${theme.palette.accent}, ${theme.palette.accentSecondary})`
+                          : theme.palette.accent,
+                      }}
                     />
                   </span>
                   <span className="text-xs font-medium truncate">{theme.name}</span>
                 </span>
-                <span className="flex items-center gap-1.5 shrink-0">
-                  <span
-                    className="w-2 h-2 rounded-full border border-black/15"
-                    style={{ backgroundColor: theme.palette.bgSurface }}
-                  />
+                <span className="flex items-center gap-1 shrink-0">
                   <span
                     className="w-2 h-2 rounded-full"
                     style={{ backgroundColor: theme.palette.accent }}
                   />
+                  {theme.palette.accentSecondary && (
+                    <span
+                      className="w-2 h-2 rounded-full"
+                      style={{ backgroundColor: theme.palette.accentSecondary }}
+                    />
+                  )}
+                  {theme.palette.accentTertiary ? (
+                    <span
+                      className="w-2 h-2 rounded-full"
+                      style={{ backgroundColor: theme.palette.accentTertiary }}
+                    />
+                  ) : (
+                    <span
+                      className="w-2 h-2 rounded-full border border-black/15"
+                      style={{ backgroundColor: theme.palette.bgSurface }}
+                    />
+                  )}
                   {isActive && <Check className="w-3.5 h-3.5 text-[var(--accent)] ml-0.5" />}
                 </span>
               </button>
@@ -188,8 +210,12 @@ export const ThemeSwitcherDropdown: React.FC<ThemeSwitcherDropdownProps> = ({
           }}
         >
           <span
-            className="w-1.5 h-1.5 rounded-full"
-            style={{ backgroundColor: activeTheme.palette.accent }}
+            className="w-2 h-2 rounded-full"
+            style={{
+              background: activeTheme.palette.accentSecondary
+                ? `linear-gradient(135deg, ${activeTheme.palette.accent}, ${activeTheme.palette.accentSecondary})`
+                : activeTheme.palette.accent,
+            }}
           />
         </span>
         <span className="hidden lg:inline max-w-[118px] truncate font-medium">
@@ -218,8 +244,8 @@ export const ThemeSwitcherDropdown: React.FC<ThemeSwitcherDropdownProps> = ({
               {(
                 [
                   { id: 'all', label: 'All' },
+                  { id: 'colorful', label: 'Colorful' },
                   { id: 'dark', label: 'Dark' },
-                  { id: 'pastel', label: 'Pastel' },
                   { id: 'light', label: 'Light' },
                 ] as const
               ).map((tab) => (
@@ -238,10 +264,14 @@ export const ThemeSwitcherDropdown: React.FC<ThemeSwitcherDropdownProps> = ({
               ))}
             </div>
 
-            <div className="max-h-[340px] overflow-y-auto p-1.5 divide-y divide-[var(--border-subtle)]">
+            <div className="max-h-[360px] overflow-y-auto p-1.5 divide-y divide-[var(--border-subtle)]">
+              {(filter === 'all' || filter === 'colorful' || filter === 'dark') &&
+                renderGroup('Colorful Dark', colorfulDarkThemes)}
+              {(filter === 'all' || filter === 'colorful' || filter === 'light') &&
+                renderGroup('Colorful Light', colorfulLightThemes)}
               {(filter === 'all' || filter === 'dark') &&
                 renderGroup('Deep Dark', studioThemes)}
-              {(filter === 'all' || filter === 'pastel' || filter === 'dark') &&
+              {(filter === 'all' || filter === 'dark') &&
                 renderGroup('Dark + Pastel', pastelDarkThemes)}
               {(filter === 'all' || filter === 'light') &&
                 renderGroup('Light Studio', lightThemes)}
@@ -260,7 +290,7 @@ export const ThemeSwitcherDropdown: React.FC<ThemeSwitcherDropdownProps> = ({
                 className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
               >
                 <span className="inline-flex items-center gap-2 min-w-0">
-                  <Shuffle className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                  <Shuffle className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--icon-canvas)' }} />
                   <span className="truncate">Transition</span>
                 </span>
                 <span className="text-[11px] font-mono text-[var(--accent)] truncate max-w-[125px]">
@@ -278,7 +308,7 @@ export const ThemeSwitcherDropdown: React.FC<ThemeSwitcherDropdownProps> = ({
                 className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
               >
                 <span className="inline-flex items-center gap-2">
-                  <Terminal className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                  <Terminal className="w-3.5 h-3.5" style={{ color: 'var(--icon-terminal)' }} />
                   <span>Terminal Mode</span>
                 </span>
                 <span
@@ -301,7 +331,7 @@ export const ThemeSwitcherDropdown: React.FC<ThemeSwitcherDropdownProps> = ({
                 className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
               >
                 <span className="inline-flex items-center gap-2">
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                  <SlidersHorizontal className="w-3.5 h-3.5" style={{ color: 'var(--icon-palette)' }} />
                   <span>Customize & Studio...</span>
                 </span>
               </button>

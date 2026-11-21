@@ -131,12 +131,13 @@ const MODE_LABELS: Record<WorkspaceMode, string> = {
   general: 'General',
 };
 
-const SURFACE_CYCLE: SurfacePattern[] = ['none', 'dots', 'grid', 'mesh', 'scanlines'];
+const SURFACE_CYCLE: SurfacePattern[] = ['none', 'dots', 'grid', 'mesh', 'aurora', 'scanlines'];
 const SURFACE_LABELS: Record<SurfacePattern, string> = {
   none: 'Clean',
   dots: 'Dot Matrix',
   grid: 'Tech Grid',
   mesh: 'Ambient Mesh',
+  aurora: 'Chromatic Aura',
   scanlines: 'Scanlines',
 };
 
