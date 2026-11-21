@@ -8,6 +8,7 @@ import {
   Copy,
   MessageSquare,
   ShieldAlert,
+  Terminal,
   Wrench,
   X,
 } from 'lucide-react';
@@ -41,6 +42,11 @@ const MediaStudioModal = lazy(() =>
 );
 const FileEditorView = lazy(() =>
   import('./FileEditorView').then((m) => ({ default: m.FileEditorView }))
+);
+const IntegratedTerminalDrawer = lazy(() =>
+  import('./workspace/IntegratedTerminalDrawer').then((m) => ({
+    default: m.IntegratedTerminalDrawer,
+  }))
 );
 
 interface WorkspaceViewProps {
@@ -80,6 +86,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
   const [input, setInput] = useState('');
   const [attachments, setAttachments] = useState<MessageAttachment[]>([]);
   const [inspectOpen, setInspectOpen] = useState(false);
+  const [terminalOpen, setTerminalOpen] = useState(false);
   const [mediaStudio, setMediaStudio] = useState<{
     open: boolean;
     tab: 'images' | 'tts' | 'transcribe' | 'protocols';
@@ -133,6 +140,18 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
     onConsumePendingPrompt?.();
     requestAnimationFrame(() => textareaRef.current?.focus());
   }, [pendingPrompt, onConsumePendingPrompt]);
+
+  // Toggle integrated terminal drawer with Ctrl+`
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.key === '`') {
+        e.preventDefault();
+        setTerminalOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const handleOpenArtifact = (art: Omit<CanvasArtifact, 'id' | 'updatedAt'>) => {
     const newId = `art_${Math.random().toString(36).slice(2, 9)}`;
@@ -881,6 +900,60 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
           battleUrl={config.battleUrl}
           gatewayUrl={config.baseUrl}
         />
+          </>
+        )}
+
+        {/* Bottom Integrated Terminal Toggle Strip & Drawer */}
+        {session.projectId && (
+          <>
+            {!terminalOpen ? (
+              <div className="shrink-0 h-7 px-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setTerminalOpen(true)}
+                  title="Open Integrated Terminal (Ctrl+`)"
+                  className="inline-flex items-center gap-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-mono transition-colors"
+                >
+                  <Terminal className="w-3.5 h-3.5 text-emerald-500" />
+                  <span>Terminal</span>
+                  <kbd className="px-1 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[9.5px] text-[var(--text-muted)]">
+                    Ctrl+`
+                  </kbd>
+                </button>
+                {workspaceFiles?.gitMeta?.branch && (
+                  <span className="font-mono text-[10.5px] text-[var(--text-muted)] truncate">
+                    {workspaceFiles.gitMeta.branch}
+                    {workspaceFiles.mergedChanges.length > 0
+                      ? ` · ${workspaceFiles.mergedChanges.length} change${workspaceFiles.mergedChanges.length === 1 ? '' : 's'}`
+                      : ' · clean'}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <Suspense
+                fallback={
+                  <div className="h-[260px] shrink-0 border-t border-[var(--border-strong)] bg-[#0c0d10] flex items-center justify-center text-xs font-mono text-zinc-400">
+                    Loading Terminal…
+                  </div>
+                }
+              >
+                <IntegratedTerminalDrawer
+                  config={config}
+                  projectId={session.projectId}
+                  projectName={workspaceFiles?.displayTitle}
+                  hasGatewayRoot={workspaceFiles?.hasGatewayRoot}
+                  onClose={() => setTerminalOpen(false)}
+                  onSendToChat={(prompt) => {
+                    workspaceFiles?.selectWorkspaceTab('chat');
+                    setInput((prev) => (prev.trim() ? `${prev}\n\n${prompt}` : prompt));
+                    requestAnimationFrame(() => textareaRef.current?.focus());
+                  }}
+                  onCommandComplete={() => {
+                    workspaceFiles?.refreshAll();
+                  }}
+                />
+              </Suspense>
+            )}
           </>
         )}
       </div>

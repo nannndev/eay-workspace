@@ -12,9 +12,9 @@
 - [x] **Skill & Agent Export / Share**: Export/import complete agent + skill bundles as portable JSON/Markdown packs.
 - [x] **Deep Link to `eay-battle`**: 1-click "Compare in `eay-battle`" action from any chat prompt or agent profile.
 - [x] **Real Git Integration, File Save & Binary Preview**: Persistent working-tree Git status (`branch`, `↑ahead`/`↓behind`, `+added/-removed`), real `HEAD` diffs, Stage/Unstage/Discard/Commit/Pull/Push controls in the Changes tab, `PUT /files` saving, and `GET /files/raw` binary preview.
+- [x] **Interactive Integrated Terminal (`Ctrl+\``)**: Toggleable bottom terminal drawer scoped to the project root with multi-tab support, stateful `cd`, command history, ANSI colors, and 1-click **"Ask Agent to Fix"** / **"Send to Chat"**.
 
 ## Planned (v2 — Agentic IDE)
-- [ ] **Interactive Integrated Terminal (`Ctrl+\``)**: Toggleable bottom terminal drawer scoped to the project root with multi-tab support, command history, ANSI colors, and 1-click **"Send Error to Chat"**.
 - [ ] **Git Phase 2 — Full Source Control**: Branch switcher & create branch, Commit History (`git log` + diff viewer), Stash/Pop, and **AI Commit Message** generator.
 - [ ] **File Explorer CRUD & Global Find-in-Files (`Cmd+Shift+F`)**: Right-click New File, New Folder, Rename, and Delete in the File Tree, plus project-wide grep search with jump-to-line.
 - [ ] **Composer Power-Ups (`@file` Mentions & Prompt Library)**: Fuzzy `@file` / `@folder` / `@git-diff` context mentions in the composer and reusable custom slash prompt templates (`/review`, `/fix`, `/test`).

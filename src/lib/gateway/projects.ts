@@ -236,6 +236,36 @@ export async function runProjectGitAction(
   );
 }
 
+export interface ProjectTerminalResult {
+  ok: boolean;
+  command: string;
+  cwd: string;
+  stdout: string;
+  stderr: string;
+  exit_code: number;
+  timed_out: boolean;
+  duration_ms: number;
+}
+
+export async function execProjectTerminal(
+  config: GatewayConfig,
+  projectId: string,
+  payload: {
+    command: string;
+    cwd?: string;
+    timeout_secs?: number;
+  }
+): Promise<ProjectTerminalResult> {
+  return gwFetch<ProjectTerminalResult>(
+    config,
+    `/gateway/projects/${encodeURIComponent(projectId)}/terminal`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
 /** Progressive fetch for a single file's unified diff or before/after snapshot if exposed by the gateway. */
 export async function getProjectFileDiff(
   config: GatewayConfig,
