@@ -143,7 +143,41 @@ export interface ProjectGitStatusResponse {
   changes: ProjectChangeRecord[];
 }
 
-export type ProjectGitActionType = 'stage' | 'unstage' | 'discard' | 'commit' | 'push' | 'pull';
+export type ProjectGitActionType =
+  | 'stage'
+  | 'unstage'
+  | 'discard'
+  | 'commit'
+  | 'push'
+  | 'pull'
+  | 'branches'
+  | 'checkout'
+  | 'create_branch'
+  | 'log'
+  | 'show_commit'
+  | 'stash'
+  | 'stash_pop'
+  | 'stash_list'
+  | 'diff_summary';
+
+export interface ProjectGitBranch {
+  name: string;
+  current: boolean;
+  upstream?: string | null;
+}
+
+export interface ProjectGitCommit {
+  hash: string;
+  short_hash: string;
+  subject: string;
+  author: string;
+  date_relative: string;
+}
+
+export interface ProjectGitStash {
+  ref: string;
+  message: string;
+}
 
 /**
  * Progressive fetch for project git/working-tree status, branch info, and changes.
@@ -224,9 +258,20 @@ export async function runProjectGitAction(
     paths?: string[];
     message?: string;
     stage_all?: boolean;
+    branch?: string;
+    commit?: string;
+    limit?: number;
   }
-): Promise<{ ok: boolean; action: string; output: string }> {
-  return gwFetch<{ ok: boolean; action: string; output: string }>(
+): Promise<{
+  ok: boolean;
+  action: string;
+  output: string;
+  current?: string | null;
+  branches?: ProjectGitBranch[];
+  commits?: ProjectGitCommit[];
+  stashes?: ProjectGitStash[];
+}> {
+  return gwFetch(
     config,
     `/gateway/projects/${encodeURIComponent(projectId)}/git`,
     {
@@ -234,6 +279,46 @@ export async function runProjectGitAction(
       body: JSON.stringify(payload),
     }
   );
+}
+
+/** Generate a concise conventional commit message using the gateway's active `auto` model. */
+export async function generateAiCommitMessage(
+  config: GatewayConfig,
+  diffText: string
+): Promise<string> {
+  const base = cleanBaseUrl(config.baseUrl);
+  const headers = new Headers(
+    buildAdminHeaders(config, { 'x-eay-source': 'eay-workspace-git' })
+  );
+  const res = await fetch(`${base}/v1/chat/completions`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      model: 'auto',
+      temperature: 0.2,
+      max_tokens: 120,
+      messages: [
+        {
+          role: 'system',
+          content:
+            'You write concise, accurate Conventional Commit messages (e.g. "feat(git): add branch switcher and commit history"). Reply with ONLY the single-line commit subject, no quotes, no markdown fences, no explanation.',
+        },
+        {
+          role: 'user',
+          content: `Generate a commit message for these changes:\n\n${diffText.slice(0, 10000)}`,
+        },
+      ],
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.text().catch(() => '');
+    throw new Error(err || `AI commit generator failed (${res.status})`);
+  }
+  const json = await res.json();
+  const raw = String(json?.choices?.[0]?.message?.content || '').trim();
+  const firstLine = raw.replace(/^```[\w]*\n?|\n?```$/g, '').split('\n')[0].trim().replace(/^["']|["']$/g, '');
+  if (!firstLine) throw new Error('Model returned an empty commit message');
+  return firstLine;
 }
 
 export interface ProjectTerminalResult {

@@ -5,7 +5,10 @@ import {
   ProjectChangeRecord,
   ProjectFileEntry,
   ProjectGitActionType,
+  ProjectGitBranch,
+  ProjectGitCommit,
   fetchProjectBinaryDataUrl,
+  generateAiCommitMessage,
   getProjectFileDiff,
   getProjectFiles,
   getProjectGitStatus,
@@ -79,7 +82,14 @@ export interface ProjectWorkspaceFilesController {
     paths?: string[];
     message?: string;
     stage_all?: boolean;
+    branch?: string;
+    commit?: string;
+    limit?: number;
   }) => Promise<boolean>;
+  loadGitBranches?: () => Promise<ProjectGitBranch[]>;
+  loadGitLog?: (limit?: number) => Promise<ProjectGitCommit[]>;
+  showGitCommit?: (hash: string) => Promise<string>;
+  generateCommitMessage?: () => Promise<string | null>;
   mergedChanges: ProjectChangeRecord[];
   changeByPath: Map<string, ProjectChangeRecord>;
   totals: { added: number; removed: number };
@@ -205,6 +215,9 @@ export function useProjectWorkspaceFiles({
       paths?: string[];
       message?: string;
       stage_all?: boolean;
+      branch?: string;
+      commit?: string;
+      limit?: number;
     }): Promise<boolean> => {
       if (!project?.id || !project?.root) return false;
       setGitBusy(true);
@@ -212,7 +225,14 @@ export function useProjectWorkspaceFiles({
       try {
         const res = await runProjectGitAction(config, project.id, payload);
         await loadGitChanges();
-        if (payload.action === 'discard' || payload.action === 'pull') {
+        if (
+          payload.action === 'discard' ||
+          payload.action === 'pull' ||
+          payload.action === 'checkout' ||
+          payload.action === 'create_branch' ||
+          payload.action === 'stash' ||
+          payload.action === 'stash_pop'
+        ) {
           void loadDir('');
         }
         const summary = res.output ? res.output.split('\n')[0] : `${payload.action} succeeded`;
@@ -227,6 +247,62 @@ export function useProjectWorkspaceFiles({
     },
     [config, project?.id, project?.root, loadGitChanges, loadDir]
   );
+
+  const loadGitBranches = useCallback(async (): Promise<ProjectGitBranch[]> => {
+    if (!project?.id || !project?.root) return [];
+    try {
+      const res = await runProjectGitAction(config, project.id, { action: 'branches' });
+      return res.branches || [];
+    } catch {
+      return [];
+    }
+  }, [config, project?.id, project?.root]);
+
+  const loadGitLog = useCallback(
+    async (limit = 20): Promise<ProjectGitCommit[]> => {
+      if (!project?.id || !project?.root) return [];
+      try {
+        const res = await runProjectGitAction(config, project.id, { action: 'log', limit });
+        return res.commits || [];
+      } catch {
+        return [];
+      }
+    },
+    [config, project?.id, project?.root]
+  );
+
+  const showGitCommit = useCallback(
+    async (hash: string): Promise<string> => {
+      if (!project?.id || !project?.root) return '';
+      const res = await runProjectGitAction(config, project.id, {
+        action: 'show_commit',
+        commit: hash,
+      });
+      return res.output || '';
+    },
+    [config, project?.id, project?.root]
+  );
+
+  const generateCommitMessage = useCallback(async (): Promise<string | null> => {
+    if (!project?.id || !project?.root) return null;
+    setGitBusy(true);
+    setGitNotice('');
+    try {
+      const diffRes = await runProjectGitAction(config, project.id, { action: 'diff_summary' });
+      const diffText = (diffRes.output || '').trim();
+      if (!diffText) {
+        setGitNotice('No diff available to generate commit message');
+        return null;
+      }
+      const msg = await generateAiCommitMessage(config, diffText);
+      return msg;
+    } catch (err) {
+      setGitNotice(err instanceof Error ? err.message : 'Failed to generate commit message');
+      return null;
+    } finally {
+      setGitBusy(false);
+    }
+  }, [config, project?.id, project?.root]);
 
   // Reset state when switching gateway projects
   useEffect(() => {
@@ -948,6 +1024,10 @@ export function useProjectWorkspaceFiles({
     gitNotice,
     clearGitNotice: () => setGitNotice(''),
     runGitAction,
+    loadGitBranches,
+    loadGitLog,
+    showGitCommit,
+    generateCommitMessage,
     mergedChanges,
     changeByPath,
     totals,

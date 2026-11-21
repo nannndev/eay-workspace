@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Archive,
+  ArchiveRestore,
   ArrowDownToLine,
   ArrowUpFromLine,
   Check,
@@ -16,6 +18,7 @@ import {
   GitBranch,
   GitCommitHorizontal,
   GitCompare,
+  History,
   Loader2,
   Minimize2,
   Minus,
@@ -23,11 +26,18 @@ import {
   RefreshCw,
   Search,
   SendHorizontal,
+  Sparkles,
   Undo2,
   X,
 } from 'lucide-react';
 import { ProjectWorkspaceFilesController } from '../hooks/useProjectWorkspaceFiles';
-import { ProjectChangeRecord, ProjectChangeStatus, ProjectFileEntry } from '../lib/gatewayClient';
+import {
+  ProjectChangeRecord,
+  ProjectChangeStatus,
+  ProjectFileEntry,
+  ProjectGitBranch,
+  ProjectGitCommit,
+} from '../lib/gatewayClient';
 import { renderFileIcon } from '../lib/fileIcons';
 import { FilePreviewDock } from './FilePreviewDock';
 
@@ -116,6 +126,18 @@ export const ProjectFilesTree: React.FC<Props> = ({
   const [sidebarTab, setSidebarTab] = useState<'files' | 'changes'>('files');
   const [filterQuery, setFilterQuery] = useState('');
   const [commitMessage, setCommitMessage] = useState('');
+  const [branchMenuOpen, setBranchMenuOpen] = useState(false);
+  const [branches, setBranches] = useState<ProjectGitBranch[]>([]);
+  const [newBranchName, setNewBranchName] = useState('');
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [commits, setCommits] = useState<ProjectGitCommit[]>([]);
+  const [loadingCommits, setLoadingCommits] = useState(false);
+  const [inspectCommit, setInspectCommit] = useState<{
+    commit: ProjectGitCommit;
+    patch: string;
+    loading: boolean;
+  } | null>(null);
+  const [generatingCommitMsg, setGeneratingCommitMsg] = useState(false);
   const [inlinePreviewExpanded, setInlinePreviewExpanded] = useState(true);
   const [copiedAllDiff, setCopiedAllDiff] = useState(false);
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
@@ -148,6 +170,10 @@ export const ProjectFilesTree: React.FC<Props> = ({
     gitNotice,
     clearGitNotice,
     runGitAction,
+    loadGitBranches,
+    loadGitLog,
+    showGitCommit,
+    generateCommitMessage,
     mergedChanges,
     changeByPath,
     totals,
@@ -806,11 +832,27 @@ export const ProjectFilesTree: React.FC<Props> = ({
           {hasGatewayRoot && !isLocalMode && gitMeta.isGit && (
             <div className="shrink-0 mb-2 px-2 py-1.5 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] space-y-2">
               <div className="flex items-center justify-between gap-1.5 text-[11px] font-mono">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <GitBranch className="w-3 h-3 text-[var(--accent)] shrink-0" />
-                  <span className="truncate font-medium text-[var(--text-primary)]">
-                    {gitMeta.branch || 'HEAD'}
-                  </span>
+                <div className="flex items-center gap-1 min-w-0">
+                  <button
+                    type="button"
+                    disabled={gitBusy}
+                    onClick={async () => {
+                      const next = !branchMenuOpen;
+                      setBranchMenuOpen(next);
+                      if (next && loadGitBranches) {
+                        const list = await loadGitBranches();
+                        setBranches(list);
+                      }
+                    }}
+                    title="Switch or create branch"
+                    className="inline-flex items-center gap-1 min-w-0 px-1 py-0.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-primary)] cursor-pointer"
+                  >
+                    <GitBranch className="w-3 h-3 text-[var(--accent)] shrink-0" />
+                    <span className="truncate font-medium">
+                      {gitMeta.branch || 'HEAD'}
+                    </span>
+                    <ChevronDown className="w-2.5 h-2.5 text-[var(--text-muted)] shrink-0" />
+                  </button>
                   {(gitMeta.ahead > 0 || gitMeta.behind > 0) && (
                     <span className="text-[10px] text-[var(--text-muted)] tabular-nums shrink-0">
                       {gitMeta.ahead > 0 ? `↑${gitMeta.ahead}` : ''}
@@ -840,6 +882,28 @@ export const ProjectFilesTree: React.FC<Props> = ({
                     <ArrowUpFromLine className="w-3 h-3" />
                   </button>
                   {mergedChanges.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={gitBusy}
+                      onClick={() => void runGitAction({ action: 'stash' })}
+                      title="Stash changes (git stash push -u)"
+                      aria-label="Git stash"
+                      className="p-1 rounded text-[var(--text-muted)] hover:text-sky-400 hover:bg-[var(--bg-hover)] disabled:opacity-40 cursor-pointer"
+                    >
+                      <Archive className="w-3 h-3" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={gitBusy}
+                    onClick={() => void runGitAction({ action: 'stash_pop' })}
+                    title="Pop latest stash (git stash pop)"
+                    aria-label="Git stash pop"
+                    className="p-1 rounded text-[var(--text-muted)] hover:text-sky-400 hover:bg-[var(--bg-hover)] disabled:opacity-40 cursor-pointer"
+                  >
+                    <ArchiveRestore className="w-3 h-3" />
+                  </button>
+                  {mergedChanges.length > 0 && (
                     <>
                       <button
                         type="button"
@@ -866,6 +930,61 @@ export const ProjectFilesTree: React.FC<Props> = ({
                 </div>
               </div>
 
+              {/* Branch Switcher & Create Branch Panel */}
+              {branchMenuOpen && (
+                <div className="p-1.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] space-y-1.5">
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const name = newBranchName.trim();
+                      if (!name || gitBusy) return;
+                      const ok = await runGitAction({ action: 'create_branch', branch: name });
+                      if (ok) {
+                        setNewBranchName('');
+                        setBranchMenuOpen(false);
+                      }
+                    }}
+                    className="flex items-center gap-1"
+                  >
+                    <input
+                      type="text"
+                      value={newBranchName}
+                      onChange={(e) => setNewBranchName(e.target.value)}
+                      placeholder="New branch name..."
+                      className="flex-1 min-w-0 px-2 py-0.5 text-[10.5px] font-mono rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={gitBusy || !newBranchName.trim()}
+                      className="px-2 py-0.5 text-[10px] font-medium rounded bg-[var(--accent)] text-[var(--accent-fg)] disabled:opacity-40 cursor-pointer shrink-0"
+                    >
+                      Create
+                    </button>
+                  </form>
+                  <div className="max-h-32 overflow-y-auto space-y-0.5">
+                    {branches.map((b) => (
+                      <button
+                        key={b.name}
+                        type="button"
+                        disabled={gitBusy || b.current}
+                        onClick={async () => {
+                          const ok = await runGitAction({ action: 'checkout', branch: b.name });
+                          if (ok) setBranchMenuOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-1.5 px-1.5 py-1 rounded text-[10.5px] font-mono text-left transition-colors ${
+                          b.current
+                            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-semibold'
+                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer'
+                        }`}
+                      >
+                        <span className="truncate">{b.name}</span>
+                        {b.current && <Check className="w-3 h-3 text-emerald-400 shrink-0" />}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {mergedChanges.length > 0 && (
                 <form
                   onSubmit={async (e) => {
@@ -877,7 +996,12 @@ export const ProjectFilesTree: React.FC<Props> = ({
                       message: commitMessage.trim(),
                       stage_all: !hasStaged,
                     });
-                    if (ok) setCommitMessage('');
+                    if (ok) {
+                      setCommitMessage('');
+                      if (historyOpen && loadGitLog) {
+                        void loadGitLog(20).then(setCommits);
+                      }
+                    }
                   }}
                   className="flex items-center gap-1"
                 >
@@ -892,6 +1016,30 @@ export const ProjectFilesTree: React.FC<Props> = ({
                     }
                     className="flex-1 min-w-0 px-2 py-1 text-[11px] rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)]"
                   />
+                  {generateCommitMessage && (
+                    <button
+                      type="button"
+                      disabled={gitBusy || generatingCommitMsg}
+                      onClick={async () => {
+                        setGeneratingCommitMsg(true);
+                        try {
+                          const msg = await generateCommitMessage();
+                          if (msg) setCommitMessage(msg);
+                        } finally {
+                          setGeneratingCommitMsg(false);
+                        }
+                      }}
+                      title="Generate AI commit message from diff"
+                      aria-label="Generate AI commit message"
+                      className="p-1.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--accent)] hover:bg-[var(--bg-hover)] disabled:opacity-40 cursor-pointer shrink-0"
+                    >
+                      {generatingCommitMsg ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-3 h-3" />
+                      )}
+                    </button>
+                  )}
                   <button
                     type="submit"
                     disabled={gitBusy || !commitMessage.trim()}
@@ -1115,6 +1263,88 @@ export const ProjectFilesTree: React.FC<Props> = ({
               })
             )}
           </div>
+
+          {/* Collapsible Git Commit History */}
+          {hasGatewayRoot && !isLocalMode && gitMeta.isGit && loadGitLog && (
+            <div className="shrink-0 mt-2 pt-2 border-t border-[var(--border-subtle)]">
+              <button
+                type="button"
+                onClick={async () => {
+                  const next = !historyOpen;
+                  setHistoryOpen(next);
+                  if (next) {
+                    setLoadingCommits(true);
+                    try {
+                      const list = await loadGitLog(20);
+                      setCommits(list);
+                    } finally {
+                      setLoadingCommits(false);
+                    }
+                  }
+                }}
+                className="w-full flex items-center justify-between gap-1.5 px-1.5 py-1 rounded text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <History className="w-3 h-3 text-[var(--text-muted)]" />
+                  <span>Commit History</span>
+                </span>
+                {historyOpen ? (
+                  <ChevronDown className="w-3 h-3 text-[var(--text-muted)]" />
+                ) : (
+                  <ChevronRight className="w-3 h-3 text-[var(--text-muted)]" />
+                )}
+              </button>
+
+              {historyOpen && (
+                <div className="mt-1 max-h-44 overflow-y-auto space-y-0.5 pr-0.5">
+                  {loadingCommits ? (
+                    <div className="py-3 text-center text-[10.5px] font-mono text-[var(--text-muted)]">
+                      Loading git log…
+                    </div>
+                  ) : commits.length === 0 ? (
+                    <div className="py-2 text-center text-[10.5px] text-[var(--text-muted)]">
+                      No commits yet
+                    </div>
+                  ) : (
+                    commits.map((c) => (
+                      <button
+                        key={c.hash}
+                        type="button"
+                        onClick={async () => {
+                          if (!showGitCommit) return;
+                          setInspectCommit({ commit: c, patch: '', loading: true });
+                          try {
+                            const patch = await showGitCommit(c.hash);
+                            setInspectCommit({ commit: c, patch, loading: false });
+                          } catch {
+                            setInspectCommit({
+                              commit: c,
+                              patch: 'Failed to load commit diff.',
+                              loading: false,
+                            });
+                          }
+                        }}
+                        title={`${c.short_hash} · ${c.subject} (${c.author}, ${c.date_relative})`}
+                        className="w-full text-left px-1.5 py-1 rounded hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-mono text-[10px] text-[var(--accent)] shrink-0">
+                            {c.short_hash}
+                          </span>
+                          <span className="text-[11px] text-[var(--text-primary)] truncate">
+                            {c.subject}
+                          </span>
+                        </div>
+                        <div className="text-[9.5px] font-mono text-[var(--text-muted)] truncate">
+                          {c.author} · {c.date_relative}
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -1235,6 +1465,77 @@ export const ProjectFilesTree: React.FC<Props> = ({
               )}
             </>
           )}
+        </div>
+      )}
+      {/* Commit Diff Inspector Modal */}
+      {inspectCommit && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-[3px] p-4"
+          onClick={() => setInspectCommit(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-3xl max-h-[82vh] flex flex-col rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] overflow-hidden shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-[var(--border-subtle)]">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 text-xs font-semibold">
+                  <GitCommitHorizontal className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                  <span className="font-mono text-[var(--accent)] shrink-0">
+                    {inspectCommit.commit.short_hash}
+                  </span>
+                  <span className="truncate">{inspectCommit.commit.subject}</span>
+                </div>
+                <div className="text-[10.5px] font-mono text-[var(--text-muted)] mt-0.5">
+                  {inspectCommit.commit.author} · {inspectCommit.commit.date_relative}
+                </div>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleCopyText(inspectCommit.patch, `commit:${inspectCommit.commit.hash}`)}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                >
+                  {copiedPath === `commit:${inspectCommit.commit.hash}` ? (
+                    <Check className="w-3 h-3 text-emerald-400" />
+                  ) : (
+                    <Copy className="w-3 h-3" />
+                  )}
+                  <span>Copy</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInspectCommit(null)}
+                  className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-auto p-4 bg-[var(--bg-code)] font-mono text-[11.5px] leading-relaxed">
+              {inspectCommit.loading ? (
+                <div className="py-8 text-center text-[var(--text-muted)]">Loading commit diff…</div>
+              ) : (
+                <pre className="whitespace-pre-wrap break-words m-0">
+                  {inspectCommit.patch.split('\n').map((line, i) => {
+                    const colorClass =
+                      line.startsWith('+') && !line.startsWith('+++')
+                        ? 'text-emerald-400'
+                        : line.startsWith('-') && !line.startsWith('---')
+                        ? 'text-red-400'
+                        : line.startsWith('@@')
+                        ? 'text-sky-400'
+                        : 'text-[var(--text-secondary)]';
+                    return (
+                      <div key={i} className={colorClass}>
+                        {line || ' '}
+                      </div>
+                    );
+                  })}
+                </pre>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>
