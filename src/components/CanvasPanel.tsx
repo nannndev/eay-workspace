@@ -265,7 +265,7 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
   };
 
   return (
-    <aside className="flex flex-col h-full border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] min-w-0">
+    <aside className="w-full flex flex-col h-full border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] min-w-0">
       {/* Hidden local file uploader for Canvas */}
       <input
         ref={uploadInputRef}

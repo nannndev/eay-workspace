@@ -626,7 +626,7 @@ export const ProjectFilesTree: React.FC<Props> = ({
   const hasLoadedTree = Boolean(dirs[''] && dirs[''].length > 0);
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col">
+    <div className="w-full flex-1 min-w-0 min-h-0 flex flex-col">
       {/* Hidden browser folder picker input */}
       <input
         ref={folderInputRef}

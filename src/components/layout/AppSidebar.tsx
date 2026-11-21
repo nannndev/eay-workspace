@@ -484,7 +484,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
   ];
 
   return (
-    <div className="w-[264px] h-full flex flex-col">
+    <div className="w-full h-full min-w-0 flex flex-col">
       {/* Brand header */}
       <div className="h-13 px-3.5 flex items-center justify-between border-b border-[var(--border-subtle)] shrink-0">
         <button

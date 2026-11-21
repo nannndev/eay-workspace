@@ -401,7 +401,7 @@ export default function App() {
               animate={{ x: 0 }}
               exit={{ x: -16 }}
               transition={sidebarTransition}
-              className="h-full"
+              className="h-full w-full min-w-0"
             >
               <AppSidebar
                 navSection={navSection}
