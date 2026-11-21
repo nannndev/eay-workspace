@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useModels, useCombos, useAgents, useTeams, useSkills, useMcpServers } from '../../hooks/gatewayQueries';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -27,7 +27,7 @@ import { ProviderIcon } from '../ProviderIcon';
 import { CustomSelect } from '../CustomSelect';
 import { buildBattlePromptUrl } from '../../lib/battleLink';
 import { ProjectWorkspaceFilesController } from '../../hooks/useProjectWorkspaceFiles';
-import { getProjectFiles } from '../../lib/gatewayClient';
+import { getProjectFileIndex, getProjectFiles } from '../../lib/gatewayClient';
 import {
   PromptTemplate,
   deleteCustomPromptTemplate,
@@ -104,6 +104,8 @@ export const Composer: React.FC<ComposerProps> = ({
   );
   const [popoverIndex, setPopoverIndex] = useState(0);
   const [dismissedTrigger, setDismissedTrigger] = useState<string | null>(null);
+  const [indexedFiles, setIndexedFiles] = useState<string[]>([]);
+  const indexedProjectRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Detect `@query` mention at end of input or `/query` slash prompt at start of input
@@ -111,6 +113,26 @@ export const Composer: React.FC<ComposerProps> = ({
     const m = input.match(/(?:^|\s)@([^\s@]*)$/);
     return m ? { full: m[0], query: m[1].toLowerCase() } : null;
   }, [input]);
+
+  // Lazy-fetch full recursive project file index when user types `@` so nested files are searchable
+  useEffect(() => {
+    const pid = session.projectId || null;
+    if (indexedProjectRef.current !== pid) {
+      indexedProjectRef.current = pid;
+      setIndexedFiles([]);
+    }
+    if (!mentionMatch || !pid || !gatewayConfig || !workspaceFiles?.hasGatewayRoot) return;
+    if (indexedFiles.length > 0) return;
+    let cancelled = false;
+    void getProjectFileIndex(gatewayConfig, pid).then((files) => {
+      if (!cancelled && files.length > 0) {
+        setIndexedFiles(files);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [mentionMatch, session.projectId, gatewayConfig, workspaceFiles?.hasGatewayRoot, indexedFiles.length]);
 
   const slashMatch = useMemo(() => {
     const m = input.match(/^\/([^\s]*)$/);
@@ -133,8 +155,8 @@ export const Composer: React.FC<ComposerProps> = ({
         sublabel: `${workspaceFiles.mergedChanges.length} changed file(s)`,
       });
     }
+    const seen = new Set<string>();
     if (workspaceFiles) {
-      const seen = new Set<string>();
       for (const f of workspaceFiles.openFiles) {
         if (!f.isBinary && (!q || f.path.toLowerCase().includes(q))) {
           seen.add(f.path);
@@ -147,6 +169,18 @@ export const Composer: React.FC<ComposerProps> = ({
           });
         }
       }
+    }
+    // Prefer full recursive gateway index when available (includes all nested folders)
+    if (indexedFiles.length > 0) {
+      for (const rel of indexedFiles) {
+        if (seen.has(rel)) continue;
+        if (!q || rel.toLowerCase().includes(q)) {
+          seen.add(rel);
+          out.push({ id: `idx_${rel}`, kind: 'file', label: rel, path: rel });
+        }
+        if (out.length >= 25) break;
+      }
+    } else if (workspaceFiles) {
       for (const [dir, entries] of Object.entries(workspaceFiles.dirs)) {
         for (const entry of entries) {
           if (entry.dir) continue;
@@ -162,7 +196,7 @@ export const Composer: React.FC<ComposerProps> = ({
       }
     }
     return out.slice(0, 20);
-  }, [mentionMatch, dismissedTrigger, input, workspaceFiles]);
+  }, [mentionMatch, dismissedTrigger, input, workspaceFiles, indexedFiles]);
 
   const filteredPrompts = useMemo(() => {
     if (promptLibraryOpen) return promptTemplates;

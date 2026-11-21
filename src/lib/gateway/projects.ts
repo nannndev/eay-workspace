@@ -408,6 +408,25 @@ export async function searchProjectFiles(
   );
 }
 
+/** Recursively lists all non-ignored relative file paths inside a project (for `@file` mentions). */
+export async function getProjectFileIndex(
+  config: GatewayConfig,
+  projectId: string,
+  query?: string
+): Promise<string[]> {
+  try {
+    const sp = new URLSearchParams({ limit: '1500' });
+    if (query?.trim()) sp.set('q', query.trim());
+    const res = await gwFetch<{ files?: string[] }>(
+      config,
+      `/gateway/projects/${encodeURIComponent(projectId)}/files/index?${sp.toString()}`
+    );
+    return Array.isArray(res?.files) ? res.files : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Progressive fetch for a single file's unified diff or before/after snapshot if exposed by the gateway. */
 export async function getProjectFileDiff(
   config: GatewayConfig,
