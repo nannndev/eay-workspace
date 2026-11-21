@@ -1,0 +1,481 @@
+import React, { useState } from 'react';
+import { Eye, FolderKanban, Plus, Trash2, X } from 'lucide-react';
+import {
+  GatewayAnalytics,
+  GatewayConfig,
+  GatewayProject,
+  GatewayProjectDetail,
+  GatewayProjectUsage,
+  GatewayStats,
+  GatewayUsageRow,
+} from '../types/gateway';
+import {
+  clearUsageLogs,
+  deleteProject,
+  getProjectDetail,
+  getProjectUsage,
+} from '../lib/gatewayClient';
+
+interface UsageProjectsPanelProps {
+  config: GatewayConfig;
+  isConnected: boolean;
+  projects: GatewayProject[];
+  stats: GatewayStats | null;
+  analytics: GatewayAnalytics | null;
+  usageLogs: GatewayUsageRow[];
+  onRefresh: () => Promise<void>;
+  onOpenProjectModal: (project: GatewayProject | null) => void;
+  onNotice: (msg: string) => void;
+}
+
+export const UsageProjectsPanel: React.FC<UsageProjectsPanelProps> = ({
+  config,
+  isConnected,
+  projects,
+  stats,
+  analytics,
+  usageLogs,
+  onRefresh,
+  onOpenProjectModal,
+  onNotice,
+}) => {
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [inspectingProject, setInspectingProject] = useState<{
+    detail: GatewayProjectDetail;
+    usage: GatewayProjectUsage;
+  } | null>(null);
+  const [loadingProject, setLoadingProject] = useState(false);
+
+  const maxDayTokens = Math.max(
+    1,
+    ...(analytics?.days || []).map((d) => d.input + d.output)
+  );
+
+  const handleInspectProject = async (project: GatewayProject) => {
+    setLoadingProject(true);
+    try {
+      const [detail, usage] = await Promise.all([
+        getProjectDetail(config, project.id),
+        getProjectUsage(config, project.id, 7),
+      ]);
+      setInspectingProject({ detail, usage });
+    } catch (err) {
+      onNotice(err instanceof Error ? err.message : 'Failed to load project analytics.');
+    } finally {
+      setLoadingProject(false);
+    }
+  };
+
+  const handleClearUsage = async () => {
+    try {
+      await clearUsageLogs(config);
+      setConfirmClear(false);
+      await onRefresh();
+      onNotice('Usage history and analytics cleared.');
+    } catch (err) {
+      onNotice(err instanceof Error ? err.message : 'Failed to clear usage.');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* KPI strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+        {[
+          { label: 'Total Requests', value: stats ? stats.requests.toLocaleString() : '—' },
+          { label: 'Input Tokens', value: stats ? stats.input_tokens.toLocaleString() : '—' },
+          { label: 'Output Tokens', value: stats ? stats.output_tokens.toLocaleString() : '—' },
+          { label: 'Active Keys', value: stats ? String(stats.active_keys) : '—' },
+          { label: 'Errors', value: stats ? String(stats.errors) : '—' },
+        ].map((kpi) => (
+          <div
+            key={kpi.label}
+            className="p-4 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+          >
+            <div className="text-xs text-[var(--text-muted)]">{kpi.label}</div>
+            <div className="text-xl font-semibold font-mono tabular-nums text-[var(--text-primary)] mt-1">
+              {kpi.value}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Daily Token Volume Chart */}
+      {analytics?.days && analytics.days.length > 0 && (
+        <div className="p-5 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-4">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-semibold text-[var(--text-primary)]">
+              Daily Token Volume (Last 7 Days)
+            </span>
+            <span className="text-xs font-mono text-[var(--text-muted)] tabular-nums">
+              Est. ${analytics.days.reduce((sum, d) => sum + (d.cost || 0), 0).toFixed(4)}
+            </span>
+          </div>
+          <div className="grid grid-cols-7 gap-2 items-end h-36 pt-4">
+            {analytics.days.slice(-7).map((d) => {
+              const total = d.input + d.output;
+              const pct = Math.max(6, Math.round((total / maxDayTokens) * 100));
+              return (
+                <div key={d.date} className="flex flex-col items-center gap-1.5 h-full justify-end">
+                  <div className="text-[10px] font-mono text-[var(--text-muted)] tabular-nums">
+                    {total > 1000 ? `${(total / 1000).toFixed(1)}k` : total}
+                  </div>
+                  <div
+                    className="w-full max-w-[36px] rounded-t-[var(--radius-sm)] bg-[var(--accent)]/85"
+                    style={{ height: `${pct}%` }}
+                    title={`${d.date}: ${total.toLocaleString()} tokens ($${d.cost.toFixed(4)})`}
+                  />
+                  <div className="text-[10px] font-mono text-[var(--text-muted)]">
+                    {d.date.slice(5)}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Breakdown by Models, Agents & Teams */}
+      {analytics &&
+        ((analytics.models && analytics.models.length > 0) ||
+          (analytics.agents && analytics.agents.length > 0) ||
+          (analytics.teams && analytics.teams.length > 0)) && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {/* Top Models */}
+            <div className="p-4 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2.5">
+              <div className="text-xs font-semibold text-[var(--text-primary)]">By Model</div>
+              {analytics.models?.slice(0, 6).map((m, i) => (
+                <div
+                  key={`${m.provider}-${m.model}-${i}`}
+                  className="flex items-center justify-between gap-2 text-xs font-mono tabular-nums"
+                >
+                  <span className="truncate text-[var(--text-secondary)]">
+                    {m.provider}/{m.model}
+                  </span>
+                  <span className="text-[var(--text-muted)] shrink-0">
+                    {m.tokens.toLocaleString()} · ${m.cost.toFixed(3)}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            {/* By Agent */}
+            <div className="p-4 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2.5">
+              <div className="text-xs font-semibold text-[var(--text-primary)]">By Agent</div>
+              {analytics.agents && analytics.agents.length > 0 ? (
+                analytics.agents.slice(0, 6).map((a) => (
+                  <div
+                    key={a.agent}
+                    className="flex items-center justify-between gap-2 text-xs font-mono tabular-nums"
+                  >
+                    <span className="truncate text-[var(--text-secondary)]">{a.agent}</span>
+                    <span className="text-[var(--text-muted)] shrink-0">
+                      {a.requests}r · {a.tokens.toLocaleString()} · ${a.cost.toFixed(3)}
+                    </span>
+                  </div>
+                ))
+              ) : (
+                <div className="text-xs text-[var(--text-muted)]">No agent calls in range.</div>
+              )}
+            </div>
+
+            {/* By Team */}
+            <div className="p-4 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2.5">
+              <div className="text-xs font-semibold text-[var(--text-primary)]">By Team Roster</div>
+              {analytics.teams && analytics.teams.length > 0 ? (
+                analytics.teams.slice(0, 6).map((t) => (
+                  <div
+                    key={t.id}
+                    className="flex items-center justify-between gap-2 text-xs font-mono tabular-nums"
+                  >
+                    <span className="truncate text-[var(--text-secondary)]">{t.name}</span>
+                    <span className="text-[var(--text-muted)] shrink-0">
+                      {t.requests}r · {t.tokens.toLocaleString()} · ${t.cost.toFixed(3)}
+                    </span>
+                  </div>
+                ))
+              ) : (
+                <div className="text-xs text-[var(--text-muted)]">No team runs in range.</div>
+              )}
+            </div>
+          </div>
+        )}
+
+      {/* Projects Section */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-[var(--text-primary)] m-0 flex items-center gap-2">
+            <FolderKanban className="w-4 h-4 text-[var(--text-secondary)]" />
+            <span>Gateway Projects ({projects.length})</span>
+          </h2>
+          <button
+            type="button"
+            onClick={() => onOpenProjectModal(null)}
+            disabled={!isConnected}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] disabled:opacity-40 whitespace-nowrap"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>New Project</span>
+          </button>
+        </div>
+
+        {projects.length === 0 ? (
+          <div className="p-6 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs text-[var(--text-muted)]">
+            No gateway projects found. Projects group keys, teams, sessions, and shared instructions under one ID (prj_...).
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            {projects.map((p) => (
+              <div
+                key={p.id}
+                className="p-4 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                      {p.name}
+                    </div>
+                    <div className="text-xs font-mono text-[var(--text-muted)]">{p.id}</div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={loadingProject}
+                      onClick={() => handleInspectProject(p)}
+                      className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    >
+                      <Eye className="w-3 h-3" />
+                      <span>Usage</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenProjectModal(p)}
+                      className="px-2 py-1 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await deleteProject(config, p.id);
+                        await onRefresh();
+                      }}
+                      className="p-1 text-[var(--text-muted)] hover:text-red-400"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+                {p.instructions && (
+                  <p className="text-xs text-[var(--text-secondary)] line-clamp-2 m-0">
+                    {p.instructions}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Project Detail & Usage Inspector Modal */}
+      {inspectingProject && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-[2px] p-4"
+          onClick={() => setInspectingProject(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl max-h-[84vh] flex flex-col rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] overflow-hidden"
+          >
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--border-subtle)]">
+              <div>
+                <div className="text-sm font-semibold">
+                  {inspectingProject.detail.project.name}
+                </div>
+                <div className="text-xs font-mono text-[var(--text-muted)]">
+                  {inspectingProject.detail.project.id} · 7-day usage & linked assets
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectingProject(null)}
+                className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+              <div className="grid grid-cols-3 gap-3 font-mono tabular-nums">
+                <div className="p-3 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
+                  <div className="text-[var(--text-muted)]">Requests</div>
+                  <div className="text-base font-semibold mt-0.5">
+                    {inspectingProject.usage.totals?.requests ?? 0}
+                  </div>
+                </div>
+                <div className="p-3 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
+                  <div className="text-[var(--text-muted)]">Tokens</div>
+                  <div className="text-base font-semibold mt-0.5">
+                    {(
+                      inspectingProject.usage.totals?.tokens ??
+                      (inspectingProject.usage.totals?.input_tokens || 0) +
+                        (inspectingProject.usage.totals?.output_tokens || 0)
+                    ).toLocaleString()}
+                  </div>
+                </div>
+                <div className="p-3 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
+                  <div className="text-[var(--text-muted)]">Est. Cost</div>
+                  <div className="text-base font-semibold mt-0.5">
+                    $
+                    {(
+                      inspectingProject.usage.totals?.cost ??
+                      inspectingProject.usage.totals?.estimated_cost ??
+                      0
+                    ).toFixed(4)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="p-3 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] space-y-1">
+                  <div className="font-semibold text-[var(--text-primary)]">
+                    Keys ({inspectingProject.detail.keys?.length || 0})
+                  </div>
+                  {(inspectingProject.detail.keys || []).map((k) => (
+                    <div key={k.id} className="font-mono text-[11px] text-[var(--text-secondary)] truncate">
+                      {k.name} ({k.prefix})
+                    </div>
+                  ))}
+                </div>
+                <div className="p-3 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] space-y-1">
+                  <div className="font-semibold text-[var(--text-primary)]">
+                    Teams ({inspectingProject.detail.teams?.length || 0})
+                  </div>
+                  {(inspectingProject.detail.teams || []).map((t) => (
+                    <div key={t.id} className="font-mono text-[11px] text-[var(--text-secondary)] truncate">
+                      {t.name} ({t.members.length})
+                    </div>
+                  ))}
+                </div>
+                <div className="p-3 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] space-y-1">
+                  <div className="font-semibold text-[var(--text-primary)]">
+                    Sessions ({inspectingProject.detail.sessions?.length || 0})
+                  </div>
+                  {(inspectingProject.detail.sessions || []).slice(0, 6).map((s) => (
+                    <div key={s.id} className="font-mono text-[11px] text-[var(--text-secondary)] truncate">
+                      {s.session}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Raw Usage Log Table (GET /gateway/usage + DELETE /gateway/usage) */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-[var(--text-primary)] m-0">
+              Upstream Request Log ({usageLogs.length})
+            </h2>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5 m-0">
+              Every upstream attempt including failovers, latencies, agents, and teams (GET /gateway/usage).
+            </p>
+          </div>
+          {isConnected && (
+            <div className="flex items-center gap-2 shrink-0">
+              {confirmClear ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClear(false)}
+                    className="px-2.5 py-1 text-xs text-[var(--text-secondary)]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleClearUsage}
+                    className="px-3 py-1 text-xs font-semibold rounded-[var(--radius-sm)] bg-red-500/20 border border-red-500/50 text-red-300"
+                  >
+                    Confirm Clear Usage
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-red-400"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Clear Log</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
+          {usageLogs.length === 0 ? (
+            <div className="p-6 text-xs text-[var(--text-muted)]">
+              No usage attempts recorded yet.
+            </div>
+          ) : (
+            <div className="overflow-x-auto max-h-96 overflow-y-auto">
+              <table className="w-full text-left border-collapse text-xs font-mono tabular-nums">
+                <thead>
+                  <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] bg-[var(--bg-canvas)]/60">
+                    <th className="px-3.5 py-2.5 font-medium">Time</th>
+                    <th className="px-3.5 py-2.5 font-medium">Provider / Model</th>
+                    <th className="px-3.5 py-2.5 font-medium">Agent / Team</th>
+                    <th className="px-3.5 py-2.5 font-medium">Status</th>
+                    <th className="px-3.5 py-2.5 font-medium text-right">Tokens (in/out)</th>
+                    <th className="px-3.5 py-2.5 font-medium text-right">Latency</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {usageLogs.map((row) => (
+                    <tr
+                      key={row.id}
+                      className="border-b last:border-b-0 border-[var(--border-subtle)] hover:bg-[var(--bg-hover)]/40"
+                    >
+                      <td className="px-3.5 py-2 text-[var(--text-muted)] whitespace-nowrap">
+                        {new Date(row.ts * 1000).toLocaleTimeString()}
+                      </td>
+                      <td className="px-3.5 py-2 text-[var(--text-primary)] whitespace-nowrap">
+                        {row.provider}/{row.model}
+                      </td>
+                      <td className="px-3.5 py-2 text-[var(--text-secondary)] whitespace-nowrap">
+                        {[row.agent, row.team, row.key_name].filter(Boolean).join(' · ') || '—'}
+                      </td>
+                      <td className="px-3.5 py-2 whitespace-nowrap">
+                        <span
+                          className={
+                            row.status_code >= 400 || row.status === 'error'
+                              ? 'text-red-400'
+                              : 'text-emerald-400'
+                          }
+                          title={row.error || undefined}
+                        >
+                          {row.status} ({row.status_code})
+                        </span>
+                      </td>
+                      <td className="px-3.5 py-2 text-right text-[var(--text-secondary)] whitespace-nowrap">
+                        {row.input_tokens.toLocaleString()} / {row.output_tokens.toLocaleString()}
+                      </td>
+                      <td className="px-3.5 py-2 text-right text-[var(--text-muted)] whitespace-nowrap">
+                        {row.duration_ms}ms
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

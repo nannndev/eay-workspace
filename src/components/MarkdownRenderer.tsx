@@ -1,0 +1,383 @@
+import React, { useMemo, useState } from 'react';
+import { Check, Copy, PanelRightOpen, Play } from 'lucide-react';
+import { CanvasArtifact } from '../types/gateway';
+
+interface MarkdownRendererProps {
+  content: string;
+  onOpenArtifact?: (artifact: Omit<CanvasArtifact, 'id' | 'updatedAt'>) => void;
+}
+
+type Block =
+  | { type: 'code'; lang: string; hint: string; code: string }
+  | { type: 'heading'; level: number; text: string }
+  | { type: 'table'; headers: string[]; rows: string[][] }
+  | { type: 'list'; ordered: boolean; items: string[] }
+  | { type: 'blockquote'; lines: string[] }
+  | { type: 'hr' }
+  | { type: 'paragraph'; text: string };
+
+function parseMarkdownBlocks(src: string): Block[] {
+  const lines = src.replace(/\r\n/g, '\n').split('\n');
+  const blocks: Block[] = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+
+    // Fenced code block
+    const fenceMatch = line.match(/^```([a-zA-Z0-9_-]*)(?:\s+(.*))?$/);
+    if (fenceMatch) {
+      const lang = (fenceMatch[1] || 'text').toLowerCase();
+      const hint = (fenceMatch[2] || '').trim();
+      const codeLines: string[] = [];
+      i++;
+      while (i < lines.length && !lines[i].startsWith('```')) {
+        codeLines.push(lines[i]);
+        i++;
+      }
+      if (i < lines.length && lines[i].startsWith('```')) i++;
+      blocks.push({ type: 'code', lang, hint, code: codeLines.join('\n') });
+      continue;
+    }
+
+    if (!line.trim()) {
+      i++;
+      continue;
+    }
+
+    // Horizontal rule
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(line.trim())) {
+      blocks.push({ type: 'hr' });
+      i++;
+      continue;
+    }
+
+    // Headings
+    const headingMatch = line.match(/^(#{1,4})\s+(.+)$/);
+    if (headingMatch) {
+      blocks.push({ type: 'heading', level: headingMatch[1].length, text: headingMatch[2] });
+      i++;
+      continue;
+    }
+
+    // Tables
+    if (
+      line.includes('|') &&
+      i + 1 < lines.length &&
+      /^\s*\|?[\s:-]+\|[\s|:-]+\s*$/.test(lines[i + 1])
+    ) {
+      const parseRow = (row: string) =>
+        row
+          .trim()
+          .replace(/^\|/, '')
+          .replace(/\|$/, '')
+          .split('|')
+          .map((c) => c.trim());
+      const headers = parseRow(line);
+      i += 2;
+      const rows: string[][] = [];
+      while (i < lines.length && lines[i].includes('|') && lines[i].trim() !== '') {
+        rows.push(parseRow(lines[i]));
+        i++;
+      }
+      blocks.push({ type: 'table', headers, rows });
+      continue;
+    }
+
+    // Blockquote
+    if (line.trimStart().startsWith('>')) {
+      const qLines: string[] = [];
+      while (i < lines.length && lines[i].trimStart().startsWith('>')) {
+        qLines.push(lines[i].replace(/^\s*>\s?/, ''));
+        i++;
+      }
+      blocks.push({ type: 'blockquote', lines: qLines });
+      continue;
+    }
+
+    // Unordered / Ordered list
+    const ulMatch = line.match(/^\s*[-*+]\s+(.+)$/);
+    const olMatch = line.match(/^\s*\d+\.\s+(.+)$/);
+    if (ulMatch || olMatch) {
+      const ordered = Boolean(olMatch);
+      const items: string[] = [];
+      while (i < lines.length) {
+        const m = ordered
+          ? lines[i].match(/^\s*\d+\.\s+(.+)$/)
+          : lines[i].match(/^\s*[-*+]\s+(.+)$/);
+        if (!m) break;
+        items.push(m[1]);
+        i++;
+      }
+      blocks.push({ type: 'list', ordered, items });
+      continue;
+    }
+
+    // Paragraph
+    const pLines: string[] = [];
+    while (
+      i < lines.length &&
+      lines[i].trim() !== '' &&
+      !lines[i].startsWith('```') &&
+      !lines[i].match(/^(#{1,4})\s+/) &&
+      !lines[i].match(/^\s*[-*+]\s+/) &&
+      !lines[i].match(/^\s*\d+\.\s+/) &&
+      !lines[i].trimStart().startsWith('>')
+    ) {
+      pLines.push(lines[i]);
+      i++;
+    }
+    blocks.push({ type: 'paragraph', text: pLines.join('\n') });
+  }
+
+  return blocks;
+}
+
+function renderInline(text: string): React.ReactNode[] {
+  const tokens: React.ReactNode[] = [];
+  const regex = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\)|\*[^*]+\*)/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let key = 0;
+
+  while ((match = regex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      tokens.push(text.slice(lastIndex, match.index));
+    }
+    const raw = match[0];
+    if (raw.startsWith('**') && raw.endsWith('**')) {
+      tokens.push(
+        <strong key={key++} className="font-semibold text-[var(--text-primary)]">
+          {raw.slice(2, -2)}
+        </strong>
+      );
+    } else if (raw.startsWith('`') && raw.endsWith('`')) {
+      tokens.push(
+        <code
+          key={key++}
+          className="font-mono text-[0.86em] px-1.5 py-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+        >
+          {raw.slice(1, -1)}
+        </code>
+      );
+    } else if (raw.startsWith('[')) {
+      const linkMatch = raw.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+      if (linkMatch) {
+        tokens.push(
+          <a
+            key={key++}
+            href={linkMatch[2]}
+            target="_blank"
+            rel="noreferrer"
+            className="underline decoration-[var(--border-strong)] underline-offset-4 text-[var(--accent)] hover:opacity-80 transition-opacity"
+          >
+            {linkMatch[1]}
+          </a>
+        );
+      }
+    } else if (raw.startsWith('*') && raw.endsWith('*')) {
+      tokens.push(
+        <em key={key++} className="italic">
+          {raw.slice(1, -1)}
+        </em>
+      );
+    }
+    lastIndex = match.index + raw.length;
+  }
+
+  if (lastIndex < text.length) {
+    tokens.push(text.slice(lastIndex));
+  }
+  return tokens;
+}
+
+function CodeBlockView({
+  lang,
+  hint,
+  code,
+  onOpenArtifact,
+}: {
+  lang: string;
+  hint: string;
+  code: string;
+  onOpenArtifact?: (artifact: Omit<CanvasArtifact, 'id' | 'updatedAt'>) => void;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(code);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1600);
+  };
+
+  const canPreview = lang === 'html' || lang === 'svg';
+  const defaultTitle =
+    hint ||
+    (lang === 'html'
+      ? 'index.html'
+      : lang === 'tsx'
+      ? 'Component.tsx'
+      : lang === 'ts'
+      ? 'module.ts'
+      : lang === 'md' || lang === 'markdown'
+      ? 'notes.md'
+      : `snippet.${lang || 'txt'}`);
+
+  return (
+    <div className="my-3 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-code)] overflow-hidden">
+      <div className="flex items-center justify-between gap-3 px-3.5 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        <div className="flex items-center gap-2 min-w-0 text-xs font-mono text-[var(--text-muted)]">
+          <span className="truncate">{hint || lang || 'text'}</span>
+          {hint && lang && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{lang}</span>
+            </>
+          )}
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {onOpenArtifact && (
+            <button
+              type="button"
+              onClick={() =>
+                onOpenArtifact({
+                  title: defaultTitle,
+                  language: lang || 'text',
+                  content: code,
+                  kind: canPreview
+                    ? 'html'
+                    : lang === 'md' || lang === 'markdown'
+                    ? 'markdown'
+                    : 'code',
+                })
+              }
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors whitespace-nowrap shrink-0"
+            >
+              {canPreview ? <Play className="w-3.5 h-3.5" /> : <PanelRightOpen className="w-3.5 h-3.5" />}
+              <span>{canPreview ? 'Preview' : 'Canvas'}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors whitespace-nowrap shrink-0"
+          >
+            {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            <span>{copied ? 'Copied' : 'Copy'}</span>
+          </button>
+        </div>
+      </div>
+      <pre className="p-3.5 overflow-x-auto text-[13px] leading-relaxed font-mono text-[var(--text-primary)] m-0">
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
+}
+
+export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, onOpenArtifact }) => {
+  const blocks = useMemo(() => parseMarkdownBlocks(content), [content]);
+
+  return (
+    <div className="space-y-3 text-[15px] leading-[1.65] text-[var(--text-primary)] break-words">
+      {blocks.map((block, idx) => {
+        switch (block.type) {
+          case 'code':
+            return (
+              <CodeBlockView
+                key={idx}
+                lang={block.lang}
+                hint={block.hint}
+                code={block.code}
+                onOpenArtifact={onOpenArtifact}
+              />
+            );
+          case 'heading': {
+            const cls =
+              block.level === 1
+                ? 'text-xl font-semibold tracking-tight pt-2'
+                : block.level === 2
+                ? 'text-lg font-semibold tracking-tight pt-1.5'
+                : 'text-base font-semibold pt-1';
+            return (
+              <div key={idx} className={cls}>
+                {renderInline(block.text)}
+              </div>
+            );
+          }
+          case 'hr':
+            return <hr key={idx} className="border-0 border-t border-[var(--border-subtle)] my-4" />;
+          case 'blockquote':
+            return (
+              <blockquote
+                key={idx}
+                className="px-4 py-2.5 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] text-sm"
+              >
+                {block.lines.map((line, li) => (
+                  <p key={li} className="m-0">
+                    {renderInline(line)}
+                  </p>
+                ))}
+              </blockquote>
+            );
+          case 'list':
+            return block.ordered ? (
+              <ol key={idx} className="list-decimal pl-5 space-y-1.5 text-[var(--text-primary)]">
+                {block.items.map((item, li) => (
+                  <li key={li}>{renderInline(item)}</li>
+                ))}
+              </ol>
+            ) : (
+              <ul key={idx} className="list-disc pl-5 space-y-1.5 text-[var(--text-primary)]">
+                {block.items.map((item, li) => (
+                  <li key={li}>{renderInline(item)}</li>
+                ))}
+              </ul>
+            );
+          case 'table':
+            return (
+              <div
+                key={idx}
+                className="my-3 overflow-x-auto rounded-[var(--radius-base)] border border-[var(--border-subtle)]"
+              >
+                <table className="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr className="bg-[var(--bg-surface)] border-b border-[var(--border-subtle)]">
+                      {block.headers.map((h, hi) => (
+                        <th
+                          key={hi}
+                          className="px-3.5 py-2.5 font-semibold text-xs text-[var(--text-secondary)]"
+                        >
+                          {renderInline(h)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {block.rows.map((row, ri) => (
+                      <tr
+                        key={ri}
+                        className="border-b last:border-b-0 border-[var(--border-subtle)] hover:bg-[var(--bg-hover)]/40"
+                      >
+                        {row.map((cell, ci) => (
+                          <td key={ci} className="px-3.5 py-2 text-[var(--text-primary)] tabular-nums">
+                            {renderInline(cell)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          case 'paragraph':
+          default:
+            return (
+              <p key={idx} className="m-0 whitespace-pre-wrap">
+                {renderInline(block.text)}
+              </p>
+            );
+        }
+      })}
+    </div>
+  );
+};

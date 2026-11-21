@@ -1,0 +1,6 @@
+{
+  "name": "Eay Workspace",
+  "description": "Lightweight multi-theme AI workspace for vibe coding, deep research, writing, and agent orchestration powered by eay-gateway.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
