@@ -899,6 +899,8 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
           onOpenMedia={(tab = 'images') => setMediaStudio({ open: true, tab, text: '' })}
           battleUrl={config.battleUrl}
           gatewayUrl={config.baseUrl}
+          gatewayConfig={config}
+          workspaceFiles={workspaceFiles}
         />
           </>
         )}

@@ -3,6 +3,8 @@ import { useModels, useCombos, useAgents, useTeams, useSkills, useMcpServers } f
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowUp,
+  AtSign,
+  BookMarked,
   ChevronDown,
   FileText,
   Paperclip,
@@ -15,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  GatewayConfig,
   InferenceProtocol,
   MessageAttachment,
   ReasoningEffort,
@@ -23,6 +26,19 @@ import {
 import { ProviderIcon } from '../ProviderIcon';
 import { CustomSelect } from '../CustomSelect';
 import { buildBattlePromptUrl } from '../../lib/battleLink';
+import { ProjectWorkspaceFilesController } from '../../hooks/useProjectWorkspaceFiles';
+import { getProjectFiles } from '../../lib/gatewayClient';
+import {
+  PromptTemplate,
+  deleteCustomPromptTemplate,
+  loadAllPromptTemplates,
+  saveCustomPromptTemplate,
+} from '../../lib/promptLibrary';
+import {
+  MentionItem,
+  MentionPopover,
+  PromptLibraryPopover,
+} from './ComposerPowerupsPopover';
 
 
 interface ComposerProps {
@@ -45,6 +61,8 @@ interface ComposerProps {
   onOpenMedia: (initialTab?: 'images' | 'tts' | 'transcribe' | 'protocols') => void;
   battleUrl?: string;
   gatewayUrl?: string;
+  gatewayConfig?: GatewayConfig;
+  workspaceFiles?: ProjectWorkspaceFilesController;
 }
 
 /** Prompt box with model picker, context menu (skills, MCP, team, guardrails), attachments and send/stop. */
@@ -68,6 +86,8 @@ export const Composer: React.FC<ComposerProps> = ({
   onOpenMedia,
   battleUrl,
   gatewayUrl,
+  gatewayConfig,
+  workspaceFiles,
 }) => {
   const { data: models = [] } = useModels();
   const { data: combos = {} } = useCombos();
@@ -78,7 +98,145 @@ export const Composer: React.FC<ComposerProps> = ({
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const [modelSearch, setModelSearch] = useState('');
   const [contextMenuOpen, setContextMenuOpen] = useState(false);
+  const [promptLibraryOpen, setPromptLibraryOpen] = useState(false);
+  const [promptTemplates, setPromptTemplates] = useState<PromptTemplate[]>(() =>
+    loadAllPromptTemplates()
+  );
+  const [popoverIndex, setPopoverIndex] = useState(0);
+  const [dismissedTrigger, setDismissedTrigger] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Detect `@query` mention at end of input or `/query` slash prompt at start of input
+  const mentionMatch = useMemo(() => {
+    const m = input.match(/(?:^|\s)@([^\s@]*)$/);
+    return m ? { full: m[0], query: m[1].toLowerCase() } : null;
+  }, [input]);
+
+  const slashMatch = useMemo(() => {
+    const m = input.match(/^\/([^\s]*)$/);
+    return m ? { full: m[0], query: m[1].toLowerCase() } : null;
+  }, [input]);
+
+  const mentionItems = useMemo<MentionItem[]>(() => {
+    if (!mentionMatch || dismissedTrigger === input) return [];
+    const q = mentionMatch.query;
+    const out: MentionItem[] = [];
+    if (
+      workspaceFiles &&
+      workspaceFiles.mergedChanges.length > 0 &&
+      ('git-diff'.includes(q) || 'changes'.includes(q) || q === '')
+    ) {
+      out.push({
+        id: 'mention_git_diff',
+        kind: 'git-diff',
+        label: '@git-diff',
+        sublabel: `${workspaceFiles.mergedChanges.length} changed file(s)`,
+      });
+    }
+    if (workspaceFiles) {
+      const seen = new Set<string>();
+      for (const f of workspaceFiles.openFiles) {
+        if (!f.isBinary && (!q || f.path.toLowerCase().includes(q))) {
+          seen.add(f.path);
+          out.push({
+            id: `open_${f.path}`,
+            kind: 'file',
+            label: f.path,
+            sublabel: 'open',
+            path: f.path,
+          });
+        }
+      }
+      for (const [dir, entries] of Object.entries(workspaceFiles.dirs)) {
+        for (const entry of entries) {
+          if (entry.dir) continue;
+          const rel = dir ? `${dir}/${entry.name}` : entry.name;
+          if (seen.has(rel)) continue;
+          if (!q || rel.toLowerCase().includes(q)) {
+            seen.add(rel);
+            out.push({ id: `file_${rel}`, kind: 'file', label: rel, path: rel });
+          }
+          if (out.length >= 25) break;
+        }
+        if (out.length >= 25) break;
+      }
+    }
+    return out.slice(0, 20);
+  }, [mentionMatch, dismissedTrigger, input, workspaceFiles]);
+
+  const filteredPrompts = useMemo(() => {
+    if (promptLibraryOpen) return promptTemplates;
+    if (!slashMatch || dismissedTrigger === input) return [];
+    const q = slashMatch.query;
+    return promptTemplates.filter(
+      (t) =>
+        t.command.toLowerCase().includes(q) ||
+        t.title.toLowerCase().includes(q) ||
+        t.description.toLowerCase().includes(q)
+    );
+  }, [promptLibraryOpen, slashMatch, dismissedTrigger, input, promptTemplates]);
+
+  const showMentionPopover = mentionItems.length > 0 && !promptLibraryOpen;
+  const showPromptPopover =
+    promptLibraryOpen || (Boolean(slashMatch) && dismissedTrigger !== input && filteredPrompts.length > 0);
+
+  const handleSelectMention = async (item: MentionItem) => {
+    setInput((prev) => prev.replace(/(^|\s)@[^\s@]*$/, '$1'));
+    setPopoverIndex(0);
+    if (item.kind === 'git-diff' && workspaceFiles) {
+      const patch = workspaceFiles.buildCombinedPatch();
+      if (patch) {
+        setAttachments((prev) => [
+          ...prev.filter((a) => a.name !== 'git-diff.patch'),
+          {
+            id: `att_git_diff_${Date.now()}`,
+            name: 'git-diff.patch',
+            mimeType: 'text/x-diff',
+            kind: 'text',
+            textContent: patch.slice(0, 120000),
+            size: patch.length,
+          },
+        ]);
+      }
+      requestAnimationFrame(() => textareaRef.current?.focus());
+      return;
+    }
+    if (item.kind === 'file' && item.path) {
+      const openHit = workspaceFiles?.openFiles.find((f) => f.path === item.path);
+      let text = openHit ? openHit.draftContent : '';
+      if (!text && gatewayConfig && session.projectId) {
+        try {
+          const res = await getProjectFiles(gatewayConfig, session.projectId, item.path);
+          text = res.content || '';
+        } catch {
+          text = '';
+        }
+      }
+      if (text) {
+        setAttachments((prev) => [
+          ...prev.filter((a) => a.name !== item.path),
+          {
+            id: `att_file_${Date.now()}`,
+            name: item.path!,
+            mimeType: 'text/plain',
+            kind: 'text',
+            textContent: text.slice(0, 120000),
+            size: text.length,
+          },
+        ]);
+      } else {
+        setInput((prev) => `${prev}${prev.endsWith(' ') || !prev ? '' : ' '}\`${item.path}\` `);
+      }
+      requestAnimationFrame(() => textareaRef.current?.focus());
+    }
+  };
+
+  const handleSelectPromptTemplate = (tpl: PromptTemplate) => {
+    setInput(`${tpl.body}\n\n`);
+    setPromptLibraryOpen(false);
+    setPopoverIndex(0);
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
 
   // Grouped model choices
   const modelOptions = useMemo(() => {
@@ -180,7 +338,30 @@ export const Composer: React.FC<ComposerProps> = ({
           </button>
         </div>
       )}
-      <div className="rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] focus-within:border-[var(--accent)]/50 transition-colors">
+      <div className="relative rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] focus-within:border-[var(--accent)]/50 transition-colors">
+        {showMentionPopover && (
+          <MentionPopover
+            items={mentionItems}
+            activeIndex={popoverIndex % mentionItems.length}
+            onSelect={(item) => void handleSelectMention(item)}
+            onClose={() => setDismissedTrigger(input)}
+          />
+        )}
+        {showPromptPopover && (
+          <PromptLibraryPopover
+            templates={filteredPrompts}
+            activeIndex={
+              filteredPrompts.length > 0 ? popoverIndex % filteredPrompts.length : 0
+            }
+            onSelect={handleSelectPromptTemplate}
+            onCreate={(tpl) => setPromptTemplates(saveCustomPromptTemplate(tpl))}
+            onDelete={(id) => setPromptTemplates(deleteCustomPromptTemplate(id))}
+            onClose={() => {
+              setPromptLibraryOpen(false);
+              setDismissedTrigger(input);
+            }}
+          />
+        )}
         {/* Terminal Mode Command Header Line */}
         {isTerminal && (
           <div className="px-4 pt-2.5 pb-0.5 flex items-center justify-between gap-2 text-[11px] font-mono text-[var(--text-muted)]">
@@ -228,8 +409,56 @@ export const Composer: React.FC<ComposerProps> = ({
         <textarea
           ref={textareaRef}
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => {
+            setInput(e.target.value);
+            setPopoverIndex(0);
+            if (dismissedTrigger) setDismissedTrigger(null);
+          }}
           onKeyDown={(e) => {
+            if (showMentionPopover) {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setPopoverIndex((i) => (i + 1) % mentionItems.length);
+                return;
+              }
+              if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setPopoverIndex((i) => (i - 1 + mentionItems.length) % mentionItems.length);
+                return;
+              }
+              if (e.key === 'Enter' || e.key === 'Tab') {
+                e.preventDefault();
+                void handleSelectMention(mentionItems[popoverIndex % mentionItems.length]);
+                return;
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                setDismissedTrigger(input);
+                return;
+              }
+            }
+            if (showPromptPopover && filteredPrompts.length > 0 && !promptLibraryOpen) {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setPopoverIndex((i) => (i + 1) % filteredPrompts.length);
+                return;
+              }
+              if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setPopoverIndex((i) => (i - 1 + filteredPrompts.length) % filteredPrompts.length);
+                return;
+              }
+              if (e.key === 'Enter' || e.key === 'Tab') {
+                e.preventDefault();
+                handleSelectPromptTemplate(filteredPrompts[popoverIndex % filteredPrompts.length]);
+                return;
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                setDismissedTrigger(input);
+                return;
+              }
+            }
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();
               onSend();
@@ -611,6 +840,37 @@ export const Composer: React.FC<ComposerProps> = ({
               className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
             >
               <Paperclip className="w-4 h-4" />
+            </button>
+
+            {/* @ Context Mention trigger */}
+            {workspaceFiles && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPromptLibraryOpen(false);
+                  setDismissedTrigger(null);
+                  setInput((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}@`);
+                  requestAnimationFrame(() => textareaRef.current?.focus());
+                }}
+                title="Mention project file or @git-diff (type @)"
+                className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+              >
+                <AtSign className="w-4 h-4" />
+              </button>
+            )}
+
+            {/* / Prompt Library trigger */}
+            <button
+              type="button"
+              onClick={() => setPromptLibraryOpen((v) => !v)}
+              title="Slash Prompt Library (/review, /fix, /test, custom templates)"
+              className={`p-1.5 rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
+                promptLibraryOpen
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+              }`}
+            >
+              <BookMarked className="w-4 h-4" />
             </button>
 
             {/* Media & Multi-Protocol Studio (/v1/images, /v1/audio, /v1/embeddings, /v1/messages, /v1/responses) */}
