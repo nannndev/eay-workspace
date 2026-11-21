@@ -63,13 +63,7 @@ const BUILTIN_PROJECT_TOOLS: Array<{
     pattern: 'eay_project/*',
     label: 'eay_project/* (all project tools)',
     readOnly: false,
-    desc: 'All built-in project workspace tools',
-  },
-  {
-    pattern: 'eay_project/read_file',
-    label: 'read_file',
-    readOnly: true,
-    desc: 'Read project text files',
+    desc: 'All built-in project workspace & terminal tools',
   },
   {
     pattern: 'eay_project/list_dir',
@@ -78,10 +72,28 @@ const BUILTIN_PROJECT_TOOLS: Array<{
     desc: 'List project directory contents',
   },
   {
+    pattern: 'eay_project/find_files',
+    label: 'find_files',
+    readOnly: true,
+    desc: 'Recursively find files by glob/name',
+  },
+  {
+    pattern: 'eay_project/read_file',
+    label: 'read_file',
+    readOnly: true,
+    desc: 'Read project text files',
+  },
+  {
     pattern: 'eay_project/grep',
     label: 'grep',
     readOnly: true,
     desc: 'Search text across project files',
+  },
+  {
+    pattern: 'eay_project/git_status',
+    label: 'git_status',
+    readOnly: true,
+    desc: 'Inspect git branch, status, commits & diff stat',
   },
   {
     pattern: 'eay_project/write_file',
@@ -95,15 +107,33 @@ const BUILTIN_PROJECT_TOOLS: Array<{
     readOnly: false,
     desc: 'Replace exact snippet in project file',
   },
+  {
+    pattern: 'eay_project/move_file',
+    label: 'move_file',
+    readOnly: false,
+    desc: 'Move or rename files inside project',
+  },
+  {
+    pattern: 'eay_project/delete_file',
+    label: 'delete_file',
+    readOnly: false,
+    desc: 'Delete a file or empty directory inside project',
+  },
+  {
+    pattern: 'eay_project/run_command',
+    label: 'run_command',
+    readOnly: false,
+    desc: 'Run terminal/shell commands inside project folder',
+  },
 ];
 
 const SAFETY_DENY_PRESETS: Array<{ pattern: string; label: string }> = [
+  { pattern: 'eay_project/run_command', label: 'Block run_command (terminal)' },
+  { pattern: 'eay_project/delete_file', label: 'Block delete_file' },
   { pattern: 'eay_project/write_file', label: 'Block write_file' },
   { pattern: 'eay_project/edit_file', label: 'Block edit_file' },
   { pattern: '*delete*', label: 'Block *delete*' },
   { pattern: '*drop*', label: 'Block *drop*' },
-  { pattern: '*remove*', label: 'Block *remove*' },
-  { pattern: '*exec*', label: 'Block *exec*' },
 ];
 
 const AGENT_ROLE_PRESETS = [
@@ -1556,7 +1586,7 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                     <div className="truncate">
                       <span className="font-mono text-[var(--text-primary)]">eay_project</span>
                       <span className="text-[var(--text-muted)] ml-1.5">
-                        Built-in file tools (auto-enabled on project folders)
+                        Built-in file, git &amp; terminal tools (auto-enabled on project folders)
                       </span>
                     </div>
                   </div>
@@ -1564,8 +1594,8 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                     {policyMode === 'none'
                       ? 'disabled'
                       : policyMode === 'read_only'
-                        ? '3 read tools'
-                        : '5 read/write tools'}
+                        ? '5 read/git tools'
+                        : '10 file/git/shell tools'}
                   </span>
                 </div>
 
