@@ -14,6 +14,7 @@
 - [x] **Real Git Integration, File Save & Binary Preview**: Persistent working-tree Git status (`branch`, `↑ahead`/`↓behind`, `+added/-removed`), real `HEAD` diffs, Stage/Unstage/Discard/Commit/Pull/Push controls in the Changes tab, `PUT /files` saving, and `GET /files/raw` binary preview.
 - [x] **Interactive Integrated Terminal (`Ctrl+\``)**: Toggleable bottom terminal drawer scoped to the project root with multi-tab support, stateful `cd`, command history, ANSI colors, and 1-click **"Ask Agent to Fix"** / **"Send to Chat"**.
 - [x] **Git Phase 2 — Full Source Control**: Branch switcher & create branch, Commit History (`git log` + commit diff inspector modal), Stash/Pop, and **AI Commit Message** generator.
+
 - [x] **File Explorer CRUD & Global Find-in-Files (`Cmd+Shift+F`)**: Right-click & toolbar New File, New Folder, Rename, and Delete in the File Tree, plus project-wide grep search with jump-to-file.
 - [x] **Composer Power-Ups (`@file` Mentions & Prompt Library)**: Fuzzy `@file` / `@git-diff` context mentions in the composer and reusable built-in + custom `/slash` prompt templates (`/review`, `/fix`, `/test`, `/refactor`, `/explain`, `/docs`).
 

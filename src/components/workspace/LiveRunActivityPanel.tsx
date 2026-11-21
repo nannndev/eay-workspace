@@ -27,7 +27,6 @@ import {
 } from '../../types/gateway';
 import { approvalRemainingSeconds, isApprovalActive } from '../../lib/approvalTimer';
 import { ProviderIcon } from '../ProviderIcon';
-import { CommandOutputDrawer } from './CommandOutputDrawer';
 
 interface LiveRunActivityPanelProps {
   model: string;
@@ -183,14 +182,11 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
   const stats = useMemo(() => {
     let tools = 0;
     let failovers = 0;
-    let commands = 0;
     for (const ev of events) {
       if (ev.phase === 'calling_tool') tools++;
       if (ev.phase === 'failover') failovers++;
-      const toolName = (ev.meta?.tool || ev.tool || '').toLowerCase();
-      if (ev.meta?.command || toolName.includes('run_command')) commands++;
     }
-    return { tools, failovers, commands };
+    return { tools, failovers };
   }, [events]);
 
   const activeAgentNames = useMemo(() => {
@@ -210,13 +206,13 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
   const isTeamMode = Boolean(team);
   const hasPendingApproval = liveApprovals.length > 0 || latestEvent?.phase === 'awaiting_approval';
 
-  // Auto-open while streaming before final content arrives (or on pending approval / command runs), auto-collapse once done
+  // Auto-open while streaming before final content arrives (or on pending approval), auto-collapse once done
   const isOpen =
     userToggled !== null
       ? userToggled
       : isStreaming
-      ? !hasContent || hasPendingApproval || flatWorkers.length > 0 || stats.commands > 0
-      : hasPendingApproval;
+        ? !hasContent || hasPendingApproval || flatWorkers.length > 0
+        : hasPendingApproval;
 
   // Hide completely when finished and there's nothing recorded at all
   if (!isStreaming && events.length === 0 && flatWorkers.length === 0 && liveApprovals.length === 0) {
@@ -226,8 +222,8 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
   const elapsedSec = isStreaming
     ? Math.max(0, (now - (startedAtMs || now)) / 1000).toFixed(1)
     : durationMs
-    ? (durationMs / 1000).toFixed(2)
-    : null;
+      ? (durationMs / 1000).toFixed(2)
+      : null;
 
   const currentPhase = hasPendingApproval
     ? 'awaiting_approval'
@@ -236,28 +232,25 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
   const headline = hasPendingApproval
     ? `Waiting for your approval on ${liveApprovals[0]?.tool || latestEvent?.tool || 'tool call'}`
     : isStreaming
-    ? latestEvent
-      ? summarizeMessage(latestEvent)
-      : isTeamMode
-      ? `Coordinating team/${team?.name}…`
-      : isAgentMode
-      ? `Running ${model}…`
-      : `Connecting to ${model}…`
-    : `${events.length} step${events.length === 1 ? '' : 's'}${
-        stats.tools > 0 ? ` · ${stats.tools} tool${stats.tools === 1 ? '' : 's'}` : ''
-      }${stats.failovers > 0 ? ` · ${stats.failovers} failover` : ''}${
-        flatWorkers.length > 0 ? ` · ${flatWorkers.length} worker${flatWorkers.length === 1 ? '' : 's'}` : ''
+      ? latestEvent
+        ? summarizeMessage(latestEvent)
+        : isTeamMode
+          ? `Coordinating team/${team?.name}…`
+          : isAgentMode
+            ? `Running ${model}…`
+            : `Connecting to ${model}…`
+      : `${events.length} step${events.length === 1 ? '' : 's'}${stats.tools > 0 ? ` · ${stats.tools} tool${stats.tools === 1 ? '' : 's'}` : ''
+      }${stats.failovers > 0 ? ` · ${stats.failovers} failover` : ''}${flatWorkers.length > 0 ? ` · ${flatWorkers.length} worker${flatWorkers.length === 1 ? '' : 's'}` : ''
       }`;
 
   return (
     <div
-      className={`rounded-[var(--radius-sm)] border overflow-hidden transition-colors ${
-        hasPendingApproval
-          ? 'border-amber-500/50 bg-amber-500/5'
-          : isStreaming
+      className={`rounded-[var(--radius-sm)] border overflow-hidden transition-colors ${hasPendingApproval
+        ? 'border-amber-500/50 bg-amber-500/5'
+        : isStreaming
           ? 'border-[var(--border-strong)] bg-[var(--bg-surface)]'
           : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]/70'
-      }`}
+        }`}
     >
       {/* Top Progress / Header Bar */}
       {isStreaming && !hasPendingApproval && (
@@ -274,15 +267,14 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
         <div className="flex items-center gap-2 min-w-0">
           <PhaseIcon phase={currentPhase} spinning={isStreaming} />
           <span
-            className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-medium shrink-0 ${
-              hasPendingApproval
-                ? 'bg-amber-500/20 text-amber-300'
-                : currentPhase === 'failover'
+            className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-medium shrink-0 ${hasPendingApproval
+              ? 'bg-amber-500/20 text-amber-300'
+              : currentPhase === 'failover'
                 ? 'bg-amber-500/15 text-amber-400'
                 : isStreaming
-                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                : 'bg-[var(--bg-canvas)] text-[var(--text-muted)]'
-            }`}
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'bg-[var(--bg-canvas)] text-[var(--text-muted)]'
+              }`}
           >
             {phaseLabel(currentPhase)}
           </span>
@@ -325,70 +317,69 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
           {liveApprovals.map((app) => {
             const remSec = approvalRemainingSeconds(app, now);
             return (
-            <div key={app.id} className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-1.5 min-w-0 font-mono">
-                  <ShieldAlert className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span className="font-semibold text-amber-300">Tool approval needed:</span>
-                  <code className="text-[var(--text-primary)] truncate">{app.tool}</code>
-                  {app.agent && <span className="text-[var(--text-muted)]">({app.agent})</span>}
-                  {remSec !== null && (
-                    <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] tabular-nums shrink-0 ${
-                        remSec <= 15
+              <div key={app.id} className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-1.5 min-w-0 font-mono">
+                    <ShieldAlert className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <span className="font-semibold text-amber-300">Tool approval needed:</span>
+                    <code className="text-[var(--text-primary)] truncate">{app.tool}</code>
+                    {app.agent && <span className="text-[var(--text-muted)]">({app.agent})</span>}
+                    {remSec !== null && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] tabular-nums shrink-0 ${remSec <= 15
                           ? 'bg-red-500/20 text-red-300 animate-pulse'
                           : 'bg-amber-500/15 text-amber-300'
-                      }`}
-                    >
-                      {remSec}s left
-                    </span>
+                          }`}
+                      >
+                        {remSec}s left
+                      </span>
+                    )}
+                  </div>
+                  {onAnswerApproval && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={answeringId === app.id}
+                        onClick={async () => {
+                          setAnsweringId(app.id);
+                          try {
+                            await onAnswerApproval(app.id, false);
+                          } finally {
+                            setAnsweringId(null);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-[var(--radius-sm)] border border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-red-400 disabled:opacity-40 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                        <span>Deny</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={answeringId === app.id}
+                        onClick={async () => {
+                          setAnsweringId(app.id);
+                          try {
+                            await onAnswerApproval(app.id, true);
+                          } finally {
+                            setAnsweringId(null);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-40 cursor-pointer"
+                      >
+                        <Check className="w-3 h-3" />
+                        <span>Approve</span>
+                      </button>
+                    </div>
                   )}
                 </div>
-                {onAnswerApproval && (
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      disabled={answeringId === app.id}
-                      onClick={async () => {
-                        setAnsweringId(app.id);
-                        try {
-                          await onAnswerApproval(app.id, false);
-                        } finally {
-                          setAnsweringId(null);
-                        }
-                      }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-[var(--radius-sm)] border border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-red-400 disabled:opacity-40 cursor-pointer"
-                    >
-                      <X className="w-3 h-3" />
-                      <span>Deny</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={answeringId === app.id}
-                      onClick={async () => {
-                        setAnsweringId(app.id);
-                        try {
-                          await onAnswerApproval(app.id, true);
-                        } finally {
-                          setAnsweringId(null);
-                        }
-                      }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-40 cursor-pointer"
-                    >
-                      <Check className="w-3 h-3" />
-                      <span>Approve</span>
-                    </button>
-                  </div>
+                {app.arguments && (
+                  <pre className="p-2 rounded-[var(--radius-sm)] bg-[var(--bg-code)] border border-[var(--border-subtle)] text-[11px] font-mono text-[var(--text-secondary)] max-h-28 overflow-auto m-0">
+                    {typeof app.arguments === 'string'
+                      ? app.arguments
+                      : JSON.stringify(app.arguments, null, 2)}
+                  </pre>
                 )}
               </div>
-              {app.arguments && (
-                <pre className="p-2 rounded-[var(--radius-sm)] bg-[var(--bg-code)] border border-[var(--border-subtle)] text-[11px] font-mono text-[var(--text-secondary)] max-h-28 overflow-auto m-0">
-                  {typeof app.arguments === 'string'
-                    ? app.arguments
-                    : JSON.stringify(app.arguments, null, 2)}
-                </pre>
-              )}
-            </div>
             );
           })}
         </div>
@@ -419,16 +410,14 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
                     return (
                       <span
                         key={member}
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono border transition-colors ${
-                          isActive
-                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
-                        }`}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono border transition-colors ${isActive
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
+                          }`}
                       >
                         <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            isActive ? 'bg-[var(--accent)] animate-pulse' : 'bg-[var(--border-strong)]'
-                          }`}
+                          className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-[var(--accent)] animate-pulse' : 'bg-[var(--border-strong)]'
+                            }`}
                         />
                         {isLead && <Crown className="w-2.5 h-2.5 text-[var(--accent)]" />}
                         <span>{member}</span>
@@ -480,11 +469,6 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
                 </div>
               )}
 
-              {/* Inline Terminal / Command Output Viewer for eay_project/run_command */}
-              {stats.commands > 0 && (
-                <CommandOutputDrawer events={events} isStreaming={isStreaming} />
-              )}
-
               {/* Step-by-Step Gateway Execution Timeline */}
               {events.length === 0 ? (
                 <div className="flex items-center gap-2 text-[11px] font-mono text-[var(--text-muted)]">
@@ -514,8 +498,8 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
                                 isFailover
                                   ? 'text-amber-300/90 break-words'
                                   : isTool
-                                  ? 'text-[var(--text-primary)] break-words'
-                                  : 'text-[var(--text-secondary)] break-words'
+                                    ? 'text-[var(--text-primary)] break-words'
+                                    : 'text-[var(--text-secondary)] break-words'
                               }
                             >
                               {ev.agent && (
