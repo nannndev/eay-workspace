@@ -27,6 +27,7 @@ import {
 } from '../../types/gateway';
 import { approvalRemainingSeconds, isApprovalActive } from '../../lib/approvalTimer';
 import { ProviderIcon } from '../ProviderIcon';
+import { CommandOutputDrawer } from './CommandOutputDrawer';
 
 interface LiveRunActivityPanelProps {
   model: string;
@@ -182,11 +183,14 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
   const stats = useMemo(() => {
     let tools = 0;
     let failovers = 0;
+    let commands = 0;
     for (const ev of events) {
       if (ev.phase === 'calling_tool') tools++;
       if (ev.phase === 'failover') failovers++;
+      const toolName = (ev.meta?.tool || ev.tool || '').toLowerCase();
+      if (ev.meta?.command || toolName.includes('run_command')) commands++;
     }
-    return { tools, failovers };
+    return { tools, failovers, commands };
   }, [events]);
 
   const activeAgentNames = useMemo(() => {
@@ -206,12 +210,12 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
   const isTeamMode = Boolean(team);
   const hasPendingApproval = liveApprovals.length > 0 || latestEvent?.phase === 'awaiting_approval';
 
-  // Auto-open while streaming before final content arrives (or on pending approval), auto-collapse once done
+  // Auto-open while streaming before final content arrives (or on pending approval / command runs), auto-collapse once done
   const isOpen =
     userToggled !== null
       ? userToggled
       : isStreaming
-      ? !hasContent || hasPendingApproval || flatWorkers.length > 0
+      ? !hasContent || hasPendingApproval || flatWorkers.length > 0 || stats.commands > 0
       : hasPendingApproval;
 
   // Hide completely when finished and there's nothing recorded at all
@@ -474,6 +478,11 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
                     })}
                   </div>
                 </div>
+              )}
+
+              {/* Inline Terminal / Command Output Viewer for eay_project/run_command */}
+              {stats.commands > 0 && (
+                <CommandOutputDrawer events={events} isStreaming={isStreaming} />
               )}
 
               {/* Step-by-Step Gateway Execution Timeline */}

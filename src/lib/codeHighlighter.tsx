@@ -1,9 +1,19 @@
 import React from 'react';
 
+export type FilePreviewKind =
+  | 'none'
+  | 'markdown'
+  | 'html'
+  | 'json'
+  | 'svg'
+  | 'csv'
+  | 'image'
+  | 'pdf';
+
 export interface LanguageInfo {
   id: string;
   label: string;
-  previewKind: 'none' | 'markdown' | 'html' | 'json';
+  previewKind: FilePreviewKind;
 }
 
 export type TokenType =
@@ -38,6 +48,7 @@ const EXT_LANGUAGE_MAP: Record<string, LanguageInfo> = {
   go: { id: 'go', label: 'Go', previewKind: 'none' },
   java: { id: 'typescript', label: 'Java', previewKind: 'none' },
   kt: { id: 'typescript', label: 'Kotlin', previewKind: 'none' },
+  kts: { id: 'typescript', label: 'Kotlin Script', previewKind: 'none' },
   swift: { id: 'typescript', label: 'Swift', previewKind: 'none' },
   c: { id: 'typescript', label: 'C', previewKind: 'none' },
   h: { id: 'typescript', label: 'C Header', previewKind: 'none' },
@@ -47,17 +58,38 @@ const EXT_LANGUAGE_MAP: Record<string, LanguageInfo> = {
   cs: { id: 'typescript', label: 'C#', previewKind: 'none' },
   rb: { id: 'python', label: 'Ruby', previewKind: 'none' },
   php: { id: 'typescript', label: 'PHP', previewKind: 'none' },
+  dart: { id: 'typescript', label: 'Dart', previewKind: 'none' },
+  zig: { id: 'rust', label: 'Zig', previewKind: 'none' },
+  lua: { id: 'python', label: 'Lua', previewKind: 'none' },
+  sol: { id: 'typescript', label: 'Solidity', previewKind: 'none' },
+  proto: { id: 'typescript', label: 'Protocol Buffers', previewKind: 'none' },
+  prisma: { id: 'typescript', label: 'Prisma', previewKind: 'none' },
+  graphql: { id: 'typescript', label: 'GraphQL', previewKind: 'none' },
+  gql: { id: 'typescript', label: 'GraphQL', previewKind: 'none' },
   html: { id: 'html', label: 'HTML', previewKind: 'html' },
   htm: { id: 'html', label: 'HTML', previewKind: 'html' },
-  svg: { id: 'html', label: 'SVG', previewKind: 'html' },
+  svg: { id: 'html', label: 'SVG', previewKind: 'svg' },
   xml: { id: 'html', label: 'XML', previewKind: 'none' },
   vue: { id: 'html', label: 'Vue', previewKind: 'none' },
   svelte: { id: 'html', label: 'Svelte', previewKind: 'none' },
+  astro: { id: 'html', label: 'Astro', previewKind: 'none' },
   css: { id: 'css', label: 'CSS', previewKind: 'none' },
   scss: { id: 'css', label: 'SCSS', previewKind: 'none' },
+  sass: { id: 'css', label: 'Sass', previewKind: 'none' },
   less: { id: 'css', label: 'Less', previewKind: 'none' },
   json: { id: 'json', label: 'JSON', previewKind: 'json' },
   jsonc: { id: 'json', label: 'JSONC', previewKind: 'json' },
+  csv: { id: 'text', label: 'CSV', previewKind: 'csv' },
+  tsv: { id: 'text', label: 'TSV', previewKind: 'csv' },
+  png: { id: 'text', label: 'PNG Image', previewKind: 'image' },
+  jpg: { id: 'text', label: 'JPEG Image', previewKind: 'image' },
+  jpeg: { id: 'text', label: 'JPEG Image', previewKind: 'image' },
+  gif: { id: 'text', label: 'GIF Image', previewKind: 'image' },
+  webp: { id: 'text', label: 'WebP Image', previewKind: 'image' },
+  ico: { id: 'text', label: 'Icon', previewKind: 'image' },
+  avif: { id: 'text', label: 'AVIF Image', previewKind: 'image' },
+  bmp: { id: 'text', label: 'BMP Image', previewKind: 'image' },
+  pdf: { id: 'text', label: 'PDF Document', previewKind: 'pdf' },
   md: { id: 'markdown', label: 'Markdown', previewKind: 'markdown' },
   markdown: { id: 'markdown', label: 'Markdown', previewKind: 'markdown' },
   mdx: { id: 'markdown', label: 'MDX', previewKind: 'markdown' },
@@ -65,9 +97,11 @@ const EXT_LANGUAGE_MAP: Record<string, LanguageInfo> = {
   yaml: { id: 'yaml', label: 'YAML', previewKind: 'none' },
   toml: { id: 'toml', label: 'TOML', previewKind: 'none' },
   ini: { id: 'toml', label: 'INI', previewKind: 'none' },
+  lock: { id: 'toml', label: 'Lockfile', previewKind: 'none' },
   sh: { id: 'shell', label: 'Shell', previewKind: 'none' },
   bash: { id: 'shell', label: 'Bash', previewKind: 'none' },
   zsh: { id: 'shell', label: 'Zsh', previewKind: 'none' },
+  fish: { id: 'shell', label: 'Fish', previewKind: 'none' },
   sql: { id: 'sql', label: 'SQL', previewKind: 'none' },
   diff: { id: 'diff', label: 'Diff', previewKind: 'none' },
   patch: { id: 'diff', label: 'Patch', previewKind: 'none' },
@@ -94,9 +128,10 @@ export function detectLanguage(pathOrLang: string): LanguageInfo {
   if (clean === 'python') return EXT_LANGUAGE_MAP.py;
   if (clean === 'golang') return EXT_LANGUAGE_MAP.go;
   if (clean === 'shell' || clean === 'console') return EXT_LANGUAGE_MAP.sh;
+  if (clean === 'image') return EXT_LANGUAGE_MAP.png;
 
   const base = clean.split('/').pop() || clean;
-  if (base === 'dockerfile') return EXT_LANGUAGE_MAP.dockerfile;
+  if (base === 'dockerfile' || base.startsWith('dockerfile.')) return EXT_LANGUAGE_MAP.dockerfile;
   if (base.startsWith('.env')) return EXT_LANGUAGE_MAP.env;
   if (base === 'makefile') return { id: 'shell', label: 'Makefile', previewKind: 'none' };
 

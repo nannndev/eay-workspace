@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useGateway } from '../hooks/useGatewayConnection';
 import {
   useAgents,
@@ -23,7 +23,10 @@ import {
 } from 'lucide-react';
 import { answerApproval } from '../lib/gatewayClient';
 import { approvalRemainingSeconds, isApprovalActive } from '../lib/approvalTimer';
-import { AgentTreeCanvas } from './AgentTreeCanvas';
+
+const AgentTreeCanvas = lazy(() =>
+  import('./AgentTreeCanvas').then((m) => ({ default: m.AgentTreeCanvas }))
+);
 
 interface ActivityViewProps {
   onLaunchChat: (model: string, teamId?: string | null) => void;
@@ -164,26 +167,34 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
       {/* AGENT TREE WORKSPACE TAB — Full-Viewport Edge-to-Edge */}
       {tab === 'tree' && (
         <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-          <AgentTreeCanvas
-            config={config}
-            isConnected={isConnected}
-            gatewayHealth={gatewayHealth}
-            latencyHistory={latencyHistory}
-            lastHeartbeatTs={lastHeartbeatTs}
-            onPingGateway={onPingGateway}
-            agents={agents}
-            teams={teams}
-            subagentTree={subagentTree}
-            events={events}
-            approvals={approvals}
-            usageLogs={usageLogs}
-            analytics={analytics}
-            stats={stats}
-            routingSettings={routingSettings}
-            virtualKeys={virtualKeys}
-            onRefresh={onRefresh}
-            onLaunchChat={onLaunchChat}
-          />
+          <Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center text-xs font-mono text-[var(--text-muted)]">
+                Loading Agent Tree Canvas…
+              </div>
+            }
+          >
+            <AgentTreeCanvas
+              config={config}
+              isConnected={isConnected}
+              gatewayHealth={gatewayHealth}
+              latencyHistory={latencyHistory}
+              lastHeartbeatTs={lastHeartbeatTs}
+              onPingGateway={onPingGateway}
+              agents={agents}
+              teams={teams}
+              subagentTree={subagentTree}
+              events={events}
+              approvals={approvals}
+              usageLogs={usageLogs}
+              analytics={analytics}
+              stats={stats}
+              routingSettings={routingSettings}
+              virtualKeys={virtualKeys}
+              onRefresh={onRefresh}
+              onLaunchChat={onLaunchChat}
+            />
+          </Suspense>
         </div>
       )}
 

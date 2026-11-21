@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useMatch, useNavigate } from 'react-router';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -36,16 +36,38 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { useThemeState } from './hooks/useThemeState';
 import { useWorkspaceSessions } from './hooks/useWorkspaceSessions';
+import { useProjectWorkspaceFiles } from './hooks/useProjectWorkspaceFiles';
 import { AppSidebar } from './components/layout/AppSidebar';
 import { AppTopBar } from './components/layout/AppTopBar';
 import { WorkspaceView } from './components/WorkspaceView';
-import { AgentsTeamsView } from './components/AgentsTeamsView';
-import { ActivityView } from './components/ActivityView';
-import { GatewayConsoleView } from './components/GatewayConsoleView';
-import { ThemeStudioModal } from './components/ThemeStudioModal';
-import { ProjectModal } from './components/ProjectModal';
-import { ProjectFilesTree } from './components/ProjectFilesTree';
-import { CommandPalette } from './components/CommandPalette';
+
+const AgentsTeamsView = lazy(() =>
+  import('./components/AgentsTeamsView').then((m) => ({ default: m.AgentsTeamsView }))
+);
+const ActivityView = lazy(() =>
+  import('./components/ActivityView').then((m) => ({ default: m.ActivityView }))
+);
+const GatewayConsoleView = lazy(() =>
+  import('./components/GatewayConsoleView').then((m) => ({ default: m.GatewayConsoleView }))
+);
+const ThemeStudioModal = lazy(() =>
+  import('./components/ThemeStudioModal').then((m) => ({ default: m.ThemeStudioModal }))
+);
+const ProjectModal = lazy(() =>
+  import('./components/ProjectModal').then((m) => ({ default: m.ProjectModal }))
+);
+const ProjectFilesTree = lazy(() =>
+  import('./components/ProjectFilesTree').then((m) => ({ default: m.ProjectFilesTree }))
+);
+const CommandPalette = lazy(() =>
+  import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
+);
+
+const ViewLoadingFallback = (
+  <div className="flex-1 flex items-center justify-center bg-[var(--bg-canvas)] text-xs font-mono text-[var(--text-muted)]">
+    Loading view…
+  </div>
+);
 
 const SECTIONS: NavSection[] = ['workspace', 'agents', 'activity', 'gateway'];
 
@@ -135,6 +157,18 @@ export default function App() {
   const activeProject = projects.find((p) => p.id === activeProjectId) || null;
   const openProjectModal = (editing: GatewayProject | null) => setProjectModal({ open: true, editing });
 
+  const handleActivateFileTab = useCallback(() => {
+    setNavSection('workspace');
+  }, [setNavSection]);
+
+  const workspaceFiles = useProjectWorkspaceFiles({
+    config,
+    project: activeProject,
+    liveEvents: gw.liveEvents,
+    onChangesCountChange: setProjectChangesCount,
+    onActivateFileTab: handleActivateFileTab,
+  });
+
   // Keyboard shortcuts
   const { toggleTerminalMode } = theme;
   useEffect(() => {
@@ -199,10 +233,11 @@ export default function App() {
 
   const sendFileToChat = useCallback(
     (payload: { prompt: string; title?: string }) => {
+      workspaceFiles.selectWorkspaceTab('chat');
       setNavSection('workspace');
       setPendingPrompt({ id: Date.now(), prompt: payload.prompt });
     },
-    [setNavSection]
+    [setNavSection, workspaceFiles]
   );
   const consumePendingPrompt = useCallback(() => setPendingPrompt(null), []);
 
@@ -361,6 +396,9 @@ export default function App() {
                   onOpenGatewaySettings={() => setNavSection('gateway')}
                   pendingPrompt={pendingPrompt}
                   onConsumePendingPrompt={consumePendingPrompt}
+                  workspaceFiles={workspaceFiles}
+                  onOpenFileInCanvas={openFileInCanvas}
+                  onSendFileToChat={sendFileToChat}
                 />
                     )
                   }
@@ -368,25 +406,25 @@ export default function App() {
                 <Route
                   path="/agents"
                   element={
-                <AgentsTeamsView
-                  onLaunchAgentSession={launchChat}
-                />
+                    <Suspense fallback={ViewLoadingFallback}>
+                      <AgentsTeamsView onLaunchAgentSession={launchChat} />
+                    </Suspense>
                   }
                 />
                 <Route
                   path="/activity"
                   element={
-                <ActivityView
-                  onLaunchChat={launchChat}
-                />
+                    <Suspense fallback={ViewLoadingFallback}>
+                      <ActivityView onLaunchChat={launchChat} />
+                    </Suspense>
                   }
                 />
                 <Route
                   path="/gateway/:tab?"
                   element={
-                <GatewayConsoleView
-                  onOpenProjectModal={openProjectModal}
-                />
+                    <Suspense fallback={ViewLoadingFallback}>
+                      <GatewayConsoleView onOpenProjectModal={openProjectModal} />
+                    </Suspense>
                   }
                 />
                 <Route path="*" element={<Navigate to="/" replace />} />
@@ -395,73 +433,88 @@ export default function App() {
           </AnimatePresence>
           {showFiles && (
             <aside className="w-72 shrink-0 border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 flex flex-col min-h-0">
-              <ProjectFilesTree
-                key={activeProject?.id || 'local-explorer'}
-                config={config}
-                project={activeProject}
-                liveEvents={gw.liveEvents}
-                onOpenInCanvas={openFileInCanvas}
-                onSendToChat={sendFileToChat}
-                onChangesCountChange={setProjectChangesCount}
-                onOpenProjectModal={() => openProjectModal(null)}
-              />
+              <Suspense
+                fallback={
+                  <div className="p-3 text-xs font-mono text-[var(--text-muted)]">
+                    Loading explorer…
+                  </div>
+                }
+              >
+                <ProjectFilesTree
+                  controller={workspaceFiles}
+                  onSendToChat={sendFileToChat}
+                  onOpenProjectModal={() => openProjectModal(null)}
+                />
+              </Suspense>
             </aside>
           )}
         </div>
       </div>
 
-      <ThemeStudioModal
-        isOpen={themeModalOpen}
-        onClose={() => setThemeModalOpen(false)}
-        activeTheme={theme.activeTheme}
-        customThemes={theme.customThemes}
-        appearance={appearance}
-        onSelectTheme={theme.selectTheme}
-        onUpdateAppearance={theme.updateAppearance}
-        onPreviewTransition={theme.previewTransition}
-        onSaveCustomTheme={theme.saveCustomTheme}
-        onDeleteCustomTheme={theme.deleteCustomTheme}
-      />
+      {themeModalOpen && (
+        <Suspense fallback={null}>
+          <ThemeStudioModal
+            isOpen={themeModalOpen}
+            onClose={() => setThemeModalOpen(false)}
+            activeTheme={theme.activeTheme}
+            customThemes={theme.customThemes}
+            appearance={appearance}
+            onSelectTheme={theme.selectTheme}
+            onUpdateAppearance={theme.updateAppearance}
+            onPreviewTransition={theme.previewTransition}
+            onSaveCustomTheme={theme.saveCustomTheme}
+            onDeleteCustomTheme={theme.deleteCustomTheme}
+          />
+        </Suspense>
+      )}
 
-      <ProjectModal
-        isOpen={projectModal.open}
-        editingProject={projectModal.editing}
-        onClose={() => setProjectModal({ open: false, editing: null })}
-        onSave={saveProject}
-        listDirs={(path) => listGatewayDirs(config, path)}
-      />
+      {projectModal.open && (
+        <Suspense fallback={null}>
+          <ProjectModal
+            isOpen={projectModal.open}
+            editingProject={projectModal.editing}
+            onClose={() => setProjectModal({ open: false, editing: null })}
+            onSave={saveProject}
+            listDirs={(path) => listGatewayDirs(config, path)}
+          />
+        </Suspense>
+      )}
 
-      <CommandPalette
-        isOpen={commandPaletteOpen}
-        onClose={() => setCommandPaletteOpen(false)}
-        navSection={navSection}
-        sidebarOpen={sidebarOpen}
-        showCanvas={showCanvas}
-        activeProjectId={activeProjectId}
-        projects={projects}
-        sessions={ws.sessions}
-        activeSession={activeSession}
-        gatewaySessions={gatewaySessions}
-        agents={agents}
-        teams={teams}
-        subagentTree={subagentTree}
-        activeTheme={theme.activeTheme}
-        customThemes={theme.customThemes}
-        appearance={appearance}
-        onSelectProject={selectProject}
-        onCreateProject={() => openProjectModal(null)}
-        onSelectSession={selectSession}
-        onOpenGatewaySession={openGatewaySession}
-        onNewSession={newSession}
-        onNavigate={setNavSection}
-        onToggleSidebar={() => setSidebarOpen((v) => !v)}
-        onToggleCanvas={() => setShowCanvas((v) => !v)}
-        onOpenThemeStudio={() => setThemeModalOpen(true)}
-        onSelectTheme={theme.selectTheme}
-        onUpdateAppearance={theme.updateAppearance}
-        onUpdateActiveSession={updateActiveSession}
-        onRefreshGateway={refreshAll}
-      />
+      {commandPaletteOpen && (
+        <Suspense fallback={null}>
+          <CommandPalette
+            isOpen={commandPaletteOpen}
+            onClose={() => setCommandPaletteOpen(false)}
+            navSection={navSection}
+            sidebarOpen={sidebarOpen}
+            showCanvas={showCanvas}
+            activeProjectId={activeProjectId}
+            projects={projects}
+            sessions={ws.sessions}
+            activeSession={activeSession}
+            gatewaySessions={gatewaySessions}
+            agents={agents}
+            teams={teams}
+            subagentTree={subagentTree}
+            activeTheme={theme.activeTheme}
+            customThemes={theme.customThemes}
+            appearance={appearance}
+            onSelectProject={selectProject}
+            onCreateProject={() => openProjectModal(null)}
+            onSelectSession={selectSession}
+            onOpenGatewaySession={openGatewaySession}
+            onNewSession={newSession}
+            onNavigate={setNavSection}
+            onToggleSidebar={() => setSidebarOpen((v) => !v)}
+            onToggleCanvas={() => setShowCanvas((v) => !v)}
+            onOpenThemeStudio={() => setThemeModalOpen(true)}
+            onSelectTheme={theme.selectTheme}
+            onUpdateAppearance={theme.updateAppearance}
+            onUpdateActiveSession={updateActiveSession}
+            onRefreshGateway={refreshAll}
+          />
+        </Suspense>
+      )}
 
       {/* Global Floating Approval Alert when user is outside Workspace / Activity views */}
       <AnimatePresence>

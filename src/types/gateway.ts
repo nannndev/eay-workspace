@@ -7,6 +7,7 @@ export interface GatewayConfig {
   baseUrl: string;
   adminToken: string;
   virtualKey: string;
+  battleUrl?: string;
 }
 
 export interface GatewayHealth {
@@ -301,6 +302,11 @@ export interface GatewayEvent {
     added?: number;
     removed?: number;
     command?: string;
+    cwd?: string;
+    stdout?: string;
+    stderr?: string;
+    output?: string;
+    exit_code?: number;
     duration_ms?: number;
     approval_id?: string;
     tool?: string;
@@ -402,12 +408,24 @@ export interface WorkspaceMessage {
   isSimulated?: boolean;
 }
 
+export type CanvasArtifactKind =
+  | 'code'
+  | 'markdown'
+  | 'html'
+  | 'svg'
+  | 'csv'
+  | 'image'
+  | 'json'
+  | 'pdf';
+
 export interface CanvasArtifact {
   id: string;
   title: string;
   language: string;
   content: string;
-  kind: 'code' | 'markdown' | 'html';
+  kind: CanvasArtifactKind;
+  dataUrl?: string;
+  mimeType?: string;
   updatedAt: number;
 }
 

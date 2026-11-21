@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -10,81 +10,60 @@ import {
   FolderOpen,
   FolderUp,
   GitCompare,
-  Maximize2,
   Minimize2,
   RefreshCw,
   Search,
   SendHorizontal,
   X,
 } from 'lucide-react';
-import { CanvasArtifact, GatewayConfig, GatewayEvent, GatewayProject } from '../types/gateway';
-import { inferStatusFromEvent, isFileMutationEvent, normalizeEventPath } from '../lib/fileEvents';
-import {
-  ProjectChangeRecord,
-  ProjectFileEntry,
-  getProjectChanges,
-  getProjectFileDiff,
-  getProjectFiles,
-  writeProjectFile,
-} from '../lib/gatewayClient';
-import { computeLineDiff, formatUnifiedDiff, getDiffStats } from '../lib/diffEngine';
-import { FileEditorModal, OpenEditorFile, renderFileIcon } from './FileEditorModal';
+import { ProjectWorkspaceFilesController } from '../hooks/useProjectWorkspaceFiles';
+import { renderFileIcon } from '../lib/fileIcons';
 import { FilePreviewDock } from './FilePreviewDock';
 
 interface Props {
-  config: GatewayConfig;
-  project: GatewayProject | null;
-  liveEvents?: GatewayEvent[];
-  onOpenInCanvas?: (artifact: Omit<CanvasArtifact, 'id' | 'updatedAt'>) => void;
+  controller: ProjectWorkspaceFilesController;
   onSendToChat?: (payload: { prompt: string; title?: string }) => void;
-  onChangesCountChange?: (count: number) => void;
   onOpenProjectModal?: () => void;
 }
 
-const IGNORED_LOCAL_DIRS = new Set(['node_modules', '.git', 'dist', '.next', 'target', '__pycache__']);
-
-/** IDE-grade Project Explorer & Changes sidebar with multi-tab code editor & diff viewer. */
+/** IDE-grade Project Explorer & Changes sidebar synced directly with Workspace file tabs. */
 export const ProjectFilesTree: React.FC<Props> = ({
-  config,
-  project,
-  liveEvents = [],
-  onOpenInCanvas,
+  controller,
   onSendToChat,
-  onChangesCountChange,
   onOpenProjectModal,
 }) => {
   const [sidebarTab, setSidebarTab] = useState<'files' | 'changes'>('files');
-  const [dirs, setDirs] = useState<Record<string, ProjectFileEntry[]>>({});
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [filterQuery, setFilterQuery] = useState('');
-  const [error, setError] = useState('');
-  const [gatewayFilesUnsupported, setGatewayFilesUnsupported] = useState(false);
-  const [loadingRoot, setLoadingRoot] = useState(false);
-
-  // Local browser folder fallback (works even when gateway doesn't expose /files)
-  const [localFolderName, setLocalFolderName] = useState<string | null>(null);
-  const localFilesMapRef = useRef<Map<string, File>>(new Map());
-  const folderInputRef = useRef<HTMLInputElement>(null);
-
-  // Gateway git changes (if supported by gateway)
-  const [gitChanges, setGitChanges] = useState<ProjectChangeRecord[]>([]);
-  const [refreshingChanges, setRefreshingChanges] = useState(false);
-
-  // Open editor tabs & baseline snapshots for real diff tracking
-  const [openFiles, setOpenFiles] = useState<OpenEditorFile[]>([]);
-  const [activePath, setActivePath] = useState<string | null>(null);
-  const [editorOpen, setEditorOpen] = useState(false);
   const [inlinePreviewExpanded, setInlinePreviewExpanded] = useState(true);
-  const [editorInitialMode, setEditorInitialMode] = useState<'code' | 'diff' | 'preview'>('code');
   const [copiedAllDiff, setCopiedAllDiff] = useState(false);
 
-  // Persist first-seen baseline per file path across tab closes within this project session
-  const baselinesRef = useRef<Map<string, string>>(new Map());
-  const diskCacheRef = useRef<Map<string, string>>(new Map());
-  const [diskSnapshotVersion, setDiskSnapshotVersion] = useState(0);
+  const folderInputRef = useRef<HTMLInputElement>(null);
 
-  const isLocalMode = Boolean(localFolderName);
-  const hasGatewayRoot = Boolean(project?.id && project?.root);
+  const {
+    dirs,
+    expanded,
+    error,
+    gatewayFilesUnsupported,
+    loadingRoot,
+    localFolderName,
+    isLocalMode,
+    hasGatewayRoot,
+    displayTitle,
+    refreshingChanges,
+    mergedChanges,
+    changeByPath,
+    totals,
+    openFiles,
+    activeWorkspaceTab,
+    peekFilePath,
+    handlePickLocalFolder,
+    toggleDir,
+    collapseAllDirs,
+    refreshAll,
+    openFile,
+    closeAllFileTabs,
+    buildCombinedPatch,
+  } = controller;
 
   // Set non-standard webkitdirectory attribute cleanly on file input
   useEffect(() => {
@@ -95,605 +74,12 @@ export const ProjectFilesTree: React.FC<Props> = ({
     }
   }, []);
 
-  const loadDir = useCallback(
-    async (path: string) => {
-      if (!project?.id || !project?.root) return;
-      if (path === '') setLoadingRoot(true);
-      try {
-        const res = await getProjectFiles(config, project.id, path);
-        const sorted = [...(res.entries || [])].sort((a, b) => {
-          if (a.dir !== b.dir) return a.dir ? -1 : 1;
-          return a.name.localeCompare(b.name);
-        });
-        setDirs((d) => ({ ...d, [path]: sorted }));
-        setError('');
-        setGatewayFilesUnsupported(false);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Cannot read folder';
-        if (msg.includes('404') || msg.includes('405')) {
-          setGatewayFilesUnsupported(true);
-          setError('');
-        } else {
-          setError(msg);
-        }
-      } finally {
-        if (path === '') setLoadingRoot(false);
-      }
-    },
-    [config, project?.id, project?.root]
-  );
-
-  const loadGitChanges = useCallback(async () => {
-    if (!project?.id || !project?.root) return;
-    setRefreshingChanges(true);
-    try {
-      const res = await getProjectChanges(config, project.id);
-      if (res) setGitChanges(res);
-    } finally {
-      setRefreshingChanges(false);
-    }
-  }, [config, project?.id, project?.root]);
-
-  // Reset state when switching gateway projects
-  useEffect(() => {
-    if (localFolderName && !project?.root) return;
-    setDirs({});
-    setExpanded(new Set());
-    setOpenFiles([]);
-    setActivePath(null);
-    setEditorOpen(false);
-    setGitChanges([]);
-    setFilterQuery('');
-    setError('');
-    setGatewayFilesUnsupported(false);
-    baselinesRef.current.clear();
-    diskCacheRef.current.clear();
-    setDiskSnapshotVersion(0);
-    if (project?.id && project?.root) {
-      setLocalFolderName(null);
-      localFilesMapRef.current.clear();
-      loadDir('');
-      loadGitChanges();
-    }
-  }, [project?.id, project?.root, loadDir, loadGitChanges]);
-
-  // Load a folder directly from the user's machine via browser directory picker
-  const handlePickLocalFolder = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const list = e.target.files;
-    if (!list || list.length === 0) return;
-
-    const dirMap = new Map<string, Map<string, ProjectFileEntry>>();
-    const fileMap = new Map<string, File>();
-    let rootName = 'Local Folder';
-
-    const ensureEntry = (parent: string, name: string, dir: boolean) => {
-      if (!dirMap.has(parent)) dirMap.set(parent, new Map());
-      const bucket = dirMap.get(parent)!;
-      if (!bucket.has(name)) bucket.set(name, { name, dir });
-    };
-
-    for (let i = 0; i < list.length; i++) {
-      const file = list[i];
-      const relRaw = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
-      const parts = relRaw.split('/').filter(Boolean);
-      if (parts.length === 0) continue;
-
-      if (i === 0 && parts.length > 1) {
-        rootName = parts[0];
-      }
-      const trimmed = parts.length > 1 ? parts.slice(1) : parts;
-      if (trimmed.some((seg) => IGNORED_LOCAL_DIRS.has(seg))) continue;
-
-      const relPath = trimmed.join('/');
-      fileMap.set(relPath, file);
-
-      let parent = '';
-      for (let p = 0; p < trimmed.length; p++) {
-        const seg = trimmed[p];
-        const isDir = p < trimmed.length - 1;
-        ensureEntry(parent, seg, isDir);
-        parent = parent ? `${parent}/${seg}` : seg;
-      }
-    }
-
-    const nextDirs: Record<string, ProjectFileEntry[]> = {};
-    dirMap.forEach((entriesMap, dirPath) => {
-      nextDirs[dirPath] = Array.from(entriesMap.values()).sort((a, b) => {
-        if (a.dir !== b.dir) return a.dir ? -1 : 1;
-        return a.name.localeCompare(b.name);
-      });
-    });
-
-    localFilesMapRef.current = fileMap;
-    baselinesRef.current.clear();
-    diskCacheRef.current.clear();
-    setLocalFolderName(rootName);
-    setDirs(nextDirs);
-    setExpanded(new Set());
-    setOpenFiles([]);
-    setActivePath(null);
-    setEditorOpen(false);
-    setError('');
-    setGatewayFilesUnsupported(false);
-    setDiskSnapshotVersion((v) => v + 1);
-    e.target.value = '';
-  };
-
-  // Aggregate changes from: (1) gateway git changes, (2) live SSE agent edit events, (3) disk diffs, (4) local editor drafts
-  const mergedChanges = useMemo<ProjectChangeRecord[]>(() => {
-    const map = new Map<string, ProjectChangeRecord>();
-
-    // 1. Gateway git/working-tree changes
-    for (const chg of gitChanges) {
-      map.set(chg.path, { ...chg });
-    }
-
-    // 2. Live SSE agent file edit events
-    for (let i = liveEvents.length - 1; i >= 0; i--) {
-      const ev = liveEvents[i];
-      if (!isFileMutationEvent(ev)) continue;
-      const rawFile = String(ev.meta?.file || '');
-      const relPath = normalizeEventPath(rawFile, project?.root);
-      if (!relPath) continue;
-      if (
-        project?.root &&
-        (rawFile.startsWith('/') || /^[A-Za-z]:[\\/]/.test(rawFile)) &&
-        !rawFile.replace(/\\/g, '/').startsWith(project.root.replace(/\\/g, '/').replace(/\/+$/, ''))
-      ) {
-        continue;
-      }
-
-      const prev = map.get(relPath);
-      const added = typeof ev.meta?.added === 'number' ? ev.meta.added : prev?.added;
-      const removed = typeof ev.meta?.removed === 'number' ? ev.meta.removed : prev?.removed;
-      const diff =
-        typeof ev.meta?.diff === 'string'
-          ? ev.meta.diff
-          : typeof ev.meta?.patch === 'string'
-          ? ev.meta.patch
-          : prev?.diff;
-      const original =
-        typeof ev.meta?.old_content === 'string' ? ev.meta.old_content : prev?.original;
-      const modified =
-        typeof ev.meta?.new_content === 'string' ? ev.meta.new_content : prev?.modified;
-
-      map.set(relPath, {
-        path: relPath,
-        status: prev?.status || inferStatusFromEvent(ev),
-        added,
-        removed,
-        diff,
-        original,
-        modified,
-        updatedAt: ev.ts ? ev.ts * 1000 : Date.now(),
-        source: prev?.source === 'git' ? 'git' : 'agent',
-        agent: ev.agent || prev?.agent,
-      });
-    }
-
-    // 3. Disk snapshot diffs (baseline vs latest disk read)
-    void diskSnapshotVersion;
-    baselinesRef.current.forEach((baseline, path) => {
-      const latestDisk = diskCacheRef.current.get(path);
-      if (latestDisk !== undefined && latestDisk !== baseline) {
-        const stats = getDiffStats(computeLineDiff(baseline, latestDisk));
-        const prev = map.get(path);
-        map.set(path, {
-          path,
-          status: prev?.status || 'M',
-          added: stats.added,
-          removed: stats.removed,
-          original: baseline,
-          modified: latestDisk,
-          diff: prev?.diff,
-          updatedAt: Date.now(),
-          source: prev?.source || 'disk',
-          agent: prev?.agent,
-        });
-      }
-    });
-
-    // 4. Local in-editor draft edits
-    for (const f of openFiles) {
-      if (f.draftContent !== f.diskContent || f.draftContent !== f.baselineContent) {
-        const base = f.baselineContent;
-        const stats = getDiffStats(computeLineDiff(base, f.draftContent));
-        if (stats.changed) {
-          const prev = map.get(f.path);
-          map.set(f.path, {
-            path: f.path,
-            status: prev?.status || 'M',
-            added: stats.added,
-            removed: stats.removed,
-            original: base,
-            modified: f.draftContent,
-            updatedAt: Date.now(),
-            source: f.draftContent !== f.diskContent ? 'local' : prev?.source || 'disk',
-            agent: prev?.agent,
-          });
-        }
-      }
-    }
-
-    return Array.from(map.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  }, [gitChanges, liveEvents, project?.root, openFiles, diskSnapshotVersion]);
-
-  useEffect(() => {
-    onChangesCountChange?.(mergedChanges.length);
-  }, [mergedChanges.length, onChangesCountChange]);
-
-  const changeByPath = useMemo(() => {
-    const m = new Map<string, ProjectChangeRecord>();
-    for (const c of mergedChanges) m.set(c.path, c);
-    return m;
-  }, [mergedChanges]);
-
-  const totals = useMemo(() => {
-    let added = 0;
-    let removed = 0;
-    for (const c of mergedChanges) {
-      added += c.added || 0;
-      removed += c.removed || 0;
-    }
-    return { added, removed };
-  }, [mergedChanges]);
-
-  // Open a file into the inline preview and optionally the multi-tab IDE editor modal
-  const openFileInEditor = useCallback(
-    async (path: string, preferDiff = false, showModal = true) => {
-      setActivePath(path);
-      setEditorInitialMode(preferDiff ? 'diff' : 'code');
-      setInlinePreviewExpanded(true);
-      if (showModal) {
-        setEditorOpen(true);
-      }
-
-      const existing = openFiles.find((f) => f.path === path);
-      if (existing && !existing.error) {
-        if (!isLocalMode && project?.id && preferDiff && !existing.patch) {
-          const diffData = await getProjectFileDiff(config, project.id, path);
-          if (diffData) {
-            setOpenFiles((prev) =>
-              prev.map((f) =>
-                f.path === path
-                  ? {
-                      ...f,
-                      patch: diffData.diff ?? f.patch,
-                      baselineContent: diffData.original ?? f.baselineContent,
-                    }
-                  : f
-              )
-            );
-          }
-        }
-        return;
-      }
-
-      const changeRec = changeByPath.get(path);
-
-      // Insert loading placeholder tab immediately
-      setOpenFiles((prev) => {
-        if (prev.some((f) => f.path === path)) {
-          return prev.map((f) => (f.path === path ? { ...f, loading: true, error: undefined } : f));
-        }
-        return [
-          ...prev,
-          {
-            path,
-            baselineContent: changeRec?.original ?? '',
-            diskContent: '',
-            draftContent: '',
-            loading: true,
-            patch: changeRec?.diff,
-            changeSource: changeRec?.source,
-            agentName: changeRec?.agent,
-          },
-        ];
-      });
-
-      // Local browser folder mode
-      if (isLocalMode) {
-        const localFile = localFilesMapRef.current.get(path);
-        if (!localFile) {
-          setOpenFiles((prev) =>
-            prev.map((f) =>
-              f.path === path ? { ...f, loading: false, error: 'File not found in selected folder' } : f
-            )
-          );
-          return;
-        }
-        try {
-          const maxBytes = 256 * 1024;
-          const truncated = localFile.size > maxBytes;
-          const content = truncated
-            ? await localFile.slice(0, maxBytes).text()
-            : await localFile.text();
-          if (!baselinesRef.current.has(path)) {
-            baselinesRef.current.set(path, content);
-          }
-          diskCacheRef.current.set(path, content);
-          setDiskSnapshotVersion((v) => v + 1);
-
-          setOpenFiles((prev) =>
-            prev.map((f) =>
-              f.path === path
-                ? {
-                    ...f,
-                    baselineContent: baselinesRef.current.get(path) ?? content,
-                    diskContent: content,
-                    draftContent: content,
-                    size: localFile.size,
-                    truncated,
-                    loading: false,
-                    error: undefined,
-                  }
-                : f
-            )
-          );
-        } catch (err) {
-          setOpenFiles((prev) =>
-            prev.map((f) =>
-              f.path === path
-                ? { ...f, loading: false, error: err instanceof Error ? err.message : 'Read error' }
-                : f
-            )
-          );
-        }
-        return;
-      }
-
-      // Gateway project file mode
-      if (!project?.id) {
-        setOpenFiles((prev) =>
-          prev.map((f) =>
-            f.path === path
-              ? {
-                  ...f,
-                  baselineContent: changeRec?.original ?? '',
-                  diskContent: changeRec?.modified ?? '',
-                  draftContent: changeRec?.modified ?? '',
-                  patch: changeRec?.diff,
-                  loading: false,
-                  error: changeRec?.diff || changeRec?.modified ? undefined : 'No gateway project active',
-                }
-              : f
-          )
-        );
-        return;
-      }
-
-      try {
-        const [fileRes, diffRes] = await Promise.all([
-          getProjectFiles(config, project.id, path),
-          preferDiff || changeRec?.source === 'git'
-            ? getProjectFileDiff(config, project.id, path)
-            : Promise.resolve(null),
-        ]);
-
-        const content = fileRes.content ?? '';
-        if (!baselinesRef.current.has(path)) {
-          baselinesRef.current.set(path, diffRes?.original ?? changeRec?.original ?? content);
-        }
-        diskCacheRef.current.set(path, content);
-        setDiskSnapshotVersion((v) => v + 1);
-
-        const baseline =
-          diffRes?.original ??
-          changeRec?.original ??
-          baselinesRef.current.get(path) ??
-          content;
-
-        setOpenFiles((prev) =>
-          prev.map((f) =>
-            f.path === path
-              ? {
-                  ...f,
-                  baselineContent: baseline,
-                  diskContent: content,
-                  draftContent: content,
-                  size: fileRes.size,
-                  truncated: fileRes.truncated,
-                  loading: false,
-                  error: undefined,
-                  patch: diffRes?.diff ?? changeRec?.diff ?? f.patch,
-                  changeSource: changeRec?.source ?? f.changeSource,
-                  agentName: changeRec?.agent ?? f.agentName,
-                }
-              : f
-          )
-        );
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Cannot read file';
-        if (changeRec?.diff || changeRec?.original) {
-          setOpenFiles((prev) =>
-            prev.map((f) =>
-              f.path === path
-                ? {
-                    ...f,
-                    baselineContent: changeRec.original ?? '',
-                    diskContent: changeRec.modified ?? '',
-                    draftContent: changeRec.modified ?? '',
-                    loading: false,
-                    error: undefined,
-                    patch: changeRec.diff,
-                  }
-                : f
-            )
-          );
-          return;
-        }
-        setOpenFiles((prev) =>
-          prev.map((f) => (f.path === path ? { ...f, loading: false, error: msg } : f))
-        );
-      }
-    },
-    [config, project?.id, isLocalMode, openFiles, changeByPath]
-  );
-
-  const handleReloadFile = useCallback(
-    async (path: string) => {
-      if (isLocalMode) {
-        const localFile = localFilesMapRef.current.get(path);
-        if (!localFile) return;
-        const content = await localFile.text();
-        diskCacheRef.current.set(path, content);
-        setDiskSnapshotVersion((v) => v + 1);
-        setOpenFiles((prev) =>
-          prev.map((f) => {
-            if (f.path !== path) return f;
-            const wasClean = f.draftContent === f.diskContent;
-            return {
-              ...f,
-              diskContent: content,
-              draftContent: wasClean ? content : f.draftContent,
-              error: undefined,
-            };
-          })
-        );
-        return;
-      }
-
-      if (!project?.id) return;
-      try {
-        const [fileRes, diffRes] = await Promise.all([
-          getProjectFiles(config, project.id, path),
-          getProjectFileDiff(config, project.id, path),
-        ]);
-        const content = fileRes.content ?? '';
-        if (!baselinesRef.current.has(path)) {
-          baselinesRef.current.set(path, diffRes?.original ?? content);
-        }
-        diskCacheRef.current.set(path, content);
-        setDiskSnapshotVersion((v) => v + 1);
-
-        setOpenFiles((prev) =>
-          prev.map((f) => {
-            if (f.path !== path) return f;
-            const wasClean = f.draftContent === f.diskContent;
-            return {
-              ...f,
-              baselineContent: diffRes?.original ?? f.baselineContent,
-              diskContent: content,
-              draftContent: wasClean ? content : f.draftContent,
-              size: fileRes.size,
-              truncated: fileRes.truncated,
-              loading: false,
-              error: undefined,
-              patch: diffRes?.diff ?? f.patch,
-            };
-          })
-        );
-        loadGitChanges();
-      } catch (err) {
-        setOpenFiles((prev) =>
-          prev.map((f) =>
-            f.path === path
-              ? { ...f, error: err instanceof Error ? err.message : 'Reload failed' }
-              : f
-          )
-        );
-      }
-    },
-    [config, project?.id, isLocalMode, loadGitChanges]
-  );
-
-  // Auto-refresh cached files when a matching agent mutation event arrives via SSE
-  const lastEventIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    const latest = liveEvents[0];
-    if (!latest) return;
-    const key = `${latest.id || ''}_${latest.ts || ''}_${latest.meta?.file || ''}`;
-    if (key === lastEventIdRef.current) return;
-    lastEventIdRef.current = key;
-
-    if (isFileMutationEvent(latest) && latest.meta?.file) {
-      const rel = normalizeEventPath(String(latest.meta.file), project?.root);
-      if (baselinesRef.current.has(rel)) {
-        handleReloadFile(rel);
-      } else {
-        loadGitChanges();
-      }
-    }
-  }, [liveEvents, project?.root, handleReloadFile, loadGitChanges]);
-
-  const handleUpdateDraft = useCallback((path: string, nextContent: string) => {
-    setOpenFiles((prev) =>
-      prev.map((f) => (f.path === path ? { ...f, draftContent: nextContent } : f))
-    );
-  }, []);
-
-  const handleRevertDraft = useCallback((path: string) => {
-    setOpenFiles((prev) =>
-      prev.map((f) => (f.path === path ? { ...f, draftContent: f.diskContent } : f))
-    );
-  }, []);
-
-  const handleSaveFile = useCallback(
-    async (path: string, content: string) => {
-      if (isLocalMode || !project?.id) {
-        return { saved: false, unsupported: true };
-      }
-      const res = await writeProjectFile(config, project.id, path, content);
-      if (res.saved) {
-        diskCacheRef.current.set(path, content);
-        setDiskSnapshotVersion((v) => v + 1);
-        setOpenFiles((prev) =>
-          prev.map((f) => (f.path === path ? { ...f, diskContent: content, draftContent: content } : f))
-        );
-        loadGitChanges();
-      }
-      return res;
-    },
-    [config, project?.id, isLocalMode, loadGitChanges]
-  );
-
-  const handleCloseTab = useCallback(
-    (path: string) => {
-      setOpenFiles((prev) => {
-        const next = prev.filter((f) => f.path !== path);
-        if (activePath === path) {
-          setActivePath(next[next.length - 1]?.path ?? null);
-          if (next.length === 0) setEditorOpen(false);
-        }
-        return next;
-      });
-    },
-    [activePath]
-  );
-
-  const toggleDir = (path: string) => {
-    const next = new Set(expanded);
-    if (next.has(path)) next.delete(path);
-    else {
-      next.add(path);
-      if (!isLocalMode && !dirs[path]) loadDir(path);
-    }
-    setExpanded(next);
-  };
-
   const handleRefreshAll = () => {
     if (isLocalMode) {
       folderInputRef.current?.click();
       return;
     }
-    setDirs({});
-    loadDir('');
-    expanded.forEach((p) => loadDir(p));
-    loadGitChanges();
-  };
-
-  const buildCombinedPatch = () => {
-    const patches: string[] = [];
-    for (const chg of mergedChanges) {
-      if (chg.diff) {
-        patches.push(chg.diff);
-      } else if (chg.original !== undefined && chg.modified !== undefined) {
-        patches.push(formatUnifiedDiff(chg.path, chg.original, chg.modified));
-      } else {
-        patches.push(`# ${chg.status} ${chg.path} (+${chg.added ?? 0} -${chg.removed ?? 0})`);
-      }
-    }
-    return patches.join('\n\n');
+    refreshAll();
   };
 
   const handleCopyAllDiffs = () => {
@@ -736,9 +122,9 @@ export const ProjectFilesTree: React.FC<Props> = ({
       .map((e) => {
         const child = path ? `${path}/${e.name}` : e.name;
         const isOpen = expanded.has(child);
-        const isActiveInEditor = activePath === child;
+        const isActiveTab = activeWorkspaceTab === child;
         const openTab = openFiles.find((f) => f.path === child);
-        const isDirty = openTab ? openTab.draftContent !== openTab.diskContent : false;
+        const isDirty = openTab && !openTab.isBinary ? openTab.draftContent !== openTab.diskContent : false;
         const chg = changeByPath.get(child);
 
         return (
@@ -746,7 +132,7 @@ export const ProjectFilesTree: React.FC<Props> = ({
             <div
               style={{ paddingLeft: 6 + depth * 12 }}
               className={`group w-full flex items-center gap-1 pr-1.5 py-[3px] text-[11.5px] rounded-[var(--radius-sm)] transition-colors ${
-                isActiveInEditor
+                isActiveTab
                   ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
                   : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
               }`}
@@ -754,7 +140,11 @@ export const ProjectFilesTree: React.FC<Props> = ({
             >
               <button
                 type="button"
-                onClick={() => (e.dir ? toggleDir(child) : openFileInEditor(child, false, true))}
+                onClick={() =>
+                  e.dir
+                    ? toggleDir(child)
+                    : void openFile(child, { preferDiff: false, activateTab: true })
+                }
                 className="flex-1 min-w-0 flex items-center gap-1.5 py-[1px] text-left"
               >
                 {e.dir ? (
@@ -792,11 +182,14 @@ export const ProjectFilesTree: React.FC<Props> = ({
               {!e.dir && (
                 <button
                   type="button"
-                  onClick={() => openFileInEditor(child, false, false)}
-                  title={`Quick preview ${e.name}`}
-                  aria-label={`Quick preview ${e.name}`}
+                  onClick={() => {
+                    setInlinePreviewExpanded(true);
+                    void openFile(child, { preferDiff: false, activateTab: false });
+                  }}
+                  title={`Quick peek ${e.name}`}
+                  aria-label={`Quick peek ${e.name}`}
                   className={`p-0.5 rounded hover:bg-[var(--bg-canvas)]/70 transition-opacity shrink-0 ${
-                    isActiveInEditor && !editorOpen
+                    peekFilePath === child && activeWorkspaceTab === 'chat'
                       ? 'opacity-100'
                       : 'opacity-0 group-hover:opacity-100 focus:opacity-100'
                   }`}
@@ -832,15 +225,12 @@ export const ProjectFilesTree: React.FC<Props> = ({
   }, [mergedChanges, q]);
 
   const activePreviewFile = useMemo(
-    () => openFiles.find((f) => f.path === activePath) || openFiles[openFiles.length - 1] || null,
-    [openFiles, activePath]
+    () =>
+      openFiles.find((f) => f.path === peekFilePath) ||
+      openFiles[openFiles.length - 1] ||
+      null,
+    [openFiles, peekFilePath]
   );
-
-  const displayTitle =
-    localFolderName ||
-    project?.root?.split(/[\\/]/).filter(Boolean).pop() ||
-    project?.name ||
-    'Explorer';
 
   const hasLoadedTree = Boolean(dirs[''] && dirs[''].length > 0);
 
@@ -859,7 +249,7 @@ export const ProjectFilesTree: React.FC<Props> = ({
       <div className="flex items-center justify-between gap-1.5 px-1 pb-2">
         <span
           className="text-[11px] font-medium text-[var(--text-primary)] truncate"
-          title={localFolderName ? `Local folder: ${localFolderName}` : project?.root || 'Explorer'}
+          title={localFolderName ? `Local folder: ${localFolderName}` : displayTitle}
         >
           {displayTitle}
         </span>
@@ -874,20 +264,10 @@ export const ProjectFilesTree: React.FC<Props> = ({
           >
             <FolderUp className="w-3 h-3" />
           </button>
-          {openFiles.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setEditorOpen(true)}
-              title={`Re-open editor (${openFiles.length} open)`}
-              className="p-1 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
-            >
-              <Maximize2 className="w-3 h-3" />
-            </button>
-          )}
           {sidebarTab === 'files' && expanded.size > 0 && (
             <button
               type="button"
-              onClick={() => setExpanded(new Set())}
+              onClick={collapseAllDirs}
               title="Collapse all folders"
               aria-label="Collapse all folders"
               className="p-1 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
@@ -987,8 +367,8 @@ export const ProjectFilesTree: React.FC<Props> = ({
                 </p>
                 <p className="text-[11px] text-[var(--text-muted)] m-0 leading-relaxed">
                   {gatewayFilesUnsupported
-                    ? 'Connected gateway does not expose /projects/:id/files yet. Open a local folder in your browser to preview & diff files.'
-                    : 'Open a local folder in your browser or link a project folder via eay-gateway to preview code & review changes.'}
+                    ? 'Connected gateway does not expose /projects/:id/files yet. Open a local folder in your browser to preview code, images, SVGs, and CSVs in workspace tabs.'
+                    : 'Open a local folder or link a gateway project to browse files as Workspace tabs with full code, image, SVG, and CSV previews.'}
                 </p>
               </div>
               <div className="flex flex-col gap-1.5 pt-1">
@@ -1044,7 +424,9 @@ export const ProjectFilesTree: React.FC<Props> = ({
               <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => openFileInEditor(mergedChanges[0].path, true)}
+                  onClick={() =>
+                    void openFile(mergedChanges[0].path, { preferDiff: true, activateTab: true })
+                  }
                   className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1 text-[11px] font-medium rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors whitespace-nowrap"
                 >
                   <FileDiff className="w-3 h-3" />
@@ -1095,12 +477,12 @@ export const ProjectFilesTree: React.FC<Props> = ({
                 const dirPath = chg.path.includes('/')
                   ? chg.path.slice(0, chg.path.lastIndexOf('/'))
                   : '';
-                const isSelected = editorOpen && activePath === chg.path;
+                const isSelected = activeWorkspaceTab === chg.path;
                 return (
                   <button
                     key={chg.path}
                     type="button"
-                    onClick={() => openFileInEditor(chg.path, true)}
+                    onClick={() => void openFile(chg.path, { preferDiff: true, activateTab: true })}
                     title={`Inspect diff for ${chg.path}`}
                     className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-[var(--radius-sm)] text-left transition-colors ${
                       isSelected
@@ -1150,7 +532,9 @@ export const ProjectFilesTree: React.FC<Props> = ({
           activePreviewFile={activePreviewFile}
           expanded={inlinePreviewExpanded}
           onExpandedChange={setInlinePreviewExpanded}
-          onOpenEditor={() => setEditorOpen(true)}
+          onOpenEditor={() =>
+            void openFile(activePreviewFile.path, { preferDiff: false, activateTab: true })
+          }
         />
       )}
 
@@ -1159,44 +543,24 @@ export const ProjectFilesTree: React.FC<Props> = ({
         <div className="shrink-0 mt-2 pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 text-[11px]">
           <button
             type="button"
-            onClick={() => setEditorOpen(true)}
+            onClick={() => {
+              const target =
+                activePreviewFile?.path || openFiles[openFiles.length - 1]?.path;
+              if (target) void openFile(target, { activateTab: true });
+            }}
             className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] truncate text-left transition-colors"
           >
-            Editor · {openFiles.length} {openFiles.length === 1 ? 'tab' : 'tabs'} open
+            Workspace · {openFiles.length} {openFiles.length === 1 ? 'tab' : 'tabs'} open
           </button>
           <button
             type="button"
-            onClick={() => {
-              setOpenFiles([]);
-              setActivePath(null);
-              setEditorOpen(false);
-            }}
+            onClick={closeAllFileTabs}
             className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0"
           >
             Close all
           </button>
         </div>
       )}
-
-      {/* Full IDE-Grade File Editor & Diff Modal */}
-      <FileEditorModal
-        isOpen={editorOpen}
-        projectName={displayTitle}
-        openFiles={openFiles}
-        activePath={activePath}
-        changes={mergedChanges}
-        initialTabMode={editorInitialMode}
-        onSelectTab={(path) => setActivePath(path)}
-        onCloseTab={handleCloseTab}
-        onCloseModal={() => setEditorOpen(false)}
-        onOpenFilePath={openFileInEditor}
-        onReloadFile={handleReloadFile}
-        onUpdateDraft={handleUpdateDraft}
-        onRevertDraft={handleRevertDraft}
-        onSaveFile={handleSaveFile}
-        onOpenInCanvas={onOpenInCanvas}
-        onSendToChat={onSendToChat}
-      />
     </div>
   );
 };

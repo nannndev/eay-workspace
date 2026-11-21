@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useGateway } from '../hooks/useGatewayConnection';
 import { useApprovals, useSubagentTree, useTeams } from '../hooks/gatewayQueries';
 import { AnimatePresence, motion } from 'motion/react';
@@ -6,6 +6,7 @@ import {
   AlertCircle,
   Check,
   Copy,
+  MessageSquare,
   ShieldAlert,
   Wrench,
   X,
@@ -25,9 +26,19 @@ import { approvalRemainingSeconds, isApprovalActive } from '../lib/approvalTimer
 import { useChatStream } from '../hooks/useChatStream';
 import { MessageList } from './workspace/MessageList';
 import { Composer } from './workspace/Composer';
-import { CanvasPanel } from './CanvasPanel';
-import { MediaStudioModal } from './MediaStudioModal';
 import { SessionScrubberBar } from './SessionScrubberBar';
+import { ProjectWorkspaceFilesController } from '../hooks/useProjectWorkspaceFiles';
+import { renderFileIcon } from '../lib/fileIcons';
+
+const CanvasPanel = lazy(() =>
+  import('./CanvasPanel').then((m) => ({ default: m.CanvasPanel }))
+);
+const MediaStudioModal = lazy(() =>
+  import('./MediaStudioModal').then((m) => ({ default: m.MediaStudioModal }))
+);
+const FileEditorView = lazy(() =>
+  import('./FileEditorView').then((m) => ({ default: m.FileEditorView }))
+);
 
 interface WorkspaceViewProps {
   session: WorkspaceSession;
@@ -38,6 +49,9 @@ interface WorkspaceViewProps {
   onOpenGatewaySettings: () => void;
   pendingPrompt?: { id: number; prompt: string } | null;
   onConsumePendingPrompt?: () => void;
+  workspaceFiles?: ProjectWorkspaceFilesController;
+  onOpenFileInCanvas?: (artifact: Omit<CanvasArtifact, 'id' | 'updatedAt'>) => void;
+  onSendFileToChat?: (payload: { prompt: string; title?: string }) => void;
 }
 
 export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
@@ -49,6 +63,9 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
   onOpenGatewaySettings,
   pendingPrompt,
   onConsumePendingPrompt,
+  workspaceFiles,
+  onOpenFileInCanvas,
+  onSendFileToChat,
 }) => {
   const { config, health, liveEvents } = useGateway();
   const { data: approvals = [], refetch: refetchApprovals } = useApprovals();
@@ -151,17 +168,28 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
   };
 
   const handleSendArtifactToPrompt = (artifact: CanvasArtifact) => {
+    const isBinary = Boolean(artifact.dataUrl) && !artifact.content;
     setAttachments((prev) => [
       ...prev.filter((a) => a.name !== artifact.title),
-      {
-        id: `att_${artifact.id}`,
-        name: artifact.title,
-        mimeType: 'text/plain',
-        kind: 'text',
-        textContent: artifact.content,
-        size: artifact.content.length,
-      },
+      isBinary
+        ? {
+            id: `att_${artifact.id}`,
+            name: artifact.title,
+            mimeType: artifact.mimeType || 'image/png',
+            kind: artifact.kind === 'pdf' ? 'pdf' : 'image',
+            dataUrl: artifact.dataUrl,
+            size: artifact.dataUrl?.length || 0,
+          }
+        : {
+            id: `att_${artifact.id}`,
+            name: artifact.title,
+            mimeType: artifact.mimeType || 'text/plain',
+            kind: 'text',
+            textContent: artifact.content,
+            size: artifact.content.length,
+          },
     ]);
+    workspaceFiles?.selectWorkspaceTab('chat');
     textareaRef.current?.focus();
   };
 
@@ -522,12 +550,167 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
     ? 'max-w-5xl mx-auto'
     : 'max-w-3xl mx-auto';
 
+  const openFileTabs = workspaceFiles?.openFiles ?? [];
+  const activeFileTab = useMemo(() => {
+    if (!workspaceFiles || workspaceFiles.activeWorkspaceTab === 'chat') return null;
+    return (
+      workspaceFiles.openFiles.find((f) => f.path === workspaceFiles.activeWorkspaceTab) || null
+    );
+  }, [workspaceFiles]);
+
   return (
     <div className="flex-1 flex min-h-0 overflow-hidden">
-      {/* Main chat / execution column */}
+      {/* Main workspace column: IDE Tab Bar + Chat OR Active File Tab */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-[var(--bg-canvas)] workspace-canvas-surface">
-        {/* Disconnected / CORS helper strip (only when gateway isn't reachable) */}
-        {health.status !== 'ok' && (
+        {/* IDE Workspace Tab Bar (shown whenever at least 1 file tab is open) */}
+        {workspaceFiles && openFileTabs.length > 0 && (
+          <div
+            role="tablist"
+            aria-label="Workspace tabs"
+            className="shrink-0 h-9 px-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center gap-1 overflow-x-auto"
+          >
+            {/* Pinned Chat Tab */}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!activeFileTab}
+              onClick={() => workspaceFiles.selectWorkspaceTab('chat')}
+              className={`h-7 px-2.5 rounded-[var(--radius-sm)] text-[11.5px] inline-flex items-center gap-1.5 transition-colors shrink-0 max-w-[190px] ${
+                !activeFileTab
+                  ? 'bg-[var(--bg-canvas)] text-[var(--text-primary)] font-medium border border-[var(--border-subtle)] shadow-2xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+              }`}
+            >
+              <MessageSquare className="w-3.5 h-3.5 shrink-0 text-[var(--accent)]" />
+              <span className="truncate">{session.title || 'Chat'}</span>
+              {isStreaming && activeFileTab && (
+                <span
+                  title="Assistant streaming in Chat"
+                  className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0"
+                />
+              )}
+            </button>
+
+            <span
+              aria-hidden="true"
+              className="h-4 w-px bg-[var(--border-subtle)] mx-0.5 shrink-0"
+            />
+
+            {/* Open Project File Tabs */}
+            {openFileTabs.map((file) => {
+              const isSelected = activeFileTab?.path === file.path;
+              const fileName = file.path.split('/').pop() || file.path;
+              const isDirty = !file.isBinary && file.draftContent !== file.diskContent;
+              const chg = workspaceFiles.changeByPath.get(file.path);
+              return (
+                <div
+                  key={file.path}
+                  role="tab"
+                  aria-selected={isSelected}
+                  title={file.path}
+                  onAuxClick={(e) => {
+                    if (e.button === 1) {
+                      e.preventDefault();
+                      workspaceFiles.closeFileTab(file.path);
+                    }
+                  }}
+                  className={`group h-7 pl-2.5 pr-1 rounded-[var(--radius-sm)] text-[11.5px] inline-flex items-center gap-1.5 transition-colors shrink-0 max-w-[210px] ${
+                    isSelected
+                      ? 'bg-[var(--bg-canvas)] text-[var(--text-primary)] font-medium border border-[var(--border-subtle)] shadow-2xs'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => workspaceFiles.selectWorkspaceTab(file.path)}
+                    className="flex items-center gap-1.5 min-w-0 flex-1 text-left"
+                  >
+                    {renderFileIcon(file.path, 'w-3.5 h-3.5 shrink-0')}
+                    <span className="truncate">{fileName}</span>
+                    {isDirty ? (
+                      <span title="Unsaved changes" className="text-[10px] text-amber-500 shrink-0">
+                        ●
+                      </span>
+                    ) : chg ? (
+                      <span
+                        className={`font-mono text-[9.5px] font-semibold shrink-0 ${
+                          chg.status === 'A'
+                            ? 'text-emerald-500'
+                            : chg.status === 'D'
+                            ? 'text-red-400'
+                            : 'text-amber-500'
+                        }`}
+                      >
+                        {chg.status}
+                      </span>
+                    ) : null}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      workspaceFiles.closeFileTab(file.path);
+                    }}
+                    aria-label={`Close ${fileName}`}
+                    className={`p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-opacity ${
+                      isSelected ? 'opacity-80 hover:opacity-100' : 'opacity-0 group-hover:opacity-100'
+                    }`}
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              );
+            })}
+
+            {openFileTabs.length > 1 && (
+              <button
+                type="button"
+                onClick={workspaceFiles.closeAllFileTabs}
+                title="Close all file tabs"
+                className="ml-auto px-2 h-6 rounded text-[10.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] shrink-0 whitespace-nowrap"
+              >
+                Close tabs
+              </button>
+            )}
+          </div>
+        )}
+
+        {activeFileTab && workspaceFiles ? (
+          <Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center text-xs font-mono text-[var(--text-muted)]">
+                Loading file…
+              </div>
+            }
+          >
+            <FileEditorView
+              activeFile={activeFileTab}
+              viewMode={workspaceFiles.fileViewModes[activeFileTab.path] || 'code'}
+              onViewModeChange={(mode) => workspaceFiles.setFileViewMode(activeFileTab.path, mode)}
+              changes={workspaceFiles.mergedChanges}
+              onSelectFile={(path, preferDiff) =>
+                void workspaceFiles.openFile(path, { preferDiff, activateTab: true })
+              }
+              onReloadFile={(path) => void workspaceFiles.reloadFile(path)}
+              onUpdateDraft={workspaceFiles.updateDraft}
+              onRevertDraft={workspaceFiles.revertDraft}
+              onSaveFile={workspaceFiles.saveFile}
+              onOpenInCanvas={onOpenFileInCanvas || handleOpenArtifact}
+              onSendToChat={(payload) => {
+                workspaceFiles.selectWorkspaceTab('chat');
+                if (onSendFileToChat) {
+                  onSendFileToChat(payload);
+                } else {
+                  setInput((prev) => (prev.trim() ? `${prev}\n\n${payload.prompt}` : payload.prompt));
+                  requestAnimationFrame(() => textareaRef.current?.focus());
+                }
+              }}
+            />
+          </Suspense>
+        ) : (
+          <>
+            {/* Disconnected / CORS helper strip (only when gateway isn't reachable) */}
+            {health.status !== 'ok' && (
           <div className="px-5 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2 min-w-0 text-[var(--text-secondary)]">
               <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
@@ -660,6 +843,8 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
           onPinMessage={handlePinMessageToCanvas}
           onReadAloud={(text) => setMediaStudio({ open: true, tab: 'tts', text })}
           onRunLocalDemo={handleRunLocalCanvasDemo}
+          battleUrl={config.battleUrl}
+          gatewayUrl={config.baseUrl}
         />
 
         <Composer
@@ -680,7 +865,11 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
           onStop={handleStop}
           onOpenInspector={() => setInspectOpen(true)}
           onOpenMedia={(tab = 'images') => setMediaStudio({ open: true, tab, text: '' })}
+          battleUrl={config.battleUrl}
+          gatewayUrl={config.baseUrl}
         />
+          </>
+        )}
       </div>
 
       {/* Right Split Canvas (smooth slide-in panel) */}
@@ -694,36 +883,44 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
             transition={{ type: 'spring', stiffness: 360, damping: 32 }}
             className="fixed inset-0 z-30 lg:static lg:z-auto lg:w-[46%] lg:min-w-[360px] lg:max-w-[720px] flex flex-col bg-[var(--bg-surface)]"
           >
-            <CanvasPanel
-              mode={session.mode}
-              artifacts={session.artifacts}
-              activeArtifactId={session.activeArtifactId}
-              onSelectArtifact={(id) =>
-                onUpdateSession((prev) => ({ ...prev, activeArtifactId: id }))
+            <Suspense
+              fallback={
+                <div className="flex-1 flex items-center justify-center text-xs font-mono text-[var(--text-muted)]">
+                  Loading Canvas…
+                </div>
               }
-              onCreateArtifact={handleOpenArtifact}
-              onUpdateArtifact={(id, patch) =>
-                onUpdateSession((prev) => ({
-                  ...prev,
-                  artifacts: prev.artifacts.map((a) =>
-                    a.id === id ? { ...a, ...patch, updatedAt: Date.now() } : a
-                  ),
-                }))
-              }
-              onDeleteArtifact={(id) =>
-                onUpdateSession((prev) => {
-                  const next = prev.artifacts.filter((a) => a.id !== id);
-                  return {
+            >
+              <CanvasPanel
+                mode={session.mode}
+                artifacts={session.artifacts}
+                activeArtifactId={session.activeArtifactId}
+                onSelectArtifact={(id) =>
+                  onUpdateSession((prev) => ({ ...prev, activeArtifactId: id }))
+                }
+                onCreateArtifact={handleOpenArtifact}
+                onUpdateArtifact={(id, patch) =>
+                  onUpdateSession((prev) => ({
                     ...prev,
-                    artifacts: next,
-                    activeArtifactId:
-                      prev.activeArtifactId === id ? next[0]?.id || null : prev.activeArtifactId,
-                  };
-                })
-              }
-              onSendArtifactToPrompt={handleSendArtifactToPrompt}
-              onClose={() => onToggleCanvas(false)}
-            />
+                    artifacts: prev.artifacts.map((a) =>
+                      a.id === id ? { ...a, ...patch, updatedAt: Date.now() } : a
+                    ),
+                  }))
+                }
+                onDeleteArtifact={(id) =>
+                  onUpdateSession((prev) => {
+                    const next = prev.artifacts.filter((a) => a.id !== id);
+                    return {
+                      ...prev,
+                      artifacts: next,
+                      activeArtifactId:
+                        prev.activeArtifactId === id ? next[0]?.id || null : prev.activeArtifactId,
+                    };
+                  })
+                }
+                onSendArtifactToPrompt={handleSendArtifactToPrompt}
+                onClose={() => onToggleCanvas(false)}
+              />
+            </Suspense>
           </motion.div>
         )}
       </AnimatePresence>
@@ -796,19 +993,23 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
           </motion.div>
         )}
       </AnimatePresence>
-      {/* Media & Multi-Protocol Studio Modal */}
-      <MediaStudioModal
-        isOpen={mediaStudio.open}
-        initialTab={mediaStudio.tab}
-        initialText={mediaStudio.text}
-        config={config}
-        isConnected={health.status === 'ok'}
-        onClose={() => setMediaStudio((prev) => ({ ...prev, open: false }))}
-        onInsertText={(text) => {
-          setInput((prev) => (prev ? `${prev}\n${text}` : text));
-          textareaRef.current?.focus();
-        }}
-      />
+      {/* Media & Multi-Protocol Studio Modal (lazy-loaded on demand) */}
+      {mediaStudio.open && (
+        <Suspense fallback={null}>
+          <MediaStudioModal
+            isOpen={mediaStudio.open}
+            initialTab={mediaStudio.tab}
+            initialText={mediaStudio.text}
+            config={config}
+            isConnected={health.status === 'ok'}
+            onClose={() => setMediaStudio((prev) => ({ ...prev, open: false }))}
+            onInsertText={(text) => {
+              setInput((prev) => (prev ? `${prev}\n${text}` : text));
+              textareaRef.current?.focus();
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

@@ -12,6 +12,7 @@ export const DEFAULT_GATEWAY_CONFIG: GatewayConfig = {
   baseUrl: 'http://127.0.0.1:20129',
   adminToken: '',
   virtualKey: '',
+  battleUrl: 'http://127.0.0.1:5174',
 };
 
 export function loadGatewayConfig(): GatewayConfig {
@@ -113,14 +114,23 @@ export function extractArtifactsFromMarkdown(markdown: string): Omit<CanvasArtif
     if (content.length < 30) continue;
 
     const kind: CanvasArtifact['kind'] =
-      lang === 'html' || lang === 'svg'
+      lang === 'html'
         ? 'html'
+        : lang === 'svg'
+        ? 'svg'
+        : lang === 'csv' || lang === 'tsv'
+        ? 'csv'
+        : lang === 'json' || lang === 'jsonc'
+        ? 'json'
         : lang === 'md' || lang === 'markdown'
         ? 'markdown'
         : 'code';
 
     const extMap: Record<string, string> = {
       html: 'index.html',
+      svg: 'graphic.svg',
+      csv: 'data.csv',
+      tsv: 'data.tsv',
       tsx: 'Component.tsx',
       ts: 'module.ts',
       jsx: 'Component.jsx',

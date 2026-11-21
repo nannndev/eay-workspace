@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useGateway } from '../hooks/useGatewayConnection';
 import {
@@ -23,6 +23,7 @@ import {
   Globe,
   Loader2,
   MessageSquarePlus,
+  Package,
   Pencil,
   Play,
   Plus,
@@ -31,6 +32,7 @@ import {
   Search,
   Shield,
   Sparkles,
+  Swords,
   Trash2,
   Users,
   Wrench,
@@ -52,6 +54,11 @@ import {
   toggleAgent,
   upsertAgent,
 } from '../lib/gatewayClient';
+import { buildBattleAgentUrl } from '../lib/battleLink';
+
+const AgentPackModal = lazy(() =>
+  import('./agents/AgentPackModal').then((m) => ({ default: m.AgentPackModal }))
+);
 
 const BUILTIN_PROJECT_TOOLS: Array<{
   pattern: string;
@@ -236,6 +243,11 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
   const [agentSearch, setAgentSearch] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [packModal, setPackModal] = useState<{
+    open: boolean;
+    mode: 'export' | 'import';
+    agentName: string | null;
+  }>({ open: false, mode: 'export', agentName: null });
 
   // Quick background run state per agent card
   const [runningAgentName, setRunningAgentName] = useState<string | null>(null);
@@ -611,14 +623,27 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                 ) : (
                   <div />
                 )}
-                <button
-                  type="button"
-                  onClick={openNewAgentForm}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 transition-opacity cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>New Agent</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPackModal({ open: true, mode: 'export', agentName: null })
+                    }
+                    title="Export or import portable Agent & Skill packs (JSON / Markdown)"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+                  >
+                    <Package className="w-3.5 h-3.5 text-[var(--icon-accent)]" />
+                    <span>Export / Import Pack</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openNewAgentForm}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 transition-opacity cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>New Agent</span>
+                  </button>
+                </div>
               </div>
               {agents.length === 0 ? (
                 <div className="p-7 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-center space-y-4">
@@ -798,6 +823,28 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                           }`}
                         >
                           <Power className="w-3.5 h-3.5" />
+                        </button>
+                        <a
+                          href={buildBattleAgentUrl(ag, config)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Compare ${ag.name} in eay-battle`}
+                          title="Compare this agent profile head-to-head in eay-battle"
+                          className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap no-underline"
+                        >
+                          <Swords className="w-3 h-3 text-[var(--icon-accent)]" />
+                          <span>Battle</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPackModal({ open: true, mode: 'export', agentName: ag.name })
+                          }
+                          aria-label={`Export ${ag.name} pack`}
+                          title="Export agent + linked skills as portable pack"
+                          className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                        >
+                          <Package className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
@@ -2018,6 +2065,26 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
           />
         )}
       </div>
+
+      {/* Portable Agent & Skill Pack Export / Import Modal */}
+      {packModal.open && (
+        <Suspense fallback={null}>
+          <AgentPackModal
+            isOpen={packModal.open}
+            initialMode={packModal.mode}
+            initialAgentName={packModal.agentName}
+            config={config}
+            isConnected={isConnected}
+            agents={agents}
+            skills={skills}
+            onClose={() => setPackModal((prev) => ({ ...prev, open: false }))}
+            onImported={async (summary) => {
+              await onRefresh();
+              setStatusMsg(summary);
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

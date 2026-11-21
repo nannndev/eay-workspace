@@ -9,8 +9,6 @@ import {
   Eye,
   FileCode2,
   FileDiff,
-  FileJson,
-  FileText,
   GitCompare,
   Maximize2,
   Minimize2,
@@ -36,24 +34,14 @@ import { computeLineDiff, formatUnifiedDiff, getDiffStats } from '../lib/diffEng
 import { DiffViewer } from './DiffViewer';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { CanvasArtifact } from '../types/gateway';
+import {
+  OpenEditorFile,
+  getFileExtBadgeColor,
+  renderFileIcon,
+} from '../lib/fileIcons';
 
-export interface OpenEditorFile {
-  path: string;
-  /** Baseline content from first load (or git HEAD original) for diffing */
-  baselineContent: string;
-  /** Latest content read from disk */
-  diskContent: string;
-  /** Current buffer in editor (may diverge from diskContent when user edits) */
-  draftContent: string;
-  size?: number;
-  truncated?: boolean;
-  loading?: boolean;
-  error?: string;
-  /** Optional unified patch from git / agent when full before/after isn't available */
-  patch?: string;
-  changeSource?: 'git' | 'agent' | 'local' | 'disk';
-  agentName?: string;
-}
+export type { OpenEditorFile };
+export { getFileExtBadgeColor, renderFileIcon };
 
 interface FileEditorModalProps {
   isOpen: boolean;
@@ -72,35 +60,6 @@ interface FileEditorModalProps {
   onSaveFile: (path: string, content: string) => Promise<{ saved: boolean; unsupported?: boolean; error?: string }>;
   onOpenInCanvas?: (artifact: Omit<CanvasArtifact, 'id' | 'updatedAt'>) => void;
   onSendToChat?: (payload: { prompt: string; title?: string }) => void;
-}
-
-export function getFileExtBadgeColor(path: string): string {
-  const ext = path.split('.').pop()?.toLowerCase() || '';
-  if (ext === 'ts' || ext === 'tsx') return 'text-[var(--icon-file-ts)]';
-  if (ext === 'js' || ext === 'jsx' || ext === 'mjs') return 'text-[var(--icon-file-js)]';
-  if (ext === 'rs') return 'text-[var(--icon-file-rs)]';
-  if (ext === 'py') return 'text-[var(--icon-file-py)]';
-  if (ext === 'go') return 'text-[var(--icon-file-go)]';
-  if (ext === 'json' || ext === 'toml' || ext === 'yaml' || ext === 'yml') return 'text-[var(--icon-file-json)]';
-  if (ext === 'css' || ext === 'scss' || ext === 'html' || ext === 'svg') return 'text-[var(--icon-file-style)]';
-  if (ext === 'md' || ext === 'markdown') return 'text-[var(--icon-file-md)]';
-  return 'text-[var(--text-muted)]';
-}
-
-export function renderFileIcon(path: string, className = 'w-3.5 h-3.5 shrink-0'): React.ReactNode {
-  const ext = path.split('.').pop()?.toLowerCase() || '';
-  const color = getFileExtBadgeColor(path);
-  if (ext === 'json' || ext === 'jsonc') {
-    return <FileJson className={`${className} ${color}`} />;
-  }
-  if (
-    ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'rs', 'py', 'go', 'css', 'scss', 'html', 'svg', 'sql', 'sh'].includes(
-      ext
-    )
-  ) {
-    return <FileCode2 className={`${className} ${color}`} />;
-  }
-  return <FileText className={`${className} ${color}`} />;
 }
 
 function formatByteSize(bytes?: number, fallbackLen = 0): string {

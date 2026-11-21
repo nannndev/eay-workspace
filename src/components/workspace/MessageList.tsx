@@ -10,6 +10,7 @@ import {
   Copy,
   FileCode2,
   Pin,
+  Swords,
   Volume2,
 } from 'lucide-react';
 import {
@@ -26,6 +27,7 @@ import { MarkdownRenderer } from '../MarkdownRenderer';
 import { EayLogo } from '../EayLogo';
 import { ProviderIcon } from '../ProviderIcon';
 import { LiveRunActivityPanel } from './LiveRunActivityPanel';
+import { buildBattlePromptUrl } from '../../lib/battleLink';
 
 
 const MODE_STARTERS: Record<
@@ -180,6 +182,8 @@ interface MessageListProps {
   onPinMessage: (msg: WorkspaceMessage) => void;
   onReadAloud: (text: string) => void;
   onRunLocalDemo: () => void;
+  battleUrl?: string;
+  gatewayUrl?: string;
 }
 
 /** The conversation: empty-state starters, the scrubbed-to-zero notice, or the message rows. */
@@ -204,6 +208,8 @@ export const MessageList: React.FC<MessageListProps> = ({
   onPinMessage: handlePinMessageToCanvas,
   onReadAloud,
   onRunLocalDemo: handleRunLocalCanvasDemo,
+  battleUrl,
+  gatewayUrl,
 }) => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   return (
@@ -385,6 +391,28 @@ export const MessageList: React.FC<MessageListProps> = ({
                           </span>
                         )}
                         <span>{msg.content}</span>
+                      </div>
+                    )}
+                    {msg.content && (
+                      <div className="flex items-center justify-end pt-0.5">
+                        <a
+                          href={buildBattlePromptUrl({
+                            battleUrl,
+                            gatewayUrl,
+                            prompt: msg.content,
+                            model: session.model,
+                            mode: session.mode,
+                            skills: session.skills,
+                            temperature: session.temperature,
+                          })}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Compare this prompt head-to-head across models in eay-battle"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] text-[10.5px] font-mono text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors no-underline"
+                        >
+                          <Swords className="w-3 h-3 text-[var(--icon-accent)]" />
+                          <span>Compare in eay-battle</span>
+                        </a>
                       </div>
                     )}
                   </div>

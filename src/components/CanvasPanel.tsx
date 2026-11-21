@@ -12,15 +12,16 @@ import {
   RotateCcw,
   SendHorizontal,
   Trash2,
+  Upload,
   WrapText,
   X,
 } from 'lucide-react';
-import { CanvasArtifact, WorkspaceMode } from '../types/gateway';
-import { MarkdownRenderer } from './MarkdownRenderer';
+import { CanvasArtifact, CanvasArtifactKind, WorkspaceMode } from '../types/gateway';
 import { DiffViewer } from './DiffViewer';
-import { detectLanguage, renderHighlightedLine } from '../lib/codeHighlighter';
+import { FileRichPreview } from './FileRichPreview';
+import { FilePreviewKind, detectLanguage, renderHighlightedLine } from '../lib/codeHighlighter';
 import { computeLineDiff, getDiffStats } from '../lib/diffEngine';
-import { renderFileIcon } from './FileEditorModal';
+import { getFileMimeType, isBinaryPreviewFile, renderFileIcon } from '../lib/fileIcons';
 import { CustomSelect } from './CustomSelect';
 
 interface CanvasPanelProps {
@@ -33,6 +34,28 @@ interface CanvasPanelProps {
   onDeleteArtifact: (id: string) => void;
   onSendArtifactToPrompt: (artifact: CanvasArtifact) => void;
   onClose: () => void;
+}
+
+function resolveCanvasPreviewKind(artifact: CanvasArtifact | null): FilePreviewKind {
+  if (!artifact) return 'none';
+  if (
+    artifact.kind === 'html' ||
+    artifact.kind === 'markdown' ||
+    artifact.kind === 'svg' ||
+    artifact.kind === 'csv' ||
+    artifact.kind === 'image' ||
+    artifact.kind === 'json' ||
+    artifact.kind === 'pdf'
+  ) {
+    return artifact.kind;
+  }
+  const byTitle = detectLanguage(artifact.title);
+  if (byTitle.previewKind !== 'none') return byTitle.previewKind;
+  return detectLanguage(artifact.language || '').previewKind;
+}
+
+function previewKindToCanvasKind(pk: FilePreviewKind): CanvasArtifactKind {
+  return pk === 'none' ? 'code' : pk;
 }
 
 export const CanvasPanel: React.FC<CanvasPanelProps> = ({
@@ -50,6 +73,8 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
   const [wrap, setWrap] = useState(false);
   const [copied, setCopied] = useState(false);
   const gutterRef = useRef<HTMLDivElement>(null);
+  const uploadInputRef = useRef<HTMLInputElement>(null);
+  const lastAutoSwitchedIdRef = useRef<string | null>(null);
 
   // Store initial content snapshot per artifact so we can always show real Changes (Diff)
   const baselinesRef = useRef<Map<string, string>>(new Map());
@@ -64,27 +89,35 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
     }
   }, [artifacts]);
 
+  const effectivePreviewKind = useMemo(() => resolveCanvasPreviewKind(active), [active]);
+  const isBinaryArtifact = Boolean(
+    active &&
+      (effectivePreviewKind === 'image' ||
+        effectivePreviewKind === 'pdf' ||
+        isBinaryPreviewFile(active.title))
+  );
+
   const baselineContent = active
     ? baselinesRef.current.get(active.id) ?? active.content
     : '';
 
   const diffStats = useMemo(() => {
-    if (!active || baselineContent === active.content) return null;
+    if (!active || isBinaryArtifact || baselineContent === active.content) return null;
     return getDiffStats(computeLineDiff(baselineContent, active.content));
-  }, [active, baselineContent]);
+  }, [active, isBinaryArtifact, baselineContent]);
 
   const hasChanges = Boolean(diffStats?.changed);
 
   const langInfo = useMemo(() => {
     if (!active) return { id: 'text', label: 'Plain Text', previewKind: 'none' as const };
     const byTitle = detectLanguage(active.title);
-    if (byTitle.id !== 'text') return byTitle;
+    if (byTitle.id !== 'text' || byTitle.previewKind !== 'none') return byTitle;
     return detectLanguage(active.language || 'text');
   }, [active]);
 
   const lines = useMemo(
-    () => (active ? active.content.replace(/\r\n/g, '\n').split('\n') : []),
-    [active]
+    () => (active && !isBinaryArtifact ? active.content.replace(/\r\n/g, '\n').split('\n') : []),
+    [active, isBinaryArtifact]
   );
 
   // Compute gutter change indicators when artifact has edits
@@ -102,15 +135,68 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
     return map;
   }, [active, baselineContent, hasChanges]);
 
-  // If switching to an artifact without preview or diff, fall back gracefully
+  const canLivePreview = effectivePreviewKind !== 'none';
+
+  // Auto-select Preview when switching to visual/data artifacts (image, svg, csv, pdf)
   useEffect(() => {
     if (!active) return;
-    if (viewMode === 'preview' && active.kind !== 'html' && active.kind !== 'markdown') {
+    if (lastAutoSwitchedIdRef.current !== active.id) {
+      lastAutoSwitchedIdRef.current = active.id;
+      if (
+        effectivePreviewKind === 'image' ||
+        effectivePreviewKind === 'svg' ||
+        effectivePreviewKind === 'csv' ||
+        effectivePreviewKind === 'pdf'
+      ) {
+        setViewMode('preview');
+        return;
+      }
+    }
+    if (isBinaryArtifact && viewMode !== 'preview') {
+      setViewMode('preview');
+    } else if (viewMode === 'preview' && !canLivePreview) {
       setViewMode('read');
     } else if (viewMode === 'diff' && !hasChanges) {
       setViewMode('read');
     }
-  }, [active, viewMode, hasChanges]);
+  }, [active, effectivePreviewKind, isBinaryArtifact, canLivePreview, viewMode, hasChanges]);
+
+  const handleUploadLocalFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const lang = detectLanguage(file.name);
+    const kind = previewKindToCanvasKind(lang.previewKind);
+    const mimeType = file.type || getFileMimeType(file.name);
+
+    if (isBinaryPreviewFile(file.name)) {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Failed to read file'));
+        reader.readAsDataURL(file);
+      }).catch(() => '');
+      onCreateArtifact({
+        title: file.name,
+        language: lang.id,
+        kind,
+        content: '',
+        dataUrl,
+        mimeType,
+      });
+      setViewMode('preview');
+    } else {
+      const content = await file.text().catch(() => '');
+      onCreateArtifact({
+        title: file.name,
+        language: lang.id,
+        kind,
+        content,
+        mimeType,
+      });
+      setViewMode(lang.previewKind !== 'none' ? 'preview' : 'read');
+    }
+    e.target.value = '';
+  };
 
   const handleCreateDefault = () => {
     if (mode === 'research' || mode === 'writing') {
@@ -142,7 +228,7 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
   <body>
     <div class="box">
       <h1>Live Vibe Canvas</h1>
-      <p>Switch to Preview to render HTML/CSS/JS prototypes directly inside your workspace.</p>
+      <p>Switch to Preview to render HTML, SVG, CSV tables, images, JSON, or Markdown directly inside your workspace.</p>
     </div>
   </body>
 </html>`,
@@ -152,7 +238,7 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
   };
 
   const handleCopy = () => {
-    if (!active) return;
+    if (!active || isBinaryArtifact) return;
     navigator.clipboard.writeText(active.content);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1500);
@@ -160,7 +246,16 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
 
   const handleDownload = () => {
     if (!active) return;
-    const blob = new Blob([active.content], { type: 'text/plain;charset=utf-8' });
+    if (active.dataUrl) {
+      const a = document.createElement('a');
+      a.href = active.dataUrl;
+      a.download = active.title || 'artifact';
+      a.click();
+      return;
+    }
+    const blob = new Blob([active.content], {
+      type: active.mimeType || 'text/plain;charset=utf-8',
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -169,17 +264,26 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  const canLivePreview = active && (active.kind === 'html' || active.kind === 'markdown');
-
   return (
     <aside className="flex flex-col h-full border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] min-w-0">
+      {/* Hidden local file uploader for Canvas */}
+      <input
+        ref={uploadInputRef}
+        type="file"
+        onChange={handleUploadLocalFile}
+        className="hidden"
+      />
+
       {/* Top tab bar */}
       <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
         <div className="flex items-center gap-1 overflow-x-auto min-w-0">
           {artifacts.map((art) => {
             const isSelected = active?.id === art.id;
             const artBaseline = baselinesRef.current.get(art.id);
-            const artModified = artBaseline !== undefined && artBaseline !== art.content;
+            const artModified =
+              !isBinaryPreviewFile(art.title) &&
+              artBaseline !== undefined &&
+              artBaseline !== art.content;
             return (
               <div
                 key={art.id}
@@ -221,6 +325,14 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
           >
             <FilePlus2 className="w-3.5 h-3.5" />
           </button>
+          <button
+            type="button"
+            onClick={() => uploadInputRef.current?.click()}
+            title="Open local file in Canvas (Image, SVG, CSV, PDF, Code)"
+            className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors shrink-0"
+          >
+            <Upload className="w-3.5 h-3.5" />
+          </button>
         </div>
 
         <button
@@ -248,36 +360,57 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
               ? 'Research Synthesis Canvas'
               : mode === 'writing'
               ? 'Editorial Draft Canvas'
-              : 'Lightweight Code & Preview Canvas'}
+              : 'Universal Code & Media Canvas'}
           </h3>
           <p className="mt-1.5 text-xs text-[var(--text-muted)] max-w-xs leading-relaxed">
-            Click Canvas or Preview on any code block in chat, or start a scratchpad file here to
-            iterate alongside your model.
+            Open images, SVGs, CSV spreadsheets, HTML prototypes, Markdown, or source files side-by-side with chat.
           </p>
-          <button
-            type="button"
-            onClick={handleCreateDefault}
-            className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 transition-opacity whitespace-nowrap"
-          >
-            <FilePlus2 className="w-3.5 h-3.5" />
-            <span>
-              {mode === 'research'
-                ? 'New Research Brief'
-                : mode === 'writing'
-                ? 'New Markdown Draft'
-                : 'New HTML Prototype'}
-            </span>
-          </button>
+          <div className="mt-4 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCreateDefault}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 transition-opacity whitespace-nowrap"
+            >
+              <FilePlus2 className="w-3.5 h-3.5" />
+              <span>
+                {mode === 'research'
+                  ? 'New Research Brief'
+                  : mode === 'writing'
+                  ? 'New Markdown Draft'
+                  : 'New HTML Prototype'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => uploadInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors whitespace-nowrap"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>Open File</span>
+            </button>
+          </div>
         </div>
       ) : (
         <>
           {/* File toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
             <div className="flex items-center gap-1.5 min-w-0">
+              {renderFileIcon(active.title, 'w-4 h-4 shrink-0')}
               <input
                 type="text"
                 value={active.title}
-                onChange={(e) => onUpdateArtifact(active.id, { title: e.target.value })}
+                onChange={(e) => {
+                  const nextTitle = e.target.value;
+                  const detected = detectLanguage(nextTitle);
+                  const patch: Partial<CanvasArtifact> = { title: nextTitle };
+                  if (detected.previewKind !== 'none') {
+                    patch.kind = previewKindToCanvasKind(detected.previewKind);
+                  }
+                  if (detected.id !== 'text') {
+                    patch.language = detected.id;
+                  }
+                  onUpdateArtifact(active.id, patch);
+                }}
                 aria-label="Artifact filename"
                 className="w-36 px-2 py-1 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
               />
@@ -285,10 +418,17 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
                 size="sm"
                 value={active.kind}
                 onChange={(val) => {
-                  const kind = val as CanvasArtifact['kind'];
+                  const kind = val as CanvasArtifactKind;
                   onUpdateArtifact(active.id, {
                     kind,
-                    language: kind === 'html' ? 'html' : kind === 'markdown' ? 'markdown' : active.language,
+                    language:
+                      kind === 'html' || kind === 'svg'
+                        ? 'html'
+                        : kind === 'markdown'
+                        ? 'markdown'
+                        : kind === 'json'
+                        ? 'json'
+                        : active.language,
                   });
                 }}
                 ariaLabel="Artifact type"
@@ -296,55 +436,18 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
                   { value: 'code', label: 'Code' },
                   { value: 'html', label: 'HTML' },
                   { value: 'markdown', label: 'Markdown' },
+                  { value: 'svg', label: 'SVG' },
+                  { value: 'csv', label: 'CSV' },
+                  { value: 'json', label: 'JSON' },
+                  { value: 'image', label: 'Image' },
+                  { value: 'pdf', label: 'PDF' },
                 ]}
               />
             </div>
 
             <div className="flex items-center gap-1 shrink-0 flex-wrap">
-              {/* View Switcher: Code | Edit | Diff | Preview */}
+              {/* View Switcher: Preview | Code | Edit | Diff */}
               <div className="flex items-center gap-0.5 p-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('read')}
-                  className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-[var(--radius-sm)] transition-colors whitespace-nowrap ${
-                    viewMode === 'read'
-                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <Code2 className="w-3 h-3" />
-                  <span>Code</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('edit')}
-                  className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-[var(--radius-sm)] transition-colors whitespace-nowrap ${
-                    viewMode === 'edit'
-                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <Pencil className="w-3 h-3" />
-                  <span>Edit</span>
-                </button>
-                {hasChanges && (
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('diff')}
-                    className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-[var(--radius-sm)] transition-colors whitespace-nowrap ${
-                      viewMode === 'diff'
-                        ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    <FileDiff className="w-3 h-3" />
-                    <span className="font-mono text-[10px] tabular-nums">
-                      <span style={{ color: 'var(--diff-add-text)' }}>+{diffStats?.added}</span>
-                      {' '}
-                      <span style={{ color: 'var(--diff-del-text)' }}>-{diffStats?.removed}</span>
-                    </span>
-                  </button>
-                )}
                 {canLivePreview && (
                   <button
                     type="button"
@@ -359,9 +462,54 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
                     <span>Preview</span>
                   </button>
                 )}
+                {!isBinaryArtifact && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('read')}
+                      className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-[var(--radius-sm)] transition-colors whitespace-nowrap ${
+                        viewMode === 'read'
+                          ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <Code2 className="w-3 h-3" />
+                      <span>Code</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('edit')}
+                      className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-[var(--radius-sm)] transition-colors whitespace-nowrap ${
+                        viewMode === 'edit'
+                          ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <Pencil className="w-3 h-3" />
+                      <span>Edit</span>
+                    </button>
+                  </>
+                )}
+                {hasChanges && !isBinaryArtifact && (
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('diff')}
+                    className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-[var(--radius-sm)] transition-colors whitespace-nowrap ${
+                      viewMode === 'diff'
+                        ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <FileDiff className="w-3 h-3" />
+                    <span className="font-mono text-[10px] tabular-nums">
+                      <span style={{ color: 'var(--diff-add-text)' }}>+{diffStats?.added}</span>{' '}
+                      <span style={{ color: 'var(--diff-del-text)' }}>-{diffStats?.removed}</span>
+                    </span>
+                  </button>
+                )}
               </div>
 
-              {hasChanges && (
+              {hasChanges && !isBinaryArtifact && (
                 <button
                   type="button"
                   onClick={() => onUpdateArtifact(active.id, { content: baselineContent })}
@@ -372,7 +520,7 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
                 </button>
               )}
 
-              {viewMode === 'read' && (
+              {viewMode === 'read' && !isBinaryArtifact && (
                 <button
                   type="button"
                   onClick={() => setWrap((v) => !v)}
@@ -397,14 +545,20 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
                 <span>Ask AI</span>
               </button>
 
-              <button
-                type="button"
-                onClick={handleCopy}
-                title="Copy content"
-                className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
-              >
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-              </button>
+              {!isBinaryArtifact && (
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  title="Copy content"
+                  className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+                >
+                  {copied ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleDownload}
@@ -424,19 +578,17 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
             </div>
           </div>
 
-          {/* Editor / Diff / Preview body */}
+          {/* Editor / Diff / Rich Preview body */}
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[var(--bg-code)]">
-            {viewMode === 'preview' && active.kind === 'html' ? (
-              <iframe
-                title={active.title}
-                sandbox="allow-scripts"
-                srcDoc={active.content}
-                className="w-full h-full border-0 bg-white"
+            {viewMode === 'preview' && canLivePreview ? (
+              <FileRichPreview
+                path={active.title}
+                content={active.content}
+                dataUrl={active.dataUrl}
+                mimeType={active.mimeType}
+                previewKind={effectivePreviewKind}
+                onOpenCode={!isBinaryArtifact ? () => setViewMode('read') : undefined}
               />
-            ) : viewMode === 'preview' && active.kind === 'markdown' ? (
-              <div className="h-full overflow-y-auto p-6 bg-[var(--bg-canvas)]">
-                <MarkdownRenderer content={active.content} />
-              </div>
             ) : viewMode === 'diff' && hasChanges ? (
               <DiffViewer
                 filePath={active.title}
@@ -445,7 +597,7 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
                 after={active.content}
                 compact
               />
-            ) : viewMode === 'edit' ? (
+            ) : viewMode === 'edit' && !isBinaryArtifact ? (
               <div className="flex-1 flex min-h-0 overflow-hidden font-mono text-[12.5px] leading-[1.65]">
                 <div
                   ref={gutterRef}
@@ -527,8 +679,9 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
           {/* Quiet footer metadata */}
           <div className="px-3.5 py-1.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between text-[11px] font-mono text-[var(--text-muted)] tabular-nums">
             <span>
-              {lines.length} lines · {active.content.length} chars
-              {hasChanges && ' · modified'}
+              {isBinaryArtifact
+                ? active.mimeType || 'Binary asset'
+                : `${lines.length} lines · ${active.content.length} chars${hasChanges ? ' · modified' : ''}`}
             </span>
             <span>{langInfo.label}</span>
           </div>

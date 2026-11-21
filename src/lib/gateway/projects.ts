@@ -35,14 +35,104 @@ export interface ProjectChangeRecord {
   agent?: string;
 }
 
-/** A folder's entries or a file's text inside a project's root. */
+/** A folder's entries or a file's text/binary metadata inside a project's root. */
 export async function getProjectFiles(
   config: GatewayConfig,
   projectId: string,
   path = ''
-): Promise<{ path: string; entries?: ProjectFileEntry[]; content?: string; size?: number; truncated?: boolean }> {
+): Promise<{
+  path: string;
+  entries?: ProjectFileEntry[];
+  content?: string;
+  base64?: string;
+  data_url?: string;
+  mime_type?: string;
+  encoding?: string;
+  size?: number;
+  truncated?: boolean;
+}> {
   const q = path ? `?path=${encodeURIComponent(path)}` : '';
   return gwFetch(config, `/gateway/projects/${encodeURIComponent(projectId)}/files${q}`);
+}
+
+/**
+ * Progressive fetch for binary project files (images, PDFs) from the gateway.
+ * Checks JSON base64/data_url first, then tries raw endpoint variants cleanly without throwing.
+ */
+export async function fetchProjectBinaryDataUrl(
+  config: GatewayConfig,
+  projectId: string,
+  path: string,
+  fallbackMime: string
+): Promise<{ dataUrl?: string; size?: number; error?: string }> {
+  const base = cleanBaseUrl(config.baseUrl);
+  const encodedProject = encodeURIComponent(projectId);
+  const encodedPath = encodeURIComponent(path);
+
+  const blobToDataUrl = (blob: Blob, mimeOverride?: string): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const target =
+        mimeOverride && (!blob.type || blob.type === 'application/octet-stream')
+          ? new Blob([blob], { type: mimeOverride })
+          : blob;
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Failed to decode binary file'));
+      reader.readAsDataURL(target);
+    });
+
+  // Try raw endpoints first so large images don't fail UTF-8 decoding on the gateway
+  const rawUrls = [
+    `${base}/gateway/projects/${encodedProject}/files/raw?path=${encodedPath}`,
+    `${base}/gateway/projects/${encodedProject}/files?path=${encodedPath}&raw=1`,
+  ];
+
+  for (const url of rawUrls) {
+    try {
+      const res = await fetch(url, { headers: buildAdminHeaders(config) });
+      if (!res.ok) continue;
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (ct.includes('application/json')) {
+        const json = await res.json().catch(() => null);
+        if (json?.data_url && typeof json.data_url === 'string') {
+          return { dataUrl: json.data_url, size: json.size };
+        }
+        if (json?.base64 && typeof json.base64 === 'string') {
+          const mime = json.mime_type || fallbackMime;
+          return { dataUrl: `data:${mime};base64,${json.base64}`, size: json.size };
+        }
+        continue;
+      }
+      const blob = await res.blob();
+      if (blob.size > 0) {
+        const dataUrl = await blobToDataUrl(blob, fallbackMime);
+        return { dataUrl, size: blob.size };
+      }
+    } catch {
+      // try next fallback
+    }
+  }
+
+  // Fallback to standard JSON endpoint in case it returns base64 / data_url
+  try {
+    const res = await getProjectFiles(config, projectId, path);
+    if (res.data_url) return { dataUrl: res.data_url, size: res.size };
+    if (res.base64) {
+      const mime = res.mime_type || fallbackMime;
+      return { dataUrl: `data:${mime};base64,${res.base64}`, size: res.size };
+    }
+    if (res.content && res.content.startsWith('data:')) {
+      return { dataUrl: res.content, size: res.size };
+    }
+  } catch (err) {
+    return {
+      error: err instanceof Error ? err.message : 'Binary preview not supported by gateway endpoint',
+    };
+  }
+
+  return {
+    error: 'Gateway did not return binary image/PDF payload for this file. Open a local folder to preview binary assets directly.',
+  };
 }
 
 /**

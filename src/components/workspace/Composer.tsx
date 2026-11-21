@@ -10,6 +10,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Square,
+  Swords,
   Terminal,
   X,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ import {
 } from '../../types/gateway';
 import { ProviderIcon } from '../ProviderIcon';
 import { CustomSelect } from '../CustomSelect';
+import { buildBattlePromptUrl } from '../../lib/battleLink';
 
 
 interface ComposerProps {
@@ -41,6 +43,8 @@ interface ComposerProps {
   onStop: () => void;
   onOpenInspector: () => void;
   onOpenMedia: (initialTab?: 'images' | 'tts' | 'transcribe' | 'protocols') => void;
+  battleUrl?: string;
+  gatewayUrl?: string;
 }
 
 /** Prompt box with model picker, context menu (skills, MCP, team, guardrails), attachments and send/stop. */
@@ -62,6 +66,8 @@ export const Composer: React.FC<ComposerProps> = ({
   onStop: handleStop,
   onOpenInspector,
   onOpenMedia,
+  battleUrl,
+  gatewayUrl,
 }) => {
   const { data: models = [] } = useModels();
   const { data: combos = {} } = useCombos();
@@ -626,6 +632,30 @@ export const Composer: React.FC<ComposerProps> = ({
             >
               <Terminal className="w-4 h-4" />
             </button>
+
+            {/* Deep Link to eay-battle */}
+            <a
+              href={buildBattlePromptUrl({
+                battleUrl,
+                gatewayUrl,
+                prompt:
+                  input.trim() ||
+                  [...session.messages].reverse().find((m) => m.role === 'user')?.content ||
+                  '',
+                model: session.model,
+                mode: session.mode,
+                skills: session.skills,
+                temperature: session.temperature,
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Compare prompt in eay-battle"
+              aria-label="Compare in eay-battle"
+              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-[var(--radius-sm)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors no-underline"
+            >
+              <Swords className="w-3.5 h-3.5 text-[var(--icon-accent)]" />
+              <span className="hidden sm:inline">Battle</span>
+            </a>
           </div>
 
           {/* Send / Stop button */}

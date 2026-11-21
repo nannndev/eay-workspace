@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Copy, PanelRightOpen, Play } from 'lucide-react';
-import { CanvasArtifact } from '../types/gateway';
+import { CanvasArtifact, CanvasArtifactKind } from '../types/gateway';
 import {
   detectCodeBlockLanguage,
   renderSyntaxTokens,
   tokenizeCodeLines,
 } from '../lib/codeHighlighter';
+import { renderFileIcon } from '../lib/fileIcons';
 
 interface MarkdownRendererProps {
   content: string;
@@ -215,18 +216,44 @@ function CodeBlockView({
     window.setTimeout(() => setCopied(false), 1600);
   };
 
-  const canPreview = lang === 'html' || lang === 'svg';
+  const normalizedLang = lang.toLowerCase();
+  const canPreview =
+    normalizedLang === 'html' ||
+    normalizedLang === 'svg' ||
+    normalizedLang === 'csv' ||
+    normalizedLang === 'tsv';
   const defaultTitle =
     hint ||
-    (lang === 'html'
+    (normalizedLang === 'html'
       ? 'index.html'
-      : lang === 'tsx'
+      : normalizedLang === 'svg'
+      ? 'graphic.svg'
+      : normalizedLang === 'csv'
+      ? 'data.csv'
+      : normalizedLang === 'tsv'
+      ? 'data.tsv'
+      : normalizedLang === 'json' || normalizedLang === 'jsonc'
+      ? 'data.json'
+      : normalizedLang === 'tsx'
       ? 'Component.tsx'
-      : lang === 'ts'
+      : normalizedLang === 'ts'
       ? 'module.ts'
-      : lang === 'md' || lang === 'markdown'
+      : normalizedLang === 'md' || normalizedLang === 'markdown'
       ? 'notes.md'
-      : `snippet.${lang || 'txt'}`);
+      : `snippet.${normalizedLang || 'txt'}`);
+
+  const artifactKind: CanvasArtifactKind =
+    normalizedLang === 'svg'
+      ? 'svg'
+      : normalizedLang === 'csv' || normalizedLang === 'tsv'
+      ? 'csv'
+      : normalizedLang === 'html'
+      ? 'html'
+      : normalizedLang === 'json' || normalizedLang === 'jsonc'
+      ? 'json'
+      : normalizedLang === 'md' || normalizedLang === 'markdown'
+      ? 'markdown'
+      : 'code';
 
   const langInfo = useMemo(
     () => detectCodeBlockLanguage(lang || hint || 'text', code),
@@ -244,6 +271,7 @@ function CodeBlockView({
     <div className="code-block-frame my-3 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-code)] overflow-hidden">
       <div className="code-block-header flex items-center justify-between gap-3 px-3.5 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
         <div className="flex items-center gap-2 min-w-0 text-xs font-mono text-[var(--text-muted)]">
+          {renderFileIcon(defaultTitle, 'w-3.5 h-3.5 shrink-0')}
           <span className="truncate font-medium text-[var(--text-primary)]">
             {hint || langInfo.label}
           </span>
@@ -265,11 +293,7 @@ function CodeBlockView({
                   title: defaultTitle,
                   language: lang || langInfo.id || 'text',
                   content: code,
-                  kind: canPreview
-                    ? 'html'
-                    : lang === 'md' || lang === 'markdown'
-                    ? 'markdown'
-                    : 'code',
+                  kind: artifactKind,
                 })
               }
               className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors whitespace-nowrap shrink-0"
