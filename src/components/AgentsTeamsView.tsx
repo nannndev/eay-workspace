@@ -1,12 +1,27 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useGateway } from '../hooks/useGatewayConnection';
-import { useAgents, useTeams, useSkills, useMcpServers, useProjects, useUsageLogs, useAnalytics, useSubagentTree } from '../hooks/gatewayQueries';
+import {
+  useAgents,
+  useTeams,
+  useSkills,
+  useMcpServers,
+  useProjects,
+  useUsageLogs,
+  useAnalytics,
+  useSubagentTree,
+  useModels,
+  useCombos,
+  useProviders,
+} from '../hooks/gatewayQueries';
 import {
   Bot,
+  ChevronDown,
   Crown,
   MessageSquarePlus,
   Pencil,
+  Play,
   Plus,
+  Search,
   Shield,
   Sparkles,
   Trash2,
@@ -15,14 +30,16 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { GatewayAgent, GatewaySkill, ToolPolicy } from '../types/gateway';
+import { GatewayAgent, GatewaySkill, GatewayTeam, ToolPolicy } from '../types/gateway';
 import { GatewayAgentStats } from './GatewayAgentStats';
+import { GatewayModelCombobox } from './agents/GatewayModelCombobox';
 import {
   deleteAgent,
   deleteSkill,
   deleteTeam,
   linkTeamToProject,
   saveTeam,
+  spawnSubagent,
   toggleSkill,
   upsertAgent,
   upsertSkill,
@@ -53,9 +70,18 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
   const { data: usageLogs = [] } = useUsageLogs();
   const { data: analytics = null } = useAnalytics();
   const { data: subagentTree = [] } = useSubagentTree();
+  const { data: models = [] } = useModels();
+  const { data: combos = {} } = useCombos();
+  const { data: providers = [] } = useProviders();
   const [tab, setTab] = useState<'agents' | 'teams' | 'skills'>('agents');
+  const [agentSearch, setAgentSearch] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // Quick background run state per agent card
+  const [runningAgentName, setRunningAgentName] = useState<string | null>(null);
+  const [runPrompt, setRunPrompt] = useState('');
+  const [dispatchingRun, setDispatchingRun] = useState(false);
 
   // Agent form state
   const [editingAgentName, setEditingAgentName] = useState<string | null>(null);
@@ -64,14 +90,19 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
   const [agentModel, setAgentModel] = useState('auto');
   const [agentPersonality, setAgentPersonality] = useState('');
   const [agentTemp, setAgentTemp] = useState(0.3);
+  const [agentMaxTokens, setAgentMaxTokens] = useState('');
   const [agentSkills, setAgentSkills] = useState<string[]>([]);
   const [agentMcp, setAgentMcp] = useState<string[]>([]);
   const [policyMode, setPolicyMode] = useState<NonNullable<ToolPolicy['mode']>>('all');
   const [policyApproval, setPolicyApproval] =
     useState<NonNullable<ToolPolicy['approval']>>('auto');
   const [maxSubagents, setMaxSubagents] = useState(0);
+  const [policyAllow, setPolicyAllow] = useState('');
+  const [policyDeny, setPolicyDeny] = useState('');
+  const [advancedPolicyOpen, setAdvancedPolicyOpen] = useState(false);
 
   // Team form state
+  const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
   const [teamName, setTeamName] = useState('');
   const [teamLead, setTeamLead] = useState('');
   const [teamMembers, setTeamMembers] = useState<string[]>([]);
@@ -82,6 +113,17 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
   const [skillDesc, setSkillDesc] = useState('');
   const [skillPrompt, setSkillPrompt] = useState('');
 
+  const filteredAgents = useMemo(() => {
+    const q = agentSearch.trim().toLowerCase();
+    if (!q) return agents;
+    return agents.filter(
+      (ag) =>
+        ag.name.toLowerCase().includes(q) ||
+        ag.model.toLowerCase().includes(q) ||
+        (ag.description || '').toLowerCase().includes(q)
+    );
+  }, [agents, agentSearch]);
+
   const resetAgentForm = () => {
     setEditingAgentName(null);
     setAgentName('');
@@ -89,11 +131,15 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
     setAgentModel('auto');
     setAgentPersonality('');
     setAgentTemp(0.3);
+    setAgentMaxTokens('');
     setAgentSkills([]);
     setAgentMcp([]);
     setPolicyMode('all');
     setPolicyApproval('auto');
     setMaxSubagents(0);
+    setPolicyAllow('');
+    setPolicyDeny('');
+    setAdvancedPolicyOpen(false);
   };
 
   const loadAgentIntoForm = (ag: GatewayAgent) => {
@@ -103,11 +149,31 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
     setAgentModel(ag.model || 'auto');
     setAgentPersonality(ag.personality || '');
     setAgentTemp(ag.temperature ?? 0.3);
+    setAgentMaxTokens(ag.max_tokens ? String(ag.max_tokens) : '');
     setAgentSkills(ag.skills || []);
     setAgentMcp(ag.mcp || []);
     setPolicyMode(ag.tool_policy?.mode || 'all');
     setPolicyApproval(ag.tool_policy?.approval || 'auto');
     setMaxSubagents(ag.tool_policy?.max_subagents ?? 0);
+    const allowStr = (ag.tool_policy?.allow || []).join(', ');
+    const denyStr = (ag.tool_policy?.deny || []).join(', ');
+    setPolicyAllow(allowStr);
+    setPolicyDeny(denyStr);
+    setAdvancedPolicyOpen(Boolean(allowStr || denyStr));
+  };
+
+  const resetTeamForm = () => {
+    setEditingTeamId(null);
+    setTeamName('');
+    setTeamLead('');
+    setTeamMembers([]);
+  };
+
+  const loadTeamIntoForm = (tm: GatewayTeam) => {
+    setEditingTeamId(tm.id);
+    setTeamName(tm.name);
+    setTeamLead(tm.lead);
+    setTeamMembers(tm.members);
   };
 
   const applyAgentTemplate = (preset: {
@@ -149,27 +215,67 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
     setBusy(true);
     setStatusMsg('');
     try {
+      const allowList = policyAllow
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const denyList = policyDeny
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const parsedMaxTokens = agentMaxTokens.trim() ? Number(agentMaxTokens) : undefined;
       await upsertAgent(config, {
         name: agentName.trim(),
         description: agentDesc.trim() || undefined,
         model: agentModel.trim() || 'auto',
         personality: agentPersonality.trim() || undefined,
         temperature: agentTemp,
+        max_tokens:
+          parsedMaxTokens && Number.isFinite(parsedMaxTokens) && parsedMaxTokens > 0
+            ? parsedMaxTokens
+            : undefined,
         skills: agentSkills,
         mcp: agentMcp,
         tool_policy: {
           mode: policyMode,
           approval: policyApproval,
           max_subagents: maxSubagents,
+          ...(allowList.length > 0 ? { allow: allowList } : {}),
+          ...(denyList.length > 0 ? { deny: denyList } : {}),
         },
       });
+      const savedName = editingAgentName;
       resetAgentForm();
       await onRefresh();
-      setStatusMsg(editingAgentName ? `Updated agent/${editingAgentName}.` : 'Agent profile saved.');
+      setStatusMsg(savedName ? `Updated agent/${savedName}.` : 'Agent profile saved.');
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : 'Failed to save agent.');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleDispatchWorker = async (e: React.FormEvent, ag: GatewayAgent) => {
+    e.preventDefault();
+    if (!runPrompt.trim() || !isConnected) return;
+    setDispatchingRun(true);
+    setStatusMsg('');
+    try {
+      await spawnSubagent(config, {
+        role: ag.name,
+        model: `agent/${ag.name}`,
+        prompt: runPrompt.trim(),
+        skills: ag.skills,
+        mcp: ag.mcp,
+      });
+      setRunPrompt('');
+      setRunningAgentName(null);
+      await onRefresh();
+      setStatusMsg(`Dispatched background worker for agent/${ag.name}. Watch live progress in Agent Tree.`);
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : 'Failed to dispatch background worker.');
+    } finally {
+      setDispatchingRun(false);
     }
   };
 
@@ -180,15 +286,15 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
     setStatusMsg('');
     try {
       await saveTeam(config, {
+        ...(editingTeamId ? { id: editingTeamId } : {}),
         name: teamName.trim(),
-        lead: teamLead || teamMembers[0],
+        lead: teamLead && teamMembers.includes(teamLead) ? teamLead : teamMembers[0],
         members: teamMembers,
       });
-      setTeamName('');
-      setTeamLead('');
-      setTeamMembers([]);
+      const wasEditing = Boolean(editingTeamId);
+      resetTeamForm();
       await onRefresh();
-      setStatusMsg('Team roster saved.');
+      setStatusMsg(wasEditing ? 'Team roster updated.' : 'Team roster saved.');
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : 'Failed to save team.');
     } finally {
@@ -307,6 +413,28 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* List */}
               <div className="lg:col-span-7 space-y-3">
+              {agents.length > 3 && (
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={agentSearch}
+                    onChange={(e) => setAgentSearch(e.target.value)}
+                    placeholder="Filter agents by name, model, or description..."
+                    className="w-full pl-9 pr-8 py-2 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)]"
+                  />
+                  {agentSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setAgentSearch('')}
+                      aria-label="Clear agent search"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              )}
               {agents.length === 0 ? (
                 <div className="p-7 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-center space-y-4">
                   <div>
@@ -362,9 +490,14 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                     ))}
                   </div>
                 </div>
+              ) : filteredAgents.length === 0 ? (
+                <div className="p-6 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-center text-xs text-[var(--text-muted)]">
+                  No agents match &ldquo;{agentSearch}&rdquo;.
+                </div>
               ) : (
-                agents.map((ag) => {
+                filteredAgents.map((ag) => {
                   const isEditing = editingAgentName === ag.name;
+                  const isRunningBox = runningAgentName === ag.name;
                   return (
                   <div
                     key={ag.name}
@@ -415,6 +548,23 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                         >
                           <MessageSquarePlus className="w-3.5 h-3.5" />
                           <span>Chat</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!isConnected}
+                          onClick={() => {
+                            setRunningAgentName(isRunningBox ? null : ag.name);
+                            setRunPrompt('');
+                          }}
+                          title="Dispatch background worker run via POST /gateway/subagents"
+                          className={`inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] border transition-colors whitespace-nowrap disabled:opacity-40 cursor-pointer ${
+                            isRunningBox
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <Play className="w-3 h-3" />
+                          <span>Run</span>
                         </button>
                         <button
                           type="button"
@@ -473,6 +623,40 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                       </div>
                     )}
 
+                    {isRunningBox && (
+                      <form
+                        onSubmit={(e) => handleDispatchWorker(e, ag)}
+                        className="p-3 rounded-[var(--radius-sm)] border border-[var(--accent)]/40 bg-[var(--bg-canvas)] space-y-2"
+                      >
+                        <div className="flex items-center justify-between text-[11px] font-mono text-[var(--text-secondary)]">
+                          <span>Dispatch background worker · agent/{ag.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => setRunningAgentName(null)}
+                            className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={runPrompt}
+                            onChange={(e) => setRunPrompt(e.target.value)}
+                            placeholder={`Give agent/${ag.name} a background task...`}
+                            className="flex-1 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                          />
+                          <button
+                            type="submit"
+                            disabled={!runPrompt.trim() || dispatchingRun}
+                            className="px-3 py-1.5 text-xs font-semibold rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] disabled:opacity-40 whitespace-nowrap cursor-pointer"
+                          >
+                            {dispatchingRun ? 'Running...' : 'Dispatch'}
+                          </button>
+                        </div>
+                      </form>
+                    )}
+
                     {/* Per-Agent Performance Metrics */}
                     <GatewayAgentStats
                       variant="card"
@@ -512,25 +696,32 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-[var(--text-secondary)] mb-1">Name</label>
+                  <label className="flex items-center justify-between text-xs text-[var(--text-secondary)] mb-1">
+                    <span>Name</span>
+                    {editingAgentName && (
+                      <span className="text-[10px] font-mono text-[var(--text-muted)]">locked</span>
+                    )}
+                  </label>
                   <input
                     type="text"
                     value={agentName}
+                    disabled={Boolean(editingAgentName)}
                     onChange={(e) => setAgentName(e.target.value)}
                     placeholder="researcher"
-                    className="w-full px-3 py-2 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                    className="w-full px-3 py-2 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)] disabled:opacity-60 disabled:cursor-not-allowed"
                   />
                 </div>
                 <div>
                   <label className="block text-xs text-[var(--text-secondary)] mb-1">Model ID</label>
-                  <input
-                    type="text"
+                  <GatewayModelCombobox
                     value={agentModel}
-                    onChange={(e) => setAgentModel(e.target.value)}
-                    placeholder="auto/coding"
-                    className="w-full px-3 py-2 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                    onChange={setAgentModel}
+                    models={models}
+                    combos={combos}
+                    providers={providers}
+                    isConnected={isConnected}
                   />
                 </div>
               </div>
@@ -561,7 +752,7 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
                     Tool Mode
@@ -571,7 +762,7 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                     onChange={(e) =>
                       setPolicyMode(e.target.value as NonNullable<ToolPolicy['mode']>)
                     }
-                    className="w-full px-2 py-1.5 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
+                    className="w-full px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
                   >
                     <option value="all">all</option>
                     <option value="read_only">read_only</option>
@@ -580,20 +771,23 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                 </div>
                 <div>
                   <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
-                    Approval
+                    Approval Gate
                   </label>
                   <select
                     value={policyApproval}
                     onChange={(e) =>
                       setPolicyApproval(e.target.value as NonNullable<ToolPolicy['approval']>)
                     }
-                    className="w-full px-2 py-1.5 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
+                    className="w-full px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
                   >
                     <option value="auto">auto</option>
                     <option value="manual_for_writes">manual_for_writes</option>
                     <option value="manual">manual</option>
                   </select>
                 </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
                 <div>
                   <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
                     Max Subagents
@@ -604,12 +798,9 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                     max={8}
                     value={maxSubagents}
                     onChange={(e) => setMaxSubagents(Number(e.target.value))}
-                    className="w-full px-2 py-1.5 text-xs font-mono tabular-nums rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
+                    className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
                   />
                 </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
                     Temperature
@@ -621,13 +812,70 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                     step={0.1}
                     value={agentTemp}
                     onChange={(e) => setAgentTemp(Number(e.target.value))}
-                    className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
+                    className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
-                    MCP Servers
+                    Max Tokens
                   </label>
+                  <input
+                    type="number"
+                    min={128}
+                    step={256}
+                    value={agentMaxTokens}
+                    onChange={(e) => setAgentMaxTokens(e.target.value)}
+                    placeholder="auto"
+                    className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setAdvancedPolicyOpen((v) => !v)}
+                  className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                >
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform ${advancedPolicyOpen ? 'rotate-180' : ''}`}
+                  />
+                  <span>Advanced Tool Allow / Deny Patterns</span>
+                </button>
+                {advancedPolicyOpen && (
+                  <div className="grid grid-cols-2 gap-2.5 mt-2">
+                    <div>
+                      <label className="block text-[10px] font-mono text-[var(--text-muted)] mb-1">
+                        allow (comma-separated globs)
+                      </label>
+                      <input
+                        type="text"
+                        value={policyAllow}
+                        onChange={(e) => setPolicyAllow(e.target.value)}
+                        placeholder="github/*, docs/*"
+                        className="w-full px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-mono text-[var(--text-muted)] mb-1">
+                        deny (comma-separated globs)
+                      </label>
+                      <input
+                        type="text"
+                        value={policyDeny}
+                        onChange={(e) => setPolicyDeny(e.target.value)}
+                        placeholder="*delete*, *drop*"
+                        className="w-full px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-[11px] text-[var(--text-secondary)] mb-1.5">
+                  MCP Servers
+                </label>
                   {mcpServers.length > 0 ? (
                     <div className="flex flex-wrap gap-1.5 pt-0.5">
                       {mcpServers.map((m) => {
@@ -668,7 +916,6 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                       className="w-full px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
                     />
                   )}
-                </div>
               </div>
 
               {skills.length > 0 && (
@@ -764,23 +1011,37 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                           })}
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => onLaunchAgentSession(`agent/${tm.lead}`, tm.id)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 transition-opacity whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
                         >
                           <MessageSquarePlus className="w-3.5 h-3.5" />
                           <span>Open Team Session</span>
                         </button>
                         <button
                           type="button"
+                          onClick={() => loadTeamIntoForm(tm)}
+                          aria-label={`Edit team ${tm.name}`}
+                          title="Edit team roster"
+                          className={`p-1.5 rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
+                            editingTeamId === tm.id
+                              ? 'text-[var(--accent)] bg-[var(--accent-soft)]'
+                              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                          }`}
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={async () => {
                             await deleteTeam(config, tm.id);
+                            if (editingTeamId === tm.id) resetTeamForm();
                             await onRefresh();
                           }}
                           aria-label={`Delete team ${tm.name}`}
-                          className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-red-400 hover:bg-[var(--bg-hover)]"
+                          className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-red-400 hover:bg-[var(--bg-hover)] cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -827,8 +1088,20 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
               onSubmit={handleSaveTeam}
               className="lg:col-span-5 p-5 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-4"
             >
-              <div className="text-sm font-semibold text-[var(--text-primary)]">
-                Assemble Team Roster
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-sm font-semibold text-[var(--text-primary)]">
+                  {editingTeamId ? `Edit Roster (${editingTeamId})` : 'Assemble Team Roster'}
+                </div>
+                {editingTeamId && (
+                  <button
+                    type="button"
+                    onClick={resetTeamForm}
+                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                    <span>Cancel</span>
+                  </button>
+                )}
               </div>
               <div>
                 <label className="block text-xs text-[var(--text-secondary)] mb-1">

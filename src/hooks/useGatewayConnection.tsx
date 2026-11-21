@@ -97,13 +97,21 @@ export function GatewayProvider({ children }: { children: React.ReactNode }) {
           latencyMs: evt.meta.duration_ms,
           status: 'ok',
           source: 'sse',
-          agent: evt.agent,
+          agent: evt.agent || undefined,
         });
       }
       if (evt.phase === 'awaiting_approval' || evt.phase === 'approved' || evt.phase === 'denied') {
         queryClient.invalidateQueries({ queryKey: gwKey(config, 'approvals') });
       }
-      if (evt.phase === 'completed' || evt.phase === 'failed' || evt.phase === 'cancelled') {
+      if (
+        evt.phase === 'queued' ||
+        evt.phase === 'completed' ||
+        evt.phase === 'failed' ||
+        evt.phase === 'cancelled' ||
+        evt.phase === 'awaiting_approval' ||
+        evt.tool === 'eay_delegate' ||
+        evt.meta?.tool === 'eay_delegate'
+      ) {
         queryClient.invalidateQueries({ queryKey: gwKey(config, 'subagentTree') });
       }
     });

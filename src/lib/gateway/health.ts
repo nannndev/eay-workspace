@@ -62,6 +62,21 @@ export async function listModels(config: GatewayConfig): Promise<GatewayModel[]>
   return Array.isArray(data?.data) ? data.data : [];
 }
 
+export function normalizeGatewayEvent(evt: GatewayEvent): GatewayEvent {
+  const runId = evt.run_id || evt.id;
+  const model = evt.model || evt.target || undefined;
+  const meta =
+    evt.tool && !evt.meta?.tool
+      ? { ...(evt.meta || {}), tool: evt.tool }
+      : evt.meta;
+  return {
+    ...evt,
+    run_id: runId,
+    model,
+    meta,
+  };
+}
+
 // SSE subscription to GET /gateway/events
 export function subscribeGatewayEvents(
   config: GatewayConfig,
@@ -102,7 +117,7 @@ export function subscribeGatewayEvents(
           const dataStr = line.slice(5).trim();
           if (!dataStr || dataStr === '[DONE]') continue;
           try {
-            const evt = JSON.parse(dataStr) as GatewayEvent;
+            const evt = normalizeGatewayEvent(JSON.parse(dataStr) as GatewayEvent);
             onEvent(evt);
           } catch {
             // Skip malformed event frames

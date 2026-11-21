@@ -613,32 +613,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       }
     );
 
-    // Workspace mode quick-switchers
-    (['vibe', 'research', 'writing', 'general'] as WorkspaceMode[]).forEach((mode) => {
-      items.push({
-        id: `mode:${mode}`,
-        title: `Switch Workspace Mode → ${MODE_LABELS[mode]}`,
-        subtitle: `Set active thread mode to ${MODE_LABELS[mode]}`,
-        category: 'Quick Settings',
-        scope: 'settings',
-        keywords: ['mode', 'workspace', mode, MODE_LABELS[mode].toLowerCase()],
-        icon: <Sparkles className="w-4 h-4" />,
-        rightText: activeSession.mode === mode ? 'Active' : undefined,
-        isActive: activeSession.mode === mode,
-        onSelect: () => {
-          onUpdateActiveSession((prev) => ({
-            ...prev,
-            mode,
-            reasoningEffort:
-              mode === 'research' && prev.reasoningEffort === 'off'
-                ? 'high'
-                : prev.reasoningEffort,
-          }));
-          onNavigate('workspace');
-        },
-      });
-    });
-
     // 7. Built-in & Custom Themes
     [...BUILTIN_THEMES, ...customThemes].forEach((theme) => {
       items.push({

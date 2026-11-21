@@ -5,6 +5,7 @@ import {
   GatewaySubagentRun,
 } from '../../types/gateway';
 import { gwFetch } from './http';
+import { normalizeGatewayEvent } from './health';
 
 export async function spawnSubagent(
   config: GatewayConfig,
@@ -31,7 +32,10 @@ export async function getActivitySnapshot(
     config,
     '/gateway/activity'
   );
-  return { events: data.events || [], subagents: data.subagents || [] };
+  const events = (data.events || [])
+    .map(normalizeGatewayEvent)
+    .sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  return { events, subagents: data.subagents || [] };
 }
 
 export async function getSubagentTree(config: GatewayConfig): Promise<GatewaySubagentRun[]> {

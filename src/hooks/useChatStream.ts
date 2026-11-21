@@ -7,7 +7,7 @@ import {
   WorkspaceSession,
 } from '../types/gateway';
 import { streamChatCompletion } from '../lib/gatewayClient';
-import { extractArtifactsFromMarkdown, getModeSystemPrompt } from '../lib/workspaceStore';
+import { extractArtifactsFromMarkdown } from '../lib/workspaceStore';
 
 type SessionUpdater = (updater: (prev: WorkspaceSession) => WorkspaceSession) => void;
 
@@ -81,13 +81,11 @@ export function useChatStream(config: GatewayConfig, onUpdateSession: SessionUpd
       const controller = new AbortController();
       abortRef.current = controller;
 
-      const sysPrompt = getModeSystemPrompt(session.mode);
-      const history = [...baseMessages, userMsg].map((m) => ({
+      const messages = [...baseMessages, userMsg].map((m) => ({
         role: m.role,
         content: m.content,
         attachments: m.attachments,
       }));
-      const messages = sysPrompt ? [{ role: 'system' as const, content: sysPrompt }, ...history] : history;
 
       let content = '';
       let reasoning = '';
@@ -119,7 +117,7 @@ export function useChatStream(config: GatewayConfig, onUpdateSession: SessionUpd
         });
 
         const durationMs = elapsed();
-        const extracted = session.mode === 'vibe' ? extractArtifactsFromMarkdown(content) : [];
+        const extracted = extractArtifactsFromMarkdown(content);
         onUpdateSession((prev) => {
           const art: CanvasArtifact | null = extracted[0]
             ? { ...extracted[0], id: `art_${Math.random().toString(36).slice(2, 9)}`, updatedAt: Date.now() }

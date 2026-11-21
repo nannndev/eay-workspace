@@ -14,13 +14,17 @@ import {
 } from 'lucide-react';
 import {
   CanvasArtifact,
+  GatewayApproval,
+  GatewayEvent,
+  GatewaySubagentRun,
+  GatewayTeam,
   WorkspaceMessage,
   WorkspaceMode,
   WorkspaceSession,
 } from '../../types/gateway';
-import type { GatewayEvent } from '../../types/gateway';
 import { MarkdownRenderer } from '../MarkdownRenderer';
 import { EayLogo } from '../EayLogo';
+import { LiveRunActivityPanel } from './LiveRunActivityPanel';
 
 
 const MODE_STARTERS: Record<
@@ -161,6 +165,11 @@ interface MessageListProps {
   isTerminal: boolean;
   containerWidthClass: string;
   activeRunEvents: GatewayEvent[];
+  eventsByRunId?: Map<string, GatewayEvent[]>;
+  subagentsByRunId?: Map<string, GatewaySubagentRun[]>;
+  activeRunApprovals?: GatewayApproval[];
+  activeTeam?: GatewayTeam | null;
+  onAnswerApproval?: (approvalId: string, approve: boolean) => Promise<void> | void;
   messagesEndRef: React.RefObject<HTMLDivElement | null>;
   /** Put a starter prompt in the composer. */
   onPickStarter: (prompt: string) => void;
@@ -179,6 +188,11 @@ export const MessageList: React.FC<MessageListProps> = ({
   isTerminal,
   containerWidthClass,
   activeRunEvents,
+  eventsByRunId,
+  subagentsByRunId,
+  activeRunApprovals = [],
+  activeTeam = null,
+  onAnswerApproval,
   messagesEndRef,
   onPickStarter,
   onOpenArtifact: handleOpenArtifact,
@@ -442,26 +456,28 @@ export const MessageList: React.FC<MessageListProps> = ({
                   )}
                 </div>
 
-                {/* Live gateway phase events for active run */}
-                {streamingThis && activeRunEvents.length > 0 && (
-                  <div className="px-3 py-2 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-1 text-xs font-mono text-[var(--text-secondary)]">
-                    {activeRunEvents.map((ev, ei) => (
-                      <div key={ei} className="flex items-center justify-between gap-2">
-                        <span className="truncate">
-                          {ev.phase}
-                          {ev.meta?.tool ? ` · ${ev.meta.tool}` : ''}
-                          {ev.meta?.file ? ` · ${ev.meta.file}` : ''}
-                          {ev.provider ? ` · ${ev.provider}` : ''}
-                        </span>
-                        {ev.meta?.duration_ms ? (
-                          <span className="text-[var(--text-muted)] tabular-nums shrink-0">
-                            {ev.meta.duration_ms}ms
-                          </span>
-                        ) : null}
-                      </div>
-                    ))}
-                  </div>
-                )}
+                {/* Live & historical gateway execution activity (single, agent, or team) */}
+                {(() => {
+                  const runEvents =
+                    (msg.runId && eventsByRunId?.get(msg.runId)) ||
+                    (streamingThis ? activeRunEvents : []);
+                  const runSubagents = (msg.runId && subagentsByRunId?.get(msg.runId)) || [];
+                  const runApprovals = streamingThis ? activeRunApprovals : [];
+                  return (
+                    <LiveRunActivityPanel
+                      model={msg.model || session.model}
+                      isStreaming={streamingThis}
+                      hasContent={Boolean(msg.content)}
+                      startedAtMs={msg.createdAt}
+                      durationMs={msg.durationMs}
+                      events={runEvents}
+                      subagents={runSubagents}
+                      approvals={runApprovals}
+                      team={activeTeam}
+                      onAnswerApproval={onAnswerApproval}
+                    />
+                  );
+                })()}
 
                 {/* Collapsible reasoning block */}
                 {msg.reasoning && (
@@ -482,9 +498,9 @@ export const MessageList: React.FC<MessageListProps> = ({
                     content={msg.content}
                     onOpenArtifact={handleOpenArtifact}
                   />
-                ) : streamingThis ? (
+                ) : !streamingThis ? (
                   <div className="text-xs font-mono text-[var(--text-muted)]">
-                    Waiting for upstream stream...
+                    Run finished without text output.
                   </div>
                 ) : null}
               </motion.article>

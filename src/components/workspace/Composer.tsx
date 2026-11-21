@@ -171,7 +171,7 @@ export const Composer: React.FC<ComposerProps> = ({
           </button>
         </div>
       )}
-      <div className="rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] focus-within:border-[var(--accent)] transition-colors">
+      <div className="rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] focus-within:border-[var(--accent)]/50 transition-colors">
         {/* Terminal Mode Command Header Line */}
         {isTerminal && (
           <div className="px-4 pt-2.5 pb-0.5 flex items-center justify-between gap-2 text-[11px] font-mono text-[var(--text-muted)]">

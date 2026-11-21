@@ -1,11 +1,10 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Command, FolderOpen, Palette, PanelLeftOpen, PanelRightClose, PanelRightOpen } from 'lucide-react';
-import { NavSection, WorkspaceMode } from '../../types/gateway';
+import { NavSection } from '../../types/gateway';
 import { AppearancePreferences, ThemeTransitionPattern, WorkspaceTheme } from '../../types/theme';
 import { EayLogo } from '../EayLogo';
 import { ThemeSwitcherDropdown } from '../ThemeSwitcherDropdown';
-import { MODE_LABELS, WORKSPACE_MODES } from './modes';
 
 const SECTION_TITLES: Record<Exclude<NavSection, 'workspace'>, string> = {
   agents: 'Agents & Teams',
@@ -29,8 +28,6 @@ interface AppTopBarProps {
   isTerminal: boolean;
   projectName?: string;
   sessionTitle: string;
-  sessionMode: WorkspaceMode;
-  onChangeMode: (mode: WorkspaceMode) => void;
   artifactCount: number;
   showCanvas: boolean;
   onToggleCanvas: () => void;
@@ -87,35 +84,6 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
           </span>
         </div>
       </div>
-
-      {/* Mode selector (workspace only) */}
-      {navSection === 'workspace' ? (
-        <div className="hidden md:flex items-center gap-1 p-1 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] shrink-0">
-          {WORKSPACE_MODES.map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => props.onChangeMode(m)}
-              className={`relative px-3 py-1 text-xs font-medium rounded-[var(--radius-sm)] transition-colors whitespace-nowrap shrink-0 ${
-                props.sessionMode === m
-                  ? 'text-[var(--text-primary)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              {props.sessionMode === m && (
-                <motion.span
-                  layoutId="workspace-mode-indicator"
-                  transition={{ type: 'spring', stiffness: 440, damping: 34 }}
-                  className="absolute inset-0 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)]"
-                />
-              )}
-              <span className="relative z-10">{MODE_LABELS[m]}</span>
-            </button>
-          ))}
-        </div>
-      ) : (
-        <div />
-      )}
 
       {/* Actions */}
       <div className="flex items-center gap-2 shrink-0">

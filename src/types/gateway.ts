@@ -253,11 +253,14 @@ export interface GatewayMcpCallResult {
 export interface GatewayEvent {
   id?: string;
   run_id?: string;
+  parent_id?: string | null;
   ts?: number;
   phase: string;
-  agent?: string;
+  agent?: string | null;
   provider?: string;
   model?: string;
+  target?: string | null;
+  tool?: string | null;
   message?: string;
   meta?: {
     action?: string;

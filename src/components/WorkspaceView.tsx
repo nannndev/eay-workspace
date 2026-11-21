@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useGateway } from '../hooks/useGatewayConnection';
-import { useApprovals } from '../hooks/gatewayQueries';
+import { useApprovals, useSubagentTree, useTeams } from '../hooks/gatewayQueries';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertCircle,
@@ -21,7 +21,6 @@ import {
   answerApproval,
   buildChatRequestSpec,
 } from '../lib/gatewayClient';
-import { getModeSystemPrompt } from '../lib/workspaceStore';
 import { useChatStream } from '../hooks/useChatStream';
 import { MessageList } from './workspace/MessageList';
 import { Composer } from './workspace/Composer';
@@ -52,6 +51,8 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
 }) => {
   const { config, health, liveEvents } = useGateway();
   const { data: approvals = [], refetch: refetchApprovals } = useApprovals();
+  const { data: subagentTree = [] } = useSubagentTree();
+  const { data: teams = [] } = useTeams();
   const onRefreshApprovals = () => void refetchApprovals();
   const chat = useChatStream(config, onUpdateSession);
   const { isStreaming, activeRunId } = chat;
@@ -300,20 +301,142 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
     });
   };
 
-  const activeRunEvents = useMemo(() => {
-    if (!activeRunId) return [];
-    return liveEvents.filter((e) => e.run_id === activeRunId).slice(-6);
-  }, [liveEvents, activeRunId]);
+  const activeTeam = useMemo(
+    () => (session.teamId ? teams.find((t) => t.id === session.teamId) || null : null),
+    [session.teamId, teams]
+  );
+
+  // Group live gateway events & subagent trees by each assistant message's runId (including child subagents)
+  const { eventsByRunId, subagentsByRunId, activeLineageIds } = useMemo(() => {
+    const evMap = new Map<string, typeof liveEvents>();
+    const subMap = new Map<string, typeof subagentTree>();
+
+    // Collect runIds present in this session + activeRunId
+    const rootRunIds = new Set<string>();
+    if (activeRunId) rootRunIds.add(activeRunId);
+    for (const m of session.messages) {
+      if (m.runId) rootRunIds.add(m.runId);
+    }
+
+    // Build parent -> children map from both subagentTree and liveEvents
+    const childrenByParent = new Map<string, Set<string>>();
+    const addLink = (parent: string | null | undefined, child: string | null | undefined) => {
+      if (!parent || !child) return;
+      const s = childrenByParent.get(parent) || new Set<string>();
+      s.add(child);
+      childrenByParent.set(parent, s);
+    };
+
+    const walkSub = (runs: typeof subagentTree) => {
+      for (const r of runs) {
+        addLink(r.parent_id, r.id);
+        if (r.children?.length) {
+          for (const c of r.children) addLink(r.id, c.id);
+          walkSub(r.children);
+        }
+      }
+    };
+    walkSub(subagentTree);
+
+    for (const ev of liveEvents) {
+      const rid = ev.run_id || ev.id;
+      addLink(ev.parent_id, rid);
+    }
+
+    const collectLineage = (rootId: string): Set<string> => {
+      const ids = new Set<string>([rootId]);
+      const queue = [rootId];
+      while (queue.length > 0) {
+        const cur = queue.shift()!;
+        const kids = childrenByParent.get(cur);
+        if (!kids) continue;
+        for (const k of kids) {
+          if (!ids.has(k)) {
+            ids.add(k);
+            queue.push(k);
+          }
+        }
+      }
+      return ids;
+    };
+
+    // Index subagent tree nodes by parent_id or root id
+    const findSubagentsFor = (lineage: Set<string>): typeof subagentTree => {
+      const matched: typeof subagentTree = [];
+      const seen = new Set<string>();
+      const walk = (runs: typeof subagentTree) => {
+        for (const r of runs) {
+          if (seen.has(r.id)) continue;
+          if (lineage.has(r.id) || (r.parent_id && lineage.has(r.parent_id))) {
+            // If r itself is the root chat run, include its children as workers; otherwise include r
+            if (r.id === activeRunId || rootRunIds.has(r.id)) {
+              if (r.children?.length) {
+                for (const c of r.children) {
+                  if (!seen.has(c.id)) {
+                    seen.add(c.id);
+                    matched.push(c);
+                  }
+                }
+              }
+            } else {
+              seen.add(r.id);
+              matched.push(r);
+            }
+          } else if (r.children?.length) {
+            walk(r.children);
+          }
+        }
+      };
+      walk(subagentTree);
+      return matched;
+    };
+
+    let activeLineage = new Set<string>();
+
+    for (const rootId of rootRunIds) {
+      const lineage = collectLineage(rootId);
+      if (rootId === activeRunId) activeLineage = lineage;
+
+      // Chronological order (oldest -> newest)
+      const matchedEvents = liveEvents
+        .filter((ev) => {
+          const rid = ev.run_id || ev.id;
+          return Boolean(rid && lineage.has(rid));
+        })
+        .slice()
+        .sort((a, b) => (a.ts || 0) - (b.ts || 0));
+
+      if (matchedEvents.length > 0) evMap.set(rootId, matchedEvents);
+      const subs = findSubagentsFor(lineage);
+      if (subs.length > 0) subMap.set(rootId, subs);
+    }
+
+    return {
+      eventsByRunId: evMap,
+      subagentsByRunId: subMap,
+      activeLineageIds: activeLineage,
+    };
+  }, [liveEvents, subagentTree, session.messages, activeRunId]);
+
+  const activeRunEvents = useMemo(
+    () => (activeRunId ? eventsByRunId.get(activeRunId) || [] : []),
+    [eventsByRunId, activeRunId]
+  );
 
   const activeRunApprovals = useMemo(() => {
     if (!activeRunId) return approvals;
-    return approvals.filter((a) => !a.run_id || a.run_id === activeRunId);
-  }, [approvals, activeRunId]);
+    return approvals.filter(
+      (a) => !a.run_id || a.run_id === activeRunId || activeLineageIds.has(a.run_id)
+    );
+  }, [approvals, activeRunId, activeLineageIds]);
+
+  const handleAnswerApproval = async (approvalId: string, approve: boolean) => {
+    await answerApproval(config, approvalId, approve).catch(() => {});
+    onRefreshApprovals();
+  };
 
   const requestPreview = useMemo(() => {
-    const sysPrompt = getModeSystemPrompt(session.mode);
     const msgs = [
-      ...(sysPrompt ? [{ role: 'system' as const, content: sysPrompt }] : []),
       ...session.messages.slice(-4).map((m) => ({ role: m.role, content: m.content })),
       ...(input.trim() ? [{ role: 'user' as const, content: input.trim() }] : []),
     ];
@@ -459,6 +582,11 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
           isTerminal={isTerminal}
           containerWidthClass={containerWidthClass}
           activeRunEvents={activeRunEvents}
+          eventsByRunId={eventsByRunId}
+          subagentsByRunId={subagentsByRunId}
+          activeRunApprovals={activeRunApprovals}
+          activeTeam={activeTeam}
+          onAnswerApproval={handleAnswerApproval}
           messagesEndRef={messagesEndRef}
           onPickStarter={(prompt) => {
             setInput(prompt);

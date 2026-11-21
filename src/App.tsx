@@ -271,15 +271,6 @@ export default function App() {
           isTerminal={theme.isTerminal}
           projectName={activeProject?.name}
           sessionTitle={activeSession.title}
-          sessionMode={activeSession.mode}
-          onChangeMode={(m) =>
-            updateActiveSession((prev) => ({
-              ...prev,
-              mode: m,
-              reasoningEffort:
-                m === 'research' && prev.reasoningEffort === 'off' ? 'high' : prev.reasoningEffort,
-            }))
-          }
           artifactCount={activeSession.artifacts.length}
           showCanvas={showCanvas}
           onToggleCanvas={() => setShowCanvas((v) => !v)}
