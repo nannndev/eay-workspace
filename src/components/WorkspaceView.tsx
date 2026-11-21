@@ -72,6 +72,8 @@ interface WorkspaceViewProps {
   onUpdateSession: (updater: (prev: WorkspaceSession) => WorkspaceSession) => void;
   onOpenGatewaySettings: () => void;
   onRefreshApprovals: () => void;
+  pendingPrompt?: { id: number; prompt: string } | null;
+  onConsumePendingPrompt?: () => void;
 }
 
 const MODE_STARTERS: Record<
@@ -222,6 +224,8 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
   onUpdateSession,
   onOpenGatewaySettings,
   onRefreshApprovals,
+  pendingPrompt,
+  onConsumePendingPrompt,
 }) => {
   const [input, setInput] = useState('');
   const [attachments, setAttachments] = useState<MessageAttachment[]>([]);
@@ -279,6 +283,14 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
     textareaRef.current.style.height = 'auto';
     textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 180)}px`;
   }, [input]);
+
+  // Inject prompt context coming from File Editor / Changes panel
+  useEffect(() => {
+    if (!pendingPrompt) return;
+    setInput((prev) => (prev.trim() ? `${prev}\n\n${pendingPrompt.prompt}` : pendingPrompt.prompt));
+    onConsumePendingPrompt?.();
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  }, [pendingPrompt, onConsumePendingPrompt]);
 
   // Grouped model choices
   const modelOptions = useMemo(() => {

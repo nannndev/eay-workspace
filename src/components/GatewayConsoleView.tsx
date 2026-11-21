@@ -50,6 +50,7 @@ import {
   importMcpConfig,
   importProviderLogin,
   listMcpServerTools,
+  normalizeGatewayBaseUrl,
   pollAccountLogin,
   reorderAccounts,
   saveCombo,
@@ -273,7 +274,12 @@ export const GatewayConsoleView: React.FC<GatewayConsoleViewProps> = ({
 
   const handleSaveAndTest = async (e: React.FormEvent) => {
     e.preventDefault();
-    onSaveConfig(draftConfig);
+    const normalized: GatewayConfig = {
+      ...draftConfig,
+      baseUrl: normalizeGatewayBaseUrl(draftConfig.baseUrl),
+    };
+    setDraftConfig(normalized);
+    onSaveConfig(normalized);
     setNotice('Gateway settings saved and probed.');
     window.setTimeout(() => setNotice(''), 2200);
   };

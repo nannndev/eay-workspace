@@ -24,6 +24,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  CanvasArtifact,
   GatewayAccount,
   GatewayAccountUsage,
   GatewayAgent,
@@ -174,7 +175,9 @@ export default function App() {
   const [gatewaySessions, setGatewaySessions] = useState<GatewaySessionSummary[]>([]);
   const [sessionSource, setSessionSource] = useState<'local' | 'gateway'>('local');
   const [collapsedProjects, setCollapsedProjects] = useState<Record<string, boolean>>({});
-  const [showFiles, setShowFiles] = useState(true);
+  const [showFiles, setShowFiles] = useState(false);
+  const [projectChangesCount, setProjectChangesCount] = useState(0);
+  const [pendingPrompt, setPendingPrompt] = useState<{ id: number; prompt: string } | null>(null);
 
   // Workspace sessions
   const [sessions, setSessions] = useState<WorkspaceSession[]>(() => loadSessions());
@@ -468,6 +471,30 @@ export default function App() {
     [activeSession.id]
   );
 
+  const handleOpenFileInCanvas = useCallback(
+    (artifact: Omit<CanvasArtifact, 'id' | 'updatedAt'>) => {
+      const id = `art_${Math.random().toString(36).slice(2, 9)}`;
+      handleUpdateActiveSession((prev) => ({
+        ...prev,
+        artifacts: [...prev.artifacts, { ...artifact, id, updatedAt: Date.now() }],
+        activeArtifactId: id,
+        updatedAt: Date.now(),
+      }));
+      setNavSection('workspace');
+      setShowCanvas(true);
+    },
+    [handleUpdateActiveSession]
+  );
+
+  const handleSendFileToChat = useCallback((payload: { prompt: string; title?: string }) => {
+    setNavSection('workspace');
+    setPendingPrompt({ id: Date.now(), prompt: payload.prompt });
+  }, []);
+
+  const handleConsumePendingPrompt = useCallback(() => {
+    setPendingPrompt(null);
+  }, []);
+
   const handleNewSession = (
     mode: WorkspaceMode = activeSession?.mode || 'vibe',
     overrides: Partial<WorkspaceSession> = {}
@@ -481,6 +508,7 @@ export default function App() {
   const handleSelectProject = useCallback(
     (projectId: string | null) => {
       setActiveProjectId(projectId);
+      setProjectChangesCount(0);
       if (activeSession && activeSession.messages.length === 0) {
         handleUpdateActiveSession((prev) => ({ ...prev, projectId }));
       }
@@ -1140,21 +1168,22 @@ export default function App() {
                 Ctrl+K
               </kbd>
             </button>
-            {activeProject?.root && (
-              <button
-                type="button"
-                onClick={() => setShowFiles((v) => !v)}
-                aria-pressed={showFiles}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] border transition-colors whitespace-nowrap shrink-0 ${
-                  showFiles
-                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                <FolderOpen className="w-3.5 h-3.5" />
-                <span>Files</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setShowFiles((v) => !v)}
+              aria-pressed={showFiles}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] border transition-colors whitespace-nowrap shrink-0 ${
+                showFiles
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <FolderOpen className="w-3.5 h-3.5" />
+              <span>
+                Files
+                {projectChangesCount > 0 ? ` · ${projectChangesCount}` : ''}
+              </span>
+            </button>
             {navSection === 'workspace' ? (
               <button
                 type="button"
@@ -1224,6 +1253,8 @@ export default function App() {
                     .then(setApprovals)
                     .catch(() => {});
                 }}
+                pendingPrompt={pendingPrompt}
+                onConsumePendingPrompt={handleConsumePendingPrompt}
               />
             )}
 
@@ -1306,9 +1337,18 @@ export default function App() {
             )}
           </motion.div>
         </AnimatePresence>
-        {showFiles && activeProject?.root && (
-          <aside className="w-64 shrink-0 border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 flex flex-col min-h-0">
-            <ProjectFilesTree key={activeProject.id} config={config} project={activeProject} />
+        {showFiles && (
+          <aside className="w-72 shrink-0 border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 flex flex-col min-h-0">
+            <ProjectFilesTree
+              key={activeProject?.id || 'local-explorer'}
+              config={config}
+              project={activeProject}
+              liveEvents={liveEvents}
+              onOpenInCanvas={handleOpenFileInCanvas}
+              onSendToChat={handleSendFileToChat}
+              onChangesCountChange={setProjectChangesCount}
+              onOpenProjectModal={() => setProjectModalState({ open: true, editing: null })}
+            />
           </aside>
         )}
         </div>

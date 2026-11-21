@@ -324,3 +324,57 @@ html[data-motion="reduced"] *::after {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Theme-adaptive syntax highlighting & diff tokens (Light mode defaults) */
+:root {
+  --syn-keyword: #9a3412;
+  --syn-string: #15803d;
+  --syn-comment: #71717a;
+  --syn-number: #b45309;
+  --syn-type: #0f766e;
+  --syn-function: #1d4ed8;
+  --syn-property: #4338ca;
+  --syn-tag: #be123c;
+  --syn-attr: #0369a1;
+  --syn-operator: #52525b;
+  --diff-add-bg: rgba(22, 163, 74, 0.11);
+  --diff-add-word-bg: rgba(22, 163, 74, 0.25);
+  --diff-add-gutter: rgba(22, 163, 74, 0.18);
+  --diff-add-text: #15803d;
+  --diff-del-bg: rgba(220, 38, 38, 0.1);
+  --diff-del-word-bg: rgba(220, 38, 38, 0.24);
+  --diff-del-gutter: rgba(220, 38, 38, 0.17);
+  --diff-del-text: #b91c1c;
+  --diff-hunk-bg: rgba(37, 99, 235, 0.07);
+  --diff-hunk-text: #1d4ed8;
+  --editor-find-bg: rgba(245, 158, 11, 0.28);
+  --editor-find-active-bg: rgba(245, 158, 11, 0.55);
+  --editor-line-highlight: rgba(113, 113, 122, 0.09);
+}
+
+.dark {
+  --syn-keyword: #f472b6;
+  --syn-string: #86efac;
+  --syn-comment: #6b7280;
+  --syn-number: #fbbf24;
+  --syn-type: #5eead4;
+  --syn-function: #93c5fd;
+  --syn-property: #c4b5fd;
+  --syn-tag: #fda4af;
+  --syn-attr: #7dd3fc;
+  --syn-operator: #9ca3af;
+  --diff-add-bg: rgba(34, 197, 94, 0.12);
+  --diff-add-word-bg: rgba(34, 197, 94, 0.3);
+  --diff-add-gutter: rgba(34, 197, 94, 0.2);
+  --diff-add-text: #4ade80;
+  --diff-del-bg: rgba(239, 68, 68, 0.13);
+  --diff-del-word-bg: rgba(239, 68, 68, 0.32);
+  --diff-del-gutter: rgba(239, 68, 68, 0.22);
+  --diff-del-text: #f87171;
+  --diff-hunk-bg: rgba(96, 165, 250, 0.1);
+  --diff-hunk-text: #93c5fd;
+  --editor-find-bg: rgba(245, 158, 11, 0.24);
+  --editor-find-active-bg: rgba(245, 158, 11, 0.52);
+  --editor-line-highlight: rgba(255, 255, 255, 0.05);
+}
+

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Copy, PanelRightOpen, Play } from 'lucide-react';
 import { CanvasArtifact } from '../types/gateway';
+import { detectLanguage, renderHighlightedLine } from '../lib/codeHighlighter';
 
 interface MarkdownRendererProps {
   content: string;
@@ -223,17 +224,24 @@ function CodeBlockView({
       ? 'notes.md'
       : `snippet.${lang || 'txt'}`);
 
+  const langInfo = detectLanguage(lang || hint || 'text');
+  const isDiffBlock = langInfo.id === 'diff';
+  const codeLines = code.replace(/\r\n/g, '\n').split('\n');
+  const showLineNumbers = codeLines.length >= 3 && !isDiffBlock;
+
   return (
     <div className="my-3 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-code)] overflow-hidden">
       <div className="flex items-center justify-between gap-3 px-3.5 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
         <div className="flex items-center gap-2 min-w-0 text-xs font-mono text-[var(--text-muted)]">
-          <span className="truncate">{hint || lang || 'text'}</span>
+          <span className="truncate text-[var(--text-secondary)]">{hint || langInfo.label}</span>
           {hint && lang && (
             <>
               <span aria-hidden="true">·</span>
-              <span>{lang}</span>
+              <span>{langInfo.label}</span>
             </>
           )}
+          <span aria-hidden="true">·</span>
+          <span className="tabular-nums">{codeLines.length}L</span>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {onOpenArtifact && (
@@ -262,14 +270,52 @@ function CodeBlockView({
             onClick={handleCopy}
             className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors whitespace-nowrap shrink-0"
           >
-            {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
             <span>{copied ? 'Copied' : 'Copy'}</span>
           </button>
         </div>
       </div>
-      <pre className="p-3.5 overflow-x-auto text-[13px] leading-relaxed font-mono text-[var(--text-primary)] m-0">
-        <code>{code}</code>
-      </pre>
+      <div className="py-2.5 overflow-x-auto text-[12.5px] leading-[1.6] font-mono text-[var(--text-primary)]">
+        <div className="min-w-max w-full">
+          {codeLines.map((line, idx) => {
+            const diffRowBg = isDiffBlock
+              ? line.startsWith('+') && !line.startsWith('+++')
+                ? 'var(--diff-add-bg)'
+                : line.startsWith('-') && !line.startsWith('---')
+                ? 'var(--diff-del-bg)'
+                : line.startsWith('@@')
+                ? 'var(--diff-hunk-bg)'
+                : undefined
+              : undefined;
+            const diffTextColor = isDiffBlock
+              ? line.startsWith('+') && !line.startsWith('+++')
+                ? 'var(--diff-add-text)'
+                : line.startsWith('-') && !line.startsWith('---')
+                ? 'var(--diff-del-text)'
+                : line.startsWith('@@')
+                ? 'var(--diff-hunk-text)'
+                : undefined
+              : undefined;
+
+            return (
+              <div
+                key={idx}
+                style={{ backgroundColor: diffRowBg, color: diffTextColor }}
+                className="flex items-stretch px-3.5 hover:bg-[var(--editor-line-highlight)]"
+              >
+                {showLineNumbers && (
+                  <span className="w-8 shrink-0 pr-3 text-right text-[11px] text-[var(--text-muted)] select-none tabular-nums">
+                    {idx + 1}
+                  </span>
+                )}
+                <span className="whitespace-pre flex-1">
+                  {isDiffBlock ? line || '\u00A0' : renderHighlightedLine(line, langInfo.id)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }
