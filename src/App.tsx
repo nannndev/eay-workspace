@@ -393,6 +393,7 @@ export default function App() {
                   showCanvas={showCanvas}
                   onToggleCanvas={setShowCanvas}
                   onUpdateSession={updateActiveSession}
+                  onUpdateSessionById={ws.updateSessionById}
                   onOpenGatewaySettings={() => setNavSection('gateway')}
                   pendingPrompt={pendingPrompt}
                   onConsumePendingPrompt={consumePendingPrompt}

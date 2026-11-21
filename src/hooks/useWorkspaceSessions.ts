@@ -34,6 +34,13 @@ export function useWorkspaceSessions(activeSessionId: string | undefined) {
     [activeSession.id]
   );
 
+  const updateSessionById = useCallback(
+    (sessionId: string, updater: (prev: WorkspaceSession) => WorkspaceSession) => {
+      setSessions((prev) => prev.map((s) => (s.id === sessionId ? updater(s) : s)));
+    },
+    []
+  );
+
   /** Create a session and return its id. */
   const addSession = useCallback(
     (mode: WorkspaceMode, projectId: string | null, overrides: Partial<WorkspaceSession> = {}) => {
@@ -126,6 +133,7 @@ export function useWorkspaceSessions(activeSessionId: string | undefined) {
     sessions,
     activeSession,
     updateActiveSession,
+    updateSessionById,
     addSession,
     renameSession,
     deleteSession,

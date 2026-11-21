@@ -55,6 +55,10 @@ interface WorkspaceViewProps {
   showCanvas: boolean;
   onToggleCanvas: (open: boolean) => void;
   onUpdateSession: (updater: (prev: WorkspaceSession) => WorkspaceSession) => void;
+  onUpdateSessionById?: (
+    sessionId: string,
+    updater: (prev: WorkspaceSession) => WorkspaceSession
+  ) => void;
   onOpenGatewaySettings: () => void;
   pendingPrompt?: { id: number; prompt: string } | null;
   onConsumePendingPrompt?: () => void;
@@ -69,6 +73,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
   showCanvas,
   onToggleCanvas,
   onUpdateSession,
+  onUpdateSessionById,
   onOpenGatewaySettings,
   pendingPrompt,
   onConsumePendingPrompt,
@@ -81,8 +86,9 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
   const { data: subagentTree = [] } = useSubagentTree();
   const { data: teams = [] } = useTeams();
   const onRefreshApprovals = () => void refetchApprovals();
-  const chat = useChatStream(config, onUpdateSession);
-  const { isStreaming, activeRunId } = chat;
+  const chat = useChatStream(config, onUpdateSession, onUpdateSessionById);
+  const isStreaming = chat.isSessionStreaming(session.id);
+  const activeRunId = chat.getActiveRunId(session.id);
   const [input, setInput] = useState('');
   const [attachments, setAttachments] = useState<MessageAttachment[]>([]);
   const [inspectOpen, setInspectOpen] = useState(false);
@@ -215,7 +221,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
     textareaRef.current?.focus();
   };
 
-  const handleStop = chat.stop;
+  const handleStop = () => chat.stop(session.id);
 
   const handleRevertToSnapshot = (targetCount: number, prefillPrompt?: string) => {
     if (isStreaming) return;
