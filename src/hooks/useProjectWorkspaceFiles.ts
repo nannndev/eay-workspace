@@ -45,7 +45,13 @@ function defaultViewModeForPath(path: string, preferDiff: boolean): FileViewMode
   if (isBinaryPreviewFile(path)) return 'preview';
   if (preferDiff) return 'diff';
   const lang = detectLanguage(path);
-  if (lang.previewKind === 'svg' || lang.previewKind === 'csv' || lang.previewKind === 'image' || lang.previewKind === 'pdf') {
+  if (
+    lang.previewKind === 'svg' ||
+    lang.previewKind === 'csv' ||
+    lang.previewKind === 'image' ||
+    lang.previewKind === 'pdf' ||
+    lang.previewKind === 'markdown'
+  ) {
     return 'preview';
   }
   return 'code';
@@ -72,6 +78,7 @@ export interface ProjectWorkspaceFilesController {
   fileViewModes: Record<string, FileViewMode>;
   handlePickLocalFolder: (e: React.ChangeEvent<HTMLInputElement>) => void;
   toggleDir: (path: string) => void;
+  ensureDirLoaded?: (path: string) => void;
   collapseAllDirs: () => void;
   refreshAll: () => void;
   openFile: (path: string, options?: { preferDiff?: boolean; activateTab?: boolean }) => Promise<void>;
@@ -816,6 +823,15 @@ export function useProjectWorkspaceFiles({
     [isLocalMode, dirs, loadDir]
   );
 
+  const ensureDirLoaded = useCallback(
+    (path: string) => {
+      if (!isLocalMode && !dirs[path]) {
+        void loadDir(path);
+      }
+    },
+    [isLocalMode, dirs, loadDir]
+  );
+
   const collapseAllDirs = useCallback(() => setExpanded(new Set()), []);
 
   const refreshAll = useCallback(() => {
@@ -866,6 +882,7 @@ export function useProjectWorkspaceFiles({
     fileViewModes,
     handlePickLocalFolder,
     toggleDir,
+    ensureDirLoaded,
     collapseAllDirs,
     refreshAll,
     openFile,

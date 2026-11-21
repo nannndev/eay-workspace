@@ -3,7 +3,6 @@ import {
   AlertCircle,
   Check,
   ChevronDown,
-  ChevronRight,
   ChevronUp,
   Code2,
   Copy,
@@ -23,19 +22,26 @@ import {
   X,
 } from 'lucide-react';
 import { CanvasArtifact, CanvasArtifactKind } from '../types/gateway';
-import { ProjectChangeRecord } from '../lib/gatewayClient';
+import { ProjectChangeRecord, ProjectFileEntry } from '../lib/gatewayClient';
 import { detectLanguage, renderHighlightedLine } from '../lib/codeHighlighter';
 import { computeLineDiff, formatUnifiedDiff, getDiffStats } from '../lib/diffEngine';
 import { OpenEditorFile, renderFileIcon } from '../lib/fileIcons';
 import { FileViewMode } from '../hooks/useProjectWorkspaceFiles';
 import { DiffViewer } from './DiffViewer';
+import { FileBreadcrumbBar } from './FileBreadcrumbBar';
 import { FileRichPreview } from './FileRichPreview';
+import { CSVPreview, isSupportedCsvFile } from './CSVPreview';
+import { ImagePreview, isSupportedImageFile } from './ImagePreview';
+import { MarkdownPreview, isSupportedMarkdownFile } from './MarkdownPreview';
 
 interface FileEditorViewProps {
   activeFile: OpenEditorFile;
   viewMode: FileViewMode;
   onViewModeChange: (mode: FileViewMode) => void;
   changes: ProjectChangeRecord[];
+  projectName?: string;
+  dirs?: Record<string, ProjectFileEntry[]>;
+  onEnsureDirLoaded?: (dirPath: string) => void;
   onSelectFile: (path: string, preferDiff?: boolean) => void;
   onReloadFile: (path: string) => void;
   onUpdateDraft: (path: string, nextContent: string) => void;
@@ -86,6 +92,9 @@ export const FileEditorView: React.FC<FileEditorViewProps> = ({
   viewMode,
   onViewModeChange,
   changes,
+  projectName,
+  dirs,
+  onEnsureDirLoaded,
   onSelectFile,
   onReloadFile,
   onUpdateDraft,
@@ -112,8 +121,20 @@ export const FileEditorView: React.FC<FileEditorViewProps> = ({
   const editGutterRef = useRef<HTMLDivElement>(null);
 
   const langInfo = useMemo(() => detectLanguage(activeFile.path), [activeFile.path]);
+  const isImageTab = useMemo(
+    () => isSupportedImageFile(activeFile.path, activeFile.mimeType),
+    [activeFile.path, activeFile.mimeType]
+  );
+  const isCsvTab = useMemo(
+    () => isSupportedCsvFile(activeFile.path, activeFile.mimeType),
+    [activeFile.path, activeFile.mimeType]
+  );
+  const isMarkdownTab = useMemo(
+    () => isSupportedMarkdownFile(activeFile.path, activeFile.mimeType),
+    [activeFile.path, activeFile.mimeType]
+  );
   const isBinary = Boolean(activeFile.isBinary);
-  const canPreview = langInfo.previewKind !== 'none';
+  const canPreview = isImageTab || isCsvTab || isMarkdownTab || langInfo.previewKind !== 'none';
 
   // Reset transient UI state when switching file tab
   useEffect(() => {
@@ -290,14 +311,24 @@ export const FileEditorView: React.FC<FileEditorViewProps> = ({
     });
   };
 
-  const breadcrumbs = activeFile.path.split('/');
+  const fileName = activeFile.path.split('/').pop() || activeFile.path;
 
   return (
     <div className="flex-1 flex flex-col min-h-0 min-w-0 bg-[var(--bg-canvas)]">
-      {/* File Sub-Toolbar */}
-      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-        {/* Left: optional Changes rail toggle + breadcrumbs */}
-        <div className="flex items-center gap-1.5 min-w-0">
+      {/* Dedicated Breadcrumb Navigation Bar */}
+      <FileBreadcrumbBar
+        filePath={activeFile.path}
+        projectName={projectName}
+        dirs={dirs}
+        isDirty={isDirty}
+        onSelectFile={onSelectFile}
+        onEnsureDirLoaded={onEnsureDirLoaded}
+      />
+
+      {/* File Action Sub-Toolbar */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3.5 py-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        {/* Left: optional Changes rail toggle + active file summary */}
+        <div className="flex items-center gap-2 min-w-0">
           {changes.length > 0 && (
             <button
               type="button"
@@ -314,25 +345,11 @@ export const FileEditorView: React.FC<FileEditorViewProps> = ({
             </button>
           )}
 
-          <div className="flex items-center gap-1 min-w-0 text-[11.5px] font-mono text-[var(--text-muted)] overflow-hidden">
-            {renderFileIcon(activeFile.path, 'w-3.5 h-3.5 shrink-0 mr-0.5')}
-            {breadcrumbs.map((seg, i) => (
-              <React.Fragment key={`${seg}-${i}`}>
-                {i > 0 && <ChevronRight className="w-3 h-3 shrink-0 opacity-50" />}
-                <span
-                  className={
-                    i === breadcrumbs.length - 1
-                      ? 'text-[var(--text-primary)] font-medium truncate'
-                      : 'truncate max-w-[120px]'
-                  }
-                >
-                  {seg}
-                </span>
-              </React.Fragment>
-            ))}
-            {isDirty && (
-              <span className="ml-1 text-[10px] text-amber-500 font-sans shrink-0">● Unsaved</span>
-            )}
+          <div className="flex items-center gap-1.5 min-w-0 text-[11.5px] text-[var(--text-secondary)]">
+            <span className="font-medium text-[var(--text-primary)] truncate">{fileName}</span>
+            <span className="text-[10.5px] font-mono text-[var(--text-muted)] shrink-0">
+              {langInfo.label}
+            </span>
           </div>
         </div>
 
@@ -658,14 +675,46 @@ export const FileEditorView: React.FC<FileEditorViewProps> = ({
               <span>Loading {activeFile.path}…</span>
             </div>
           ) : activeFile.error && !activeFile.dataUrl && !activeFile.draftContent ? (
-            <FileRichPreview
+            isImageTab ? (
+              <ImagePreview
+                path={activeFile.path}
+                content={activeFile.draftContent}
+                dataUrl={activeFile.dataUrl}
+                mimeType={activeFile.mimeType}
+                size={activeFile.size}
+                error={activeFile.error}
+                onOpenCode={!isBinary ? () => onViewModeChange('code') : undefined}
+              />
+            ) : (
+              <FileRichPreview
+                path={activeFile.path}
+                content=""
+                dataUrl={activeFile.dataUrl}
+                mimeType={activeFile.mimeType}
+                previewKind={canPreview ? langInfo.previewKind : 'image'}
+                size={activeFile.size}
+                error={activeFile.error}
+              />
+            )
+          ) : viewMode === 'preview' && isImageTab ? (
+            <ImagePreview
               path={activeFile.path}
-              content=""
+              content={activeFile.draftContent}
               dataUrl={activeFile.dataUrl}
               mimeType={activeFile.mimeType}
-              previewKind={canPreview ? langInfo.previewKind : 'image'}
               size={activeFile.size}
               error={activeFile.error}
+              onOpenCode={!isBinary ? () => onViewModeChange('code') : undefined}
+            />
+          ) : viewMode === 'preview' && isCsvTab ? (
+            <CSVPreview
+              path={activeFile.path}
+              content={activeFile.draftContent}
+            />
+          ) : viewMode === 'preview' && isMarkdownTab ? (
+            <MarkdownPreview
+              path={activeFile.path}
+              content={activeFile.draftContent}
             />
           ) : viewMode === 'preview' && canPreview ? (
             <FileRichPreview

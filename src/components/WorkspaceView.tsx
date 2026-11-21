@@ -28,7 +28,10 @@ import { MessageList } from './workspace/MessageList';
 import { Composer } from './workspace/Composer';
 import { SessionScrubberBar } from './SessionScrubberBar';
 import { ProjectWorkspaceFilesController } from '../hooks/useProjectWorkspaceFiles';
+import { detectLanguage } from '../lib/codeHighlighter';
 import { renderFileIcon } from '../lib/fileIcons';
+import { isSupportedCsvFile } from './CSVPreview';
+import { isSupportedImageFile } from './ImagePreview';
 
 const CanvasPanel = lazy(() =>
   import('./CanvasPanel').then((m) => ({ default: m.CanvasPanel }))
@@ -685,9 +688,19 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
           >
             <FileEditorView
               activeFile={activeFileTab}
-              viewMode={workspaceFiles.fileViewModes[activeFileTab.path] || 'code'}
+              viewMode={
+                workspaceFiles.fileViewModes[activeFileTab.path] ||
+                (isSupportedImageFile(activeFileTab.path, activeFileTab.mimeType) ||
+                isSupportedCsvFile(activeFileTab.path, activeFileTab.mimeType) ||
+                detectLanguage(activeFileTab.path).previewKind === 'markdown'
+                  ? 'preview'
+                  : 'code')
+              }
               onViewModeChange={(mode) => workspaceFiles.setFileViewMode(activeFileTab.path, mode)}
               changes={workspaceFiles.mergedChanges}
+              projectName={workspaceFiles.displayTitle}
+              dirs={workspaceFiles.dirs}
+              onEnsureDirLoaded={workspaceFiles.ensureDirLoaded}
               onSelectFile={(path, preferDiff) =>
                 void workspaceFiles.openFile(path, { preferDiff, activateTab: true })
               }

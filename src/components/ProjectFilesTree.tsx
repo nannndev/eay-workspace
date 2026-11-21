@@ -4,8 +4,10 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  ExternalLink,
   Eye,
   FileDiff,
+  FileText,
   Folder,
   FolderOpen,
   FolderUp,
@@ -17,8 +19,79 @@ import {
   X,
 } from 'lucide-react';
 import { ProjectWorkspaceFilesController } from '../hooks/useProjectWorkspaceFiles';
+import { ProjectChangeRecord, ProjectChangeStatus, ProjectFileEntry } from '../lib/gatewayClient';
 import { renderFileIcon } from '../lib/fileIcons';
 import { FilePreviewDock } from './FilePreviewDock';
+
+export interface GitStatusVisual {
+  code: ProjectChangeStatus;
+  label: string;
+  fileTextClass: string;
+  folderTextClass: string;
+  badgeClass: string;
+  dotClass: string;
+  priority: number;
+}
+
+const GIT_STATUS_VISUALS: Record<ProjectChangeStatus, GitStatusVisual> = {
+  A: {
+    code: 'A',
+    label: 'Added',
+    fileTextClass: 'text-emerald-600 dark:text-emerald-400',
+    folderTextClass: 'text-emerald-600 dark:text-emerald-400',
+    badgeClass: 'text-emerald-600 dark:text-emerald-400',
+    dotClass: 'bg-emerald-500 dark:bg-emerald-400',
+    priority: 2,
+  },
+  U: {
+    code: 'U',
+    label: 'Untracked',
+    fileTextClass: 'text-emerald-600 dark:text-emerald-400',
+    folderTextClass: 'text-emerald-600 dark:text-emerald-400',
+    badgeClass: 'text-emerald-600 dark:text-emerald-400',
+    dotClass: 'bg-emerald-500 dark:bg-emerald-400',
+    priority: 1,
+  },
+  M: {
+    code: 'M',
+    label: 'Modified',
+    fileTextClass: 'text-amber-600 dark:text-amber-400',
+    folderTextClass: 'text-amber-600 dark:text-amber-400',
+    badgeClass: 'text-amber-600 dark:text-amber-400',
+    dotClass: 'bg-amber-500 dark:bg-amber-400',
+    priority: 3,
+  },
+  D: {
+    code: 'D',
+    label: 'Deleted',
+    fileTextClass: 'text-red-600 dark:text-red-400 line-through opacity-75',
+    folderTextClass: 'text-red-600 dark:text-red-400',
+    badgeClass: 'text-red-600 dark:text-red-400',
+    dotClass: 'bg-red-500 dark:bg-red-400',
+    priority: 4,
+  },
+  R: {
+    code: 'R',
+    label: 'Renamed',
+    fileTextClass: 'text-sky-600 dark:text-sky-400',
+    folderTextClass: 'text-sky-600 dark:text-sky-400',
+    badgeClass: 'text-sky-600 dark:text-sky-400',
+    dotClass: 'bg-sky-500 dark:bg-sky-400',
+    priority: 2,
+  },
+};
+
+function getGitStatusVisual(status: ProjectChangeStatus): GitStatusVisual {
+  return GIT_STATUS_VISUALS[status] || GIT_STATUS_VISUALS.M;
+}
+
+function formatGitStatusTooltip(chg: ProjectChangeRecord, visual: GitStatusVisual): string {
+  const parts = [`Git status: ${visual.label}`];
+  if (chg.staged) parts.push('staged');
+  if (typeof chg.added === 'number' && chg.added > 0) parts.push(`+${chg.added}`);
+  if (typeof chg.removed === 'number' && chg.removed > 0) parts.push(`-${chg.removed}`);
+  return parts.join(' · ');
+}
 
 interface Props {
   controller: ProjectWorkspaceFilesController;
@@ -36,8 +109,19 @@ export const ProjectFilesTree: React.FC<Props> = ({
   const [filterQuery, setFilterQuery] = useState('');
   const [inlinePreviewExpanded, setInlinePreviewExpanded] = useState(true);
   const [copiedAllDiff, setCopiedAllDiff] = useState(false);
+  const [copiedPath, setCopiedPath] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    path: string;
+    name: string;
+    isDir: boolean;
+    hasChange: boolean;
+  } | null>(null);
 
   const folderInputRef = useRef<HTMLInputElement>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const contextMenuRef = useRef<HTMLDivElement>(null);
 
   const {
     dirs,
@@ -74,6 +158,68 @@ export const ProjectFilesTree: React.FC<Props> = ({
     }
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+
+    const handleMouseDown = (ev: MouseEvent) => {
+      if (contextMenuRef.current && !contextMenuRef.current.contains(ev.target as Node)) {
+        setContextMenu(null);
+      }
+    };
+    const handleKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        setContextMenu(null);
+      }
+    };
+    const handleDismiss = () => setContextMenu(null);
+
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleDismiss);
+    window.addEventListener('scroll', handleDismiss, true);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleDismiss);
+      window.removeEventListener('scroll', handleDismiss, true);
+    };
+  }, [contextMenu]);
+
+  const handleCopyText = (text: string, feedbackPath: string) => {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      void navigator.clipboard.writeText(text).catch(() => {});
+    }
+    setCopiedPath(feedbackPath);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedPath((prev) => (prev === feedbackPath ? null : prev));
+      copyTimerRef.current = null;
+    }, 1600);
+  };
+
+  const openContextMenu = (
+    ev: React.MouseEvent,
+    item: { path: string; name: string; isDir: boolean; hasChange: boolean }
+  ) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const menuWidth = 208;
+    const menuHeight = item.isDir ? 104 : item.hasChange ? 204 : 172;
+    const x = Math.max(8, Math.min(ev.clientX, window.innerWidth - menuWidth - 8));
+    const y = Math.max(8, Math.min(ev.clientY, window.innerHeight - menuHeight - 8));
+    setContextMenu({ x, y, ...item });
+  };
+
   const handleRefreshAll = () => {
     if (isLocalMode) {
       folderInputRef.current?.click();
@@ -102,38 +248,164 @@ export const ProjectFilesTree: React.FC<Props> = ({
     });
   };
 
+  // Include deleted files from git status in loaded directories so they stay visible in the tree
+  const effectiveDirs = useMemo<Record<string, ProjectFileEntry[]>>(() => {
+    const deleted = mergedChanges.filter((c) => c.status === 'D');
+    if (deleted.length === 0) return dirs;
+
+    let nextDirs: Record<string, ProjectFileEntry[]> | null = null;
+    for (const chg of deleted) {
+      const normalized = chg.path.replace(/\\/g, '/').replace(/^\/+/, '');
+      if (!normalized) continue;
+      const slashIdx = normalized.lastIndexOf('/');
+      const parentDir = slashIdx === -1 ? '' : normalized.slice(0, slashIdx);
+      const name = slashIdx === -1 ? normalized : normalized.slice(slashIdx + 1);
+      const baseList = (nextDirs || dirs)[parentDir];
+      if (!baseList || baseList.some((entry) => entry.name === name)) continue;
+      if (!nextDirs) nextDirs = { ...dirs };
+      nextDirs[parentDir] = [...baseList, { name, dir: false }].sort((a, b) => {
+        if (a.dir !== b.dir) return a.dir ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      });
+    }
+    return nextDirs || dirs;
+  }, [dirs, mergedChanges]);
+
+  // Propagate git status up to parent directories so collapsed folders show change context
+  const folderStatusMap = useMemo(() => {
+    const map = new Map<string, { status: ProjectChangeStatus; count: number }>();
+    for (const chg of mergedChanges) {
+      const parts = chg.path.replace(/\\/g, '/').split('/').filter(Boolean);
+      const incomingVisual = getGitStatusVisual(chg.status);
+      for (let i = 1; i < parts.length; i++) {
+        const folderPath = parts.slice(0, i).join('/');
+        const existing = map.get(folderPath);
+        if (!existing) {
+          map.set(folderPath, { status: chg.status, count: 1 });
+        } else {
+          const existingVisual = getGitStatusVisual(existing.status);
+          map.set(folderPath, {
+            status:
+              incomingVisual.priority > existingVisual.priority
+                ? chg.status
+                : existing.status,
+            count: existing.count + 1,
+          });
+        }
+      }
+    }
+    return map;
+  }, [mergedChanges]);
+
   const q = filterQuery.trim().toLowerCase();
 
-  const matchesFilter = (entryPath: string, isDir: boolean): boolean => {
-    if (!q) return true;
-    if (entryPath.toLowerCase().includes(q)) return true;
-    if (!isDir) return false;
-    const children = dirs[entryPath];
-    if (!children) return false;
-    return children.some((c) => matchesFilter(`${entryPath}/${c.name}`, c.dir));
+  const searchResults = useMemo(() => {
+    if (!q) {
+      return {
+        visiblePaths: null as Set<string> | null,
+        autoExpandPaths: new Set<string>(),
+        directMatches: new Set<string>(),
+        matchedFilePaths: [] as string[],
+      };
+    }
+
+    const visiblePaths = new Set<string>();
+    const autoExpandPaths = new Set<string>();
+    const directMatches = new Set<string>();
+    const matchedFilePaths: string[] = [];
+    const matchByPath = q.includes('/');
+
+    const visit = (dirPath: string): boolean => {
+      const entries = effectiveDirs[dirPath] || [];
+      let anyMatchInSubtree = false;
+
+      for (const entry of entries) {
+        const childPath = dirPath ? `${dirPath}/${entry.name}` : entry.name;
+        const target = matchByPath ? childPath.toLowerCase() : entry.name.toLowerCase();
+        const isDirect = target.includes(q);
+        const hasDescendantMatch = entry.dir ? visit(childPath) : false;
+
+        if (isDirect) {
+          directMatches.add(childPath);
+          if (!entry.dir) matchedFilePaths.push(childPath);
+        }
+
+        if (isDirect || hasDescendantMatch) {
+          visiblePaths.add(childPath);
+          if (hasDescendantMatch) {
+            autoExpandPaths.add(childPath);
+          }
+          anyMatchInSubtree = true;
+        }
+      }
+
+      return anyMatchInSubtree;
+    };
+
+    visit('');
+
+    return { visiblePaths, autoExpandPaths, directMatches, matchedFilePaths };
+  }, [effectiveDirs, q]);
+
+  const highlightTerm = useMemo(() => {
+    if (!q) return '';
+    return q.includes('/') ? q.split('/').filter(Boolean).pop() || '' : q;
+  }, [q]);
+
+  const renderHighlightedName = (name: string): React.ReactNode => {
+    if (!highlightTerm) return name;
+    const idx = name.toLowerCase().indexOf(highlightTerm);
+    if (idx === -1) return name;
+    const end = idx + highlightTerm.length;
+    return (
+      <>
+        {name.slice(0, idx)}
+        <mark className="bg-[var(--accent-soft)] text-[var(--text-primary)] rounded-[2px] px-[1px]">
+          {name.slice(idx, end)}
+        </mark>
+        {name.slice(end)}
+      </>
+    );
   };
 
   const renderDir = (path: string, depth: number): React.ReactNode =>
-    (dirs[path] || [])
+    (effectiveDirs[path] || [])
       .filter((e) => {
+        if (!searchResults.visiblePaths) return true;
         const child = path ? `${path}/${e.name}` : e.name;
-        return matchesFilter(child, e.dir);
+        return searchResults.visiblePaths.has(child);
       })
       .map((e) => {
         const child = path ? `${path}/${e.name}` : e.name;
-        const isOpen = expanded.has(child);
+        const isOpen = expanded.has(child) || searchResults.autoExpandPaths.has(child);
         const isActiveTab = activeWorkspaceTab === child;
         const openTab = openFiles.find((f) => f.path === child);
         const isDirty = openTab && !openTab.isBinary ? openTab.draftContent !== openTab.diskContent : false;
         const chg = changeByPath.get(child);
+        const fileStatusVisual = !e.dir && chg ? getGitStatusVisual(chg.status) : null;
+        const folderStatus = e.dir ? folderStatusMap.get(child) : undefined;
+        const folderStatusVisual = folderStatus ? getGitStatusVisual(folderStatus.status) : null;
+
+        const isContextTarget = contextMenu?.path === child;
+        const isCopied = copiedPath === child;
 
         return (
           <React.Fragment key={child}>
             <div
               style={{ paddingLeft: 6 + depth * 12 }}
+              onContextMenu={(ev) =>
+                openContextMenu(ev, {
+                  path: child,
+                  name: e.name,
+                  isDir: e.dir,
+                  hasChange: Boolean(chg),
+                })
+              }
               className={`group w-full flex items-center gap-1 pr-1.5 py-[3px] text-[11.5px] rounded-[var(--radius-sm)] transition-colors ${
                 isActiveTab
                   ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
+                  : isContextTarget
+                  ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
                   : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
               }`}
               title={child}
@@ -143,7 +415,10 @@ export const ProjectFilesTree: React.FC<Props> = ({
                 onClick={() =>
                   e.dir
                     ? toggleDir(child)
-                    : void openFile(child, { preferDiff: false, activateTab: true })
+                    : void openFile(child, {
+                        preferDiff: chg?.status === 'D',
+                        activateTab: true,
+                      })
                 }
                 className="flex-1 min-w-0 flex items-center gap-1.5 py-[1px] text-left"
               >
@@ -173,11 +448,35 @@ export const ProjectFilesTree: React.FC<Props> = ({
                 )}
                 <span
                   className={`truncate flex-1 min-w-0 ${
-                    chg?.status === 'D' ? 'line-through opacity-60' : ''
+                    fileStatusVisual
+                      ? fileStatusVisual.fileTextClass
+                      : folderStatusVisual
+                      ? folderStatusVisual.folderTextClass
+                      : ''
                   }`}
                 >
-                  {e.name}
+                  {renderHighlightedName(e.name)}
                 </span>
+              </button>
+              <button
+                type="button"
+                onClick={(ev) => {
+                  ev.stopPropagation();
+                  handleCopyText(child, child);
+                }}
+                title={isCopied ? 'Copied relative path!' : `Copy relative path (${child})`}
+                aria-label={`Copy relative path for ${e.name}`}
+                className={`p-0.5 rounded hover:bg-[var(--bg-canvas)]/70 transition-opacity shrink-0 ${
+                  isCopied
+                    ? 'opacity-100 text-emerald-500'
+                    : 'opacity-0 group-hover:opacity-100 focus:opacity-100 text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {isCopied ? (
+                  <Check className="w-3 h-3 text-emerald-500" />
+                ) : (
+                  <Copy className="w-3 h-3" />
+                )}
               </button>
               {!e.dir && (
                 <button
@@ -198,19 +497,35 @@ export const ProjectFilesTree: React.FC<Props> = ({
                   <Eye className="w-3 h-3" />
                 </button>
               )}
-              {!e.dir && (isDirty || chg) && (
+              {e.dir && folderStatus && folderStatusVisual && (
                 <span
-                  className={`font-mono text-[10px] font-semibold shrink-0 pr-0.5 ${
-                    isDirty
-                      ? 'text-amber-600 dark:text-amber-400'
-                      : chg?.status === 'A'
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : chg?.status === 'D'
-                      ? 'text-red-600 dark:text-red-400'
-                      : 'text-amber-600 dark:text-amber-400'
-                  }`}
+                  data-git-folder-status={folderStatus.status}
+                  aria-label={`Folder contains ${folderStatus.count} ${
+                    folderStatus.count === 1 ? 'change' : 'changes'
+                  } (${folderStatusVisual.label})`}
+                  title={`Contains ${folderStatus.count} ${
+                    folderStatus.count === 1 ? 'change' : 'changes'
+                  } (${folderStatusVisual.label})`}
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 mr-0.5 ${folderStatusVisual.dotClass}`}
+                />
+              )}
+              {!e.dir && isDirty && (
+                <span
+                  title="Unsaved draft edits"
+                  aria-label="Unsaved draft edits"
+                  className="font-mono text-[10px] font-semibold shrink-0 text-amber-600 dark:text-amber-400"
                 >
-                  {isDirty ? '●' : chg?.status}
+                  ●
+                </span>
+              )}
+              {!e.dir && chg && fileStatusVisual && (
+                <span
+                  data-git-status={chg.status}
+                  aria-label={`Git status: ${fileStatusVisual.label}`}
+                  title={formatGitStatusTooltip(chg, fileStatusVisual)}
+                  className={`font-mono text-[10px] font-semibold shrink-0 w-3 text-center ${fileStatusVisual.badgeClass}`}
+                >
+                  {fileStatusVisual.code}
                 </span>
               )}
             </div>
@@ -324,29 +639,75 @@ export const ProjectFilesTree: React.FC<Props> = ({
         </button>
       </div>
 
-      {/* Quick Filter Input */}
-      {(hasLoadedTree || mergedChanges.length > 0) && (
+      {/* Quick-Find Search Bar */}
+      {(hasLoadedTree || mergedChanges.length > 0 || Boolean(filterQuery)) && (
         <div className="relative mb-2">
           <Search
             className="w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
             style={{ color: filterQuery ? 'var(--icon-search)' : 'var(--text-muted)' }}
           />
           <input
-            type="text"
+            type="search"
+            role="searchbox"
             value={filterQuery}
             onChange={(e) => setFilterQuery(e.target.value)}
-            placeholder={sidebarTab === 'files' ? 'Filter files...' : 'Filter changes...'}
-            className="w-full pl-7 pr-6 py-1 text-[11px] rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--border-strong)]"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && filterQuery) {
+                e.preventDefault();
+                setFilterQuery('');
+              } else if (e.key === 'Enter' && q) {
+                if (sidebarTab === 'files' && searchResults.matchedFilePaths.length > 0) {
+                  e.preventDefault();
+                  void openFile(searchResults.matchedFilePaths[0], {
+                    preferDiff: false,
+                    activateTab: true,
+                  });
+                } else if (sidebarTab === 'changes' && filteredChanges.length > 0) {
+                  e.preventDefault();
+                  void openFile(filteredChanges[0].path, {
+                    preferDiff: true,
+                    activateTab: true,
+                  });
+                }
+              }
+            }}
+            aria-label={
+              sidebarTab === 'files'
+                ? 'Quick-find files and folders'
+                : 'Quick-find changed files'
+            }
+            placeholder={
+              sidebarTab === 'files' ? 'Quick-find files & folders...' : 'Quick-find changes...'
+            }
+            className={`w-full pl-7 py-1 text-[11px] rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--border-strong)] [&::-webkit-search-cancel-button]:hidden ${
+              filterQuery ? 'pr-12' : 'pr-2.5'
+            }`}
           />
           {filterQuery && (
-            <button
-              type="button"
-              onClick={() => setFilterQuery('')}
-              aria-label="Clear filter"
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-            >
-              <X className="w-3 h-3" />
-            </button>
+            <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
+              <span
+                aria-live="polite"
+                className="font-mono text-[10px] tabular-nums text-[var(--text-muted)] px-1"
+                title={
+                  sidebarTab === 'files'
+                    ? `${searchResults.directMatches.size} matching items`
+                    : `${filteredChanges.length} matching changes`
+                }
+              >
+                {sidebarTab === 'files'
+                  ? searchResults.directMatches.size
+                  : filteredChanges.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => setFilterQuery('')}
+                aria-label="Clear quick-find"
+                title="Clear quick-find (Esc)"
+                className="p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
           )}
         </div>
       )}
@@ -403,7 +764,25 @@ export const ProjectFilesTree: React.FC<Props> = ({
               {!error && dirs[''] && dirs[''].length === 0 && (
                 <p className="px-1.5 text-[11px] text-[var(--text-muted)] m-0">Empty folder</p>
               )}
-              {renderDir('', 0)}
+              {q && dirs[''] && dirs[''].length > 0 && searchResults.directMatches.size === 0 ? (
+                <div className="px-2 py-5 text-center space-y-2">
+                  <p className="text-xs font-medium text-[var(--text-secondary)] m-0">
+                    No matching files or folders
+                  </p>
+                  <p className="text-[11px] text-[var(--text-muted)] m-0">
+                    No items match &ldquo;{filterQuery.trim()}&rdquo;.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setFilterQuery('')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+                  >
+                    <span>Clear quick-find</span>
+                  </button>
+                </div>
+              ) : (
+                renderDir('', 0)
+              )}
             </>
           )}
         </div>
@@ -478,48 +857,84 @@ export const ProjectFilesTree: React.FC<Props> = ({
                   ? chg.path.slice(0, chg.path.lastIndexOf('/'))
                   : '';
                 const isSelected = activeWorkspaceTab === chg.path;
+                const isContextTarget = contextMenu?.path === chg.path;
+                const isCopied = copiedPath === chg.path;
+                const statusVisual = getGitStatusVisual(chg.status);
                 return (
-                  <button
+                  <div
                     key={chg.path}
-                    type="button"
-                    onClick={() => void openFile(chg.path, { preferDiff: true, activateTab: true })}
-                    title={`Inspect diff for ${chg.path}`}
-                    className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-[var(--radius-sm)] text-left transition-colors ${
+                    onContextMenu={(ev) =>
+                      openContextMenu(ev, {
+                        path: chg.path,
+                        name: fileName,
+                        isDir: false,
+                        hasChange: true,
+                      })
+                    }
+                    className={`group w-full flex items-center gap-1 pr-1.5 rounded-[var(--radius-sm)] transition-colors ${
                       isSelected
                         ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                        : isContextTarget
+                        ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
                         : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
                     }`}
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        {renderFileIcon(chg.path, 'w-3.5 h-3.5 shrink-0')}
-                        <span className="text-[11.5px] font-medium truncate">{fileName}</span>
+                    <button
+                      type="button"
+                      onClick={() => void openFile(chg.path, { preferDiff: true, activateTab: true })}
+                      title={`Inspect diff for ${chg.path}`}
+                      className="flex-1 min-w-0 flex items-center justify-between gap-2 pl-2 py-1.5 text-left"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          {renderFileIcon(chg.path, 'w-3.5 h-3.5 shrink-0')}
+                          <span className={`text-[11.5px] font-medium truncate ${statusVisual.fileTextClass}`}>
+                            {renderHighlightedName(fileName)}
+                          </span>
+                        </div>
+                        <div className="pl-5 text-[10px] font-mono text-[var(--text-muted)] truncate">
+                          {dirPath || '.'}
+                          {chg.agent ? ` · ${chg.agent}` : chg.source === 'local' ? ' · draft' : ''}
+                        </div>
                       </div>
-                      <div className="pl-5 text-[10px] font-mono text-[var(--text-muted)] truncate">
-                        {dirPath || '.'}
-                        {chg.agent ? ` · ${chg.agent}` : chg.source === 'local' ? ' · draft' : ''}
+                      <div className="flex items-center gap-1.5 shrink-0 font-mono text-[10px] tabular-nums">
+                        {typeof chg.added === 'number' && chg.added > 0 && (
+                          <span style={{ color: 'var(--diff-add-text)' }}>+{chg.added}</span>
+                        )}
+                        {typeof chg.removed === 'number' && chg.removed > 0 && (
+                          <span style={{ color: 'var(--diff-del-text)' }}>-{chg.removed}</span>
+                        )}
+                        <span
+                          data-git-status={chg.status}
+                          aria-label={`Git status: ${statusVisual.label}`}
+                          title={formatGitStatusTooltip(chg, statusVisual)}
+                          className={`font-semibold w-3 text-center ${statusVisual.badgeClass}`}
+                        >
+                          {statusVisual.code}
+                        </span>
                       </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0 font-mono text-[10px] tabular-nums">
-                      {typeof chg.added === 'number' && chg.added > 0 && (
-                        <span style={{ color: 'var(--diff-add-text)' }}>+{chg.added}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        handleCopyText(chg.path, chg.path);
+                      }}
+                      title={isCopied ? 'Copied relative path!' : `Copy relative path (${chg.path})`}
+                      aria-label={`Copy relative path for ${fileName}`}
+                      className={`p-0.5 rounded hover:bg-[var(--bg-canvas)]/70 transition-opacity shrink-0 ${
+                        isCopied
+                          ? 'opacity-100 text-emerald-500'
+                          : 'opacity-0 group-hover:opacity-100 focus:opacity-100 text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {isCopied ? (
+                        <Check className="w-3 h-3 text-emerald-500" />
+                      ) : (
+                        <Copy className="w-3 h-3" />
                       )}
-                      {typeof chg.removed === 'number' && chg.removed > 0 && (
-                        <span style={{ color: 'var(--diff-del-text)' }}>-{chg.removed}</span>
-                      )}
-                      <span
-                        className={`font-semibold w-3 text-center ${
-                          chg.status === 'A'
-                            ? 'text-emerald-400'
-                            : chg.status === 'D'
-                            ? 'text-red-400'
-                            : 'text-amber-400'
-                        }`}
-                      >
-                        {chg.status}
-                      </span>
-                    </div>
-                  </button>
+                    </button>
+                  </div>
                 );
               })
             )}
@@ -559,6 +974,91 @@ export const ProjectFilesTree: React.FC<Props> = ({
           >
             Close all
           </button>
+        </div>
+      )}
+      {/* Floating File/Folder Context Menu */}
+      {contextMenu && (
+        <div
+          ref={contextMenuRef}
+          role="menu"
+          aria-label={`Actions for ${contextMenu.path}`}
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          className="fixed z-50 w-52 py-1 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-lg text-[11.5px] text-[var(--text-primary)]"
+        >
+          <div
+            className="px-2.5 py-1 mb-0.5 border-b border-[var(--border-subtle)] text-[10px] font-mono text-[var(--text-muted)] truncate"
+            title={contextMenu.path}
+          >
+            {contextMenu.path}
+          </div>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              handleCopyText(contextMenu.path, contextMenu.path);
+              setContextMenu(null);
+            }}
+            className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left hover:bg-[var(--bg-hover)] transition-colors"
+          >
+            <Copy className="w-3.5 h-3.5 shrink-0 text-[var(--text-muted)]" />
+            <span className="truncate">Copy Relative Path</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              handleCopyText(contextMenu.name, contextMenu.path);
+              setContextMenu(null);
+            }}
+            className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left hover:bg-[var(--bg-hover)] transition-colors"
+          >
+            <FileText className="w-3.5 h-3.5 shrink-0 text-[var(--text-muted)]" />
+            <span className="truncate">Copy Name</span>
+          </button>
+          {!contextMenu.isDir && (
+            <>
+              <div className="my-1 border-t border-[var(--border-subtle)]" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  void openFile(contextMenu.path, { preferDiff: false, activateTab: true });
+                  setContextMenu(null);
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left hover:bg-[var(--bg-hover)] transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5 shrink-0 text-[var(--text-muted)]" />
+                <span className="truncate">Open in Workspace Tab</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setInlinePreviewExpanded(true);
+                  void openFile(contextMenu.path, { preferDiff: false, activateTab: false });
+                  setContextMenu(null);
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left hover:bg-[var(--bg-hover)] transition-colors"
+              >
+                <Eye className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--icon-eye)' }} />
+                <span className="truncate">Quick Peek</span>
+              </button>
+              {contextMenu.hasChange && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    void openFile(contextMenu.path, { preferDiff: true, activateTab: true });
+                    setContextMenu(null);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left hover:bg-[var(--bg-hover)] transition-colors"
+                >
+                  <FileDiff className="w-3.5 h-3.5 shrink-0 text-[var(--text-muted)]" />
+                  <span className="truncate">Inspect Diff</span>
+                </button>
+              )}
+            </>
+          )}
         </div>
       )}
     </div>
