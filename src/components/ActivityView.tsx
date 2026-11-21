@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { useGateway } from '../hooks/useGatewayConnection';
+import { useAgents, useTeams, useSubagentTree, useApprovals, useUsageLogs, useAnalytics } from '../hooks/gatewayQueries';
 import { motion } from 'motion/react';
 import {
   Activity,
@@ -8,56 +10,32 @@ import {
   ShieldAlert,
   X,
 } from 'lucide-react';
-import {
-  GatewayAgent,
-  GatewayAnalytics,
-  GatewayApproval,
-  GatewayConfig,
-  GatewayEvent,
-  GatewayHealth,
-  GatewayLatencySample,
-  GatewaySubagentRun,
-  GatewayTeam,
-  GatewayUsageRow,
-} from '../types/gateway';
 import { answerApproval } from '../lib/gatewayClient';
 import { AgentTreeCanvas } from './AgentTreeCanvas';
 
 interface ActivityViewProps {
-  config: GatewayConfig;
-  isConnected: boolean;
-  gatewayHealth?: GatewayHealth;
-  latencyHistory?: GatewayLatencySample[];
-  lastHeartbeatTs?: number;
-  onPingGateway?: () => Promise<void> | void;
-  agents: GatewayAgent[];
-  teams: GatewayTeam[];
-  events: GatewayEvent[];
-  subagentTree: GatewaySubagentRun[];
-  approvals: GatewayApproval[];
-  usageLogs?: GatewayUsageRow[];
-  analytics?: GatewayAnalytics | null;
-  onRefresh: () => Promise<void>;
   onLaunchChat: (model: string, teamId?: string | null) => void;
 }
 
 export const ActivityView: React.FC<ActivityViewProps> = ({
-  config,
-  isConnected,
-  gatewayHealth,
-  latencyHistory = [],
-  lastHeartbeatTs,
-  onPingGateway,
-  agents,
-  teams,
-  events,
-  subagentTree,
-  approvals,
-  usageLogs = [],
-  analytics = null,
-  onRefresh,
   onLaunchChat,
 }) => {
+  const {
+    config,
+    isConnected,
+    health: gatewayHealth,
+    latencyHistory,
+    liveEvents: events,
+    lastHeartbeatTs,
+    ping: onPingGateway,
+    refresh: onRefresh,
+  } = useGateway();
+  const { data: agents = [] } = useAgents();
+  const { data: teams = [] } = useTeams();
+  const { data: subagentTree = [] } = useSubagentTree();
+  const { data: approvals = [] } = useApprovals();
+  const { data: usageLogs = [] } = useUsageLogs();
+  const { data: analytics = null } = useAnalytics();
   const [tab, setTab] = useState<'tree' | 'events' | 'approvals'>('tree');
   const [phaseFilter, setPhaseFilter] = useState<string>('all');
   const [refreshing, setRefreshing] = useState(false);
@@ -73,23 +51,13 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-[var(--bg-canvas)]">
       {/* Compact Workspace Header Bar */}
-      <header className="shrink-0 flex flex-wrap items-center justify-between gap-3 px-5 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-        <div className="flex items-center gap-3 min-w-0">
-          <h1 className="text-sm font-semibold tracking-tight text-[var(--text-primary)] m-0 whitespace-nowrap">
-            Agent Tree &amp; Live Activity
-          </h1>
-          <span className="hidden lg:inline-block h-3.5 w-px bg-[var(--border-subtle)]" />
-          <p className="hidden lg:block text-xs text-[var(--text-muted)] m-0 truncate">
-            Spatial delegation graph, execution waterfall, live SSE traces, and tool approval gate
-          </p>
-        </div>
-
+      <header className="shrink-0 flex flex-wrap items-center justify-between gap-3 px-5 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
         <div className="flex items-center gap-2 shrink-0">
           <div className="relative flex items-center gap-0.5 p-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
             {(
               [
                 { id: 'tree', label: 'Agent Tree', count: null, icon: GitBranch },
-                { id: 'events', label: 'Events', count: events.length, icon: Activity },
+                { id: 'events', label: 'Live Events', count: events.length, icon: Activity },
                 { id: 'approvals', label: 'Approvals', count: approvals.length, icon: ShieldAlert },
               ] as const
             ).map((item) => {
@@ -122,10 +90,10 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
                   <span className="relative z-10">{item.label}</span>
                   {item.count !== null && (
                     <span
-                      className={`relative z-10 font-mono text-[10px] tabular-nums ${
+                      className={`relative z-10 px-1.5 py-0.2 rounded-full font-mono text-[10px] tabular-nums ${
                         hasPendingApprovals
-                          ? 'text-amber-500 font-semibold'
-                          : 'text-[var(--text-muted)]'
+                          ? 'bg-amber-500/20 text-amber-400 font-semibold'
+                          : 'bg-[var(--bg-surface)] text-[var(--text-muted)]'
                       }`}
                     >
                       {item.count}
@@ -135,13 +103,23 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
               );
             })}
           </div>
+        </div>
 
+        <div className="flex items-center gap-2.5 shrink-0">
+          <span className="hidden md:inline-flex items-center gap-1.5 text-[11px] font-mono text-[var(--text-muted)]">
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                isConnected ? 'bg-emerald-400' : 'bg-[var(--border-strong)]'
+              }`}
+            />
+            {isConnected ? 'SSE Connected' : 'Offline'}
+          </span>
           <button
             type="button"
             onClick={handleManualRefresh}
             disabled={!isConnected || refreshing}
             title="Sync gateway state"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40 whitespace-nowrap transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40 whitespace-nowrap transition-colors cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             <span>Sync</span>

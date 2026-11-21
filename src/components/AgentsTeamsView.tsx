@@ -1,28 +1,21 @@
 import React, { useState } from 'react';
+import { useGateway } from '../hooks/useGatewayConnection';
+import { useAgents, useTeams, useSkills, useMcpServers, useProjects, useUsageLogs, useAnalytics, useSubagentTree } from '../hooks/gatewayQueries';
 import {
   Bot,
+  Crown,
   MessageSquarePlus,
+  Pencil,
   Plus,
+  Shield,
   Sparkles,
   Trash2,
   Upload,
   Users,
+  Wrench,
+  X,
 } from 'lucide-react';
-import {
-  GatewayAgent,
-  GatewayAnalytics,
-  GatewayConfig,
-  GatewayEvent,
-  GatewayHealth,
-  GatewayLatencySample,
-  GatewayMcpServer,
-  GatewayProject,
-  GatewaySkill,
-  GatewaySubagentRun,
-  GatewayTeam,
-  GatewayUsageRow,
-  ToolPolicy,
-} from '../types/gateway';
+import { GatewayAgent, GatewaySkill, ToolPolicy } from '../types/gateway';
 import { GatewayAgentStats } from './GatewayAgentStats';
 import {
   deleteAgent,
@@ -36,49 +29,36 @@ import {
 } from '../lib/gatewayClient';
 
 interface AgentsTeamsViewProps {
-  config: GatewayConfig;
-  isConnected: boolean;
-  gatewayHealth?: GatewayHealth;
-  latencyHistory?: GatewayLatencySample[];
-  events?: GatewayEvent[];
-  lastHeartbeatTs?: number;
-  onPingGateway?: () => Promise<void> | void;
-  agents: GatewayAgent[];
-  teams: GatewayTeam[];
-  skills: GatewaySkill[];
-  mcpServers: GatewayMcpServer[];
-  projects: GatewayProject[];
-  usageLogs?: GatewayUsageRow[];
-  analytics?: GatewayAnalytics | null;
-  subagentTree?: GatewaySubagentRun[];
-  onRefresh: () => Promise<void>;
   onLaunchAgentSession: (model: string, teamId?: string | null) => void;
 }
 
 export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
-  config,
-  isConnected,
-  gatewayHealth,
-  latencyHistory = [],
-  events = [],
-  lastHeartbeatTs,
-  onPingGateway,
-  agents,
-  teams,
-  skills,
-  mcpServers,
-  projects,
-  usageLogs = [],
-  analytics = null,
-  subagentTree = [],
-  onRefresh,
   onLaunchAgentSession,
 }) => {
+  const {
+    config,
+    isConnected,
+    health: gatewayHealth,
+    latencyHistory,
+    liveEvents: events,
+    lastHeartbeatTs,
+    ping: onPingGateway,
+    refresh: onRefresh,
+  } = useGateway();
+  const { data: agents = [] } = useAgents();
+  const { data: teams = [] } = useTeams();
+  const { data: skills = [] } = useSkills();
+  const { data: mcpServers = [] } = useMcpServers();
+  const { data: projects = [] } = useProjects();
+  const { data: usageLogs = [] } = useUsageLogs();
+  const { data: analytics = null } = useAnalytics();
+  const { data: subagentTree = [] } = useSubagentTree();
   const [tab, setTab] = useState<'agents' | 'teams' | 'skills'>('agents');
   const [statusMsg, setStatusMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
   // Agent form state
+  const [editingAgentName, setEditingAgentName] = useState<string | null>(null);
   const [agentName, setAgentName] = useState('');
   const [agentDesc, setAgentDesc] = useState('');
   const [agentModel, setAgentModel] = useState('auto');
@@ -97,9 +77,71 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
   const [teamMembers, setTeamMembers] = useState<string[]>([]);
 
   // Skill form state
+  const [editingSkillName, setEditingSkillName] = useState<string | null>(null);
   const [skillName, setSkillName] = useState('');
   const [skillDesc, setSkillDesc] = useState('');
   const [skillPrompt, setSkillPrompt] = useState('');
+
+  const resetAgentForm = () => {
+    setEditingAgentName(null);
+    setAgentName('');
+    setAgentDesc('');
+    setAgentModel('auto');
+    setAgentPersonality('');
+    setAgentTemp(0.3);
+    setAgentSkills([]);
+    setAgentMcp([]);
+    setPolicyMode('all');
+    setPolicyApproval('auto');
+    setMaxSubagents(0);
+  };
+
+  const loadAgentIntoForm = (ag: GatewayAgent) => {
+    setEditingAgentName(ag.name);
+    setAgentName(ag.name);
+    setAgentDesc(ag.description || '');
+    setAgentModel(ag.model || 'auto');
+    setAgentPersonality(ag.personality || '');
+    setAgentTemp(ag.temperature ?? 0.3);
+    setAgentSkills(ag.skills || []);
+    setAgentMcp(ag.mcp || []);
+    setPolicyMode(ag.tool_policy?.mode || 'all');
+    setPolicyApproval(ag.tool_policy?.approval || 'auto');
+    setMaxSubagents(ag.tool_policy?.max_subagents ?? 0);
+  };
+
+  const applyAgentTemplate = (preset: {
+    name: string;
+    model: string;
+    description: string;
+    personality: string;
+    mode: NonNullable<ToolPolicy['mode']>;
+    approval: NonNullable<ToolPolicy['approval']>;
+    maxSubagents: number;
+  }) => {
+    setEditingAgentName(null);
+    setAgentName(preset.name);
+    setAgentModel(preset.model);
+    setAgentDesc(preset.description);
+    setAgentPersonality(preset.personality);
+    setPolicyMode(preset.mode);
+    setPolicyApproval(preset.approval);
+    setMaxSubagents(preset.maxSubagents);
+  };
+
+  const resetSkillForm = () => {
+    setEditingSkillName(null);
+    setSkillName('');
+    setSkillDesc('');
+    setSkillPrompt('');
+  };
+
+  const loadSkillIntoForm = (sk: GatewaySkill) => {
+    setEditingSkillName(sk.name);
+    setSkillName(sk.name);
+    setSkillDesc(sk.description || '');
+    setSkillPrompt(sk.prompt || '');
+  };
 
   const handleSaveAgent = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -121,14 +163,9 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
           max_subagents: maxSubagents,
         },
       });
-      setAgentName('');
-      setAgentDesc('');
-      setAgentPersonality('');
-      setAgentSkills([]);
-      setAgentMcp([]);
-      setMaxSubagents(0);
+      resetAgentForm();
       await onRefresh();
-      setStatusMsg('Agent profile saved.');
+      setStatusMsg(editingAgentName ? `Updated agent/${editingAgentName}.` : 'Agent profile saved.');
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : 'Failed to save agent.');
     } finally {
@@ -170,11 +207,9 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
         description: skillDesc.trim() || undefined,
         prompt: skillPrompt.trim(),
       });
-      setSkillName('');
-      setSkillDesc('');
-      setSkillPrompt('');
+      resetSkillForm();
       await onRefresh();
-      setStatusMsg('Skill preset saved.');
+      setStatusMsg(editingSkillName ? `Updated skill +${editingSkillName}.` : 'Skill preset saved.');
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : 'Failed to save skill.');
     } finally {
@@ -232,8 +267,16 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
         </div>
 
         {statusMsg && (
-          <div className="px-4 py-2.5 rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-xs text-[var(--text-primary)]">
-            {statusMsg}
+          <div className="px-4 py-2.5 rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-xs text-[var(--text-primary)] flex items-center justify-between gap-3">
+            <span>{statusMsg}</span>
+            <button
+              type="button"
+              onClick={() => setStatusMsg('')}
+              aria-label="Dismiss status message"
+              className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
 
@@ -265,52 +308,136 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
               {/* List */}
               <div className="lg:col-span-7 space-y-3">
               {agents.length === 0 ? (
-                <div className="p-8 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-center">
-                  <Bot className="w-6 h-6 text-[var(--text-muted)] mx-auto mb-2" />
-                  <div className="text-sm font-medium text-[var(--text-primary)]">
-                    No saved agents yet
+                <div className="p-7 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-center space-y-4">
+                  <div>
+                    <div className="w-10 h-10 rounded-[var(--radius-base)] bg-[var(--accent-soft)] border border-[var(--accent)]/30 flex items-center justify-center mx-auto mb-2.5">
+                      <Bot className="w-5 h-5 text-[var(--accent)]" />
+                    </div>
+                    <div className="text-sm font-semibold text-[var(--text-primary)]">
+                      No saved agents yet
+                    </div>
+                    <p className="text-xs text-[var(--text-muted)] mt-1 max-w-md mx-auto">
+                      Create a specialist agent usable via <code className="font-mono">model: agent/&lt;name&gt;</code>, or start from a template below.
+                    </p>
                   </div>
-                  <p className="text-xs text-[var(--text-muted)] mt-1">
-                    Create a specialist agent (e.g. reviewer, researcher, frontend) usable via <code className="font-mono">model: agent/&lt;name&gt;</code>.
-                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    {[
+                      {
+                        name: 'reviewer',
+                        model: 'auto/reasoning',
+                        description: 'Read-only code & architecture auditor',
+                        personality: 'Audit diffs carefully for edge cases, security issues, and regressions. Be concise and direct.',
+                        mode: 'read_only' as const,
+                        approval: 'auto' as const,
+                        maxSubagents: 0,
+                      },
+                      {
+                        name: 'researcher',
+                        model: 'auto',
+                        description: 'Deep codebase & documentation researcher',
+                        personality: 'Investigate thoroughly, cite exact file paths and symbols, and summarize trade-offs clearly.',
+                        mode: 'read_only' as const,
+                        approval: 'auto' as const,
+                        maxSubagents: 2,
+                      },
+                      {
+                        name: 'builder',
+                        model: 'auto/coding',
+                        description: 'Full-stack implementation & test specialist',
+                        personality: 'Write clean, minimal, well-tested code matching project conventions. Verify builds after edits.',
+                        mode: 'all' as const,
+                        approval: 'manual_for_writes' as const,
+                        maxSubagents: 3,
+                      },
+                    ].map((tpl) => (
+                      <button
+                        key={tpl.name}
+                        type="button"
+                        onClick={() => applyAgentTemplate(tpl)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3 text-[var(--accent)]" />
+                        <span>agent/{tpl.name}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               ) : (
-                agents.map((ag) => (
+                agents.map((ag) => {
+                  const isEditing = editingAgentName === ag.name;
+                  return (
                   <div
                     key={ag.name}
-                    className="p-4 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2.5"
+                    className={`p-4 rounded-[var(--radius-base)] border bg-[var(--bg-surface)] space-y-3 transition-colors ${
+                      isEditing
+                        ? 'border-[var(--accent)] shadow-[0_0_20px_-10px_var(--accent-soft)]'
+                        : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
+                    }`}
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold text-[var(--text-primary)] font-mono">
-                          agent/{ag.name}
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-[var(--radius-sm)] bg-[var(--accent-soft)] border border-[var(--accent)]/25 flex items-center justify-center shrink-0 mt-0.5">
+                          <Bot className="w-4 h-4 text-[var(--accent)]" />
                         </div>
-                        <div className="text-xs text-[var(--text-muted)] mt-0.5 font-mono">
-                          {ag.model}
-                          {ag.tool_policy?.mode ? ` · tools: ${ag.tool_policy.mode}` : ''}
-                          {ag.tool_policy?.approval ? ` · approval: ${ag.tool_policy.approval}` : ''}
-                          {ag.tool_policy?.max_subagents
-                            ? ` · max_subagents: ${ag.tool_policy.max_subagents}`
-                            : ''}
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-[var(--text-primary)] font-mono truncate">
+                            agent/{ag.name}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                            <span className="px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[10px] font-mono text-[var(--text-secondary)]">
+                              {ag.model}
+                            </span>
+                            {ag.tool_policy?.mode && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[10px] font-mono text-[var(--text-muted)]">
+                                <Wrench className="w-2.5 h-2.5" />
+                                {ag.tool_policy.mode}
+                              </span>
+                            )}
+                            {ag.tool_policy?.approval && ag.tool_policy.approval !== 'auto' && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-[10px] font-mono text-amber-400">
+                                <Shield className="w-2.5 h-2.5" />
+                                {ag.tool_policy.approval}
+                              </span>
+                            )}
+                            {ag.tool_policy?.max_subagents ? (
+                              <span className="px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[10px] font-mono text-[var(--text-muted)]">
+                                subagents: {ag.tool_policy.max_subagents}
+                              </span>
+                            ) : null}
+                          </div>
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => onLaunchAgentSession(`agent/${ag.name}`)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 transition-opacity whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
                         >
                           <MessageSquarePlus className="w-3.5 h-3.5" />
                           <span>Chat</span>
                         </button>
                         <button
                           type="button"
+                          onClick={() => loadAgentIntoForm(ag)}
+                          aria-label={`Edit ${ag.name}`}
+                          title="Edit agent profile"
+                          className={`p-1.5 rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
+                            isEditing
+                              ? 'text-[var(--accent)] bg-[var(--accent-soft)]'
+                              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                          }`}
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={async () => {
                             await deleteAgent(config, ag.name);
+                            if (editingAgentName === ag.name) resetAgentForm();
                             await onRefresh();
                           }}
                           aria-label={`Delete ${ag.name}`}
-                          className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-red-400 hover:bg-[var(--bg-hover)] transition-colors"
+                          className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-red-400 hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -318,18 +445,31 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                     </div>
 
                     {ag.description && (
-                      <p className="text-xs text-[var(--text-secondary)] m-0">{ag.description}</p>
+                      <p className="text-xs text-[var(--text-secondary)] m-0 leading-relaxed">{ag.description}</p>
                     )}
                     {ag.personality && (
-                      <p className="text-xs text-[var(--text-muted)] line-clamp-2 m-0 font-mono">
+                      <p className="text-[11px] text-[var(--text-muted)] line-clamp-2 m-0 font-mono bg-[var(--bg-canvas)]/60 px-2.5 py-1.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)]/60">
                         {ag.personality}
                       </p>
                     )}
                     {((ag.skills && ag.skills.length > 0) || (ag.mcp && ag.mcp.length > 0)) && (
-                      <div className="text-[11px] font-mono text-[var(--text-muted)]">
-                        {ag.skills && ag.skills.length > 0 && `skills: ${ag.skills.join(', ')}`}
-                        {ag.skills?.length && ag.mcp?.length ? ' · ' : ''}
-                        {ag.mcp && ag.mcp.length > 0 && `mcp: ${ag.mcp.join(', ')}`}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(ag.skills || []).map((sk) => (
+                          <span
+                            key={`sk-${sk}`}
+                            className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-[var(--accent-soft)] text-[var(--text-primary)] border border-[var(--accent)]/25"
+                          >
+                            +{sk}
+                          </span>
+                        ))}
+                        {(ag.mcp || []).map((m) => (
+                          <span
+                            key={`mcp-${m}`}
+                            className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-[var(--bg-canvas)] text-[var(--text-secondary)] border border-[var(--border-subtle)]"
+                          >
+                            mcp:{m}
+                          </span>
+                        ))}
                       </div>
                     )}
 
@@ -346,17 +486,30 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                       lastHeartbeatTs={lastHeartbeatTs}
                     />
                   </div>
-                ))
+                  );
+                })
               )}
             </div>
 
-            {/* Create form */}
+            {/* Create / Edit form */}
             <form
               onSubmit={handleSaveAgent}
               className="lg:col-span-5 p-5 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-4"
             >
-              <div className="text-sm font-semibold text-[var(--text-primary)]">
-                Create or Update Agent
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-sm font-semibold text-[var(--text-primary)] font-mono">
+                  {editingAgentName ? `Edit agent/${editingAgentName}` : 'Create Agent Profile'}
+                </div>
+                {editingAgentName && (
+                  <button
+                    type="button"
+                    onClick={resetAgentForm}
+                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                    <span>Cancel</span>
+                  </button>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -475,30 +628,87 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                   <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
                     MCP Servers
                   </label>
-                  <input
-                    type="text"
-                    value={agentMcp.join(', ')}
-                    onChange={(e) =>
-                      setAgentMcp(
-                        e.target.value
-                          .split(',')
-                          .map((s) => s.trim())
-                          .filter(Boolean)
-                      )
-                    }
-                    placeholder={mcpServers.map((m) => m.name).join(', ') || 'filesystem'}
-                    className="w-full px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
-                  />
+                  {mcpServers.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {mcpServers.map((m) => {
+                        const selected = agentMcp.includes(m.name);
+                        return (
+                          <button
+                            key={m.name}
+                            type="button"
+                            onClick={() =>
+                              setAgentMcp((prev) =>
+                                selected ? prev.filter((x) => x !== m.name) : [...prev, m.name]
+                              )
+                            }
+                            className={`px-2 py-1 text-[11px] font-mono rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
+                              selected
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                                : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {m.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <input
+                      type="text"
+                      value={agentMcp.join(', ')}
+                      onChange={(e) =>
+                        setAgentMcp(
+                          e.target.value
+                            .split(',')
+                            .map((s) => s.trim())
+                            .filter(Boolean)
+                        )
+                      }
+                      placeholder="filesystem, github"
+                      className="w-full px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
+                    />
+                  )}
                 </div>
               </div>
+
+              {skills.length > 0 && (
+                <div>
+                  <span className="block text-[11px] text-[var(--text-secondary)] mb-1.5">
+                    Attached Skills
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {skills.map((sk) => {
+                      const selected = agentSkills.includes(sk.name);
+                      return (
+                        <button
+                          key={sk.name}
+                          type="button"
+                          onClick={() =>
+                            setAgentSkills((prev) =>
+                              selected ? prev.filter((x) => x !== sk.name) : [...prev, sk.name]
+                            )
+                          }
+                          className={`px-2 py-1 text-[11px] font-mono rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
+                            selected
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          +{sk.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <button
                 type="submit"
                 disabled={busy || !isConnected || !agentName.trim()}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-40 transition-opacity"
+                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Save Agent Profile</span>
+                <span>{editingAgentName ? 'Update Agent Profile' : 'Save Agent Profile'}</span>
               </button>
             </form>
             </div>
@@ -525,13 +735,33 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                     key={tm.id}
                     className="p-4 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-3"
                   >
-                    <div className="flex items-center justify-between gap-4">
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold text-[var(--text-primary)]">
-                          {tm.name}
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="min-w-0 space-y-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-semibold text-[var(--text-primary)]">
+                            {tm.name}
+                          </span>
+                          <span className="text-[10px] font-mono text-[var(--text-muted)] px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
+                            {tm.id}
+                          </span>
                         </div>
-                        <div className="text-xs font-mono text-[var(--text-muted)] mt-1">
-                          {tm.id} · lead: {tm.lead} · members: {tm.members.join(', ')}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {tm.members.map((m) => {
+                            const isLead = m === tm.lead;
+                            return (
+                              <span
+                                key={m}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono border ${
+                                  isLead
+                                    ? 'bg-[var(--accent-soft)] border-[var(--accent)]/40 text-[var(--text-primary)]'
+                                    : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                                }`}
+                              >
+                                {isLead && <Crown className="w-3 h-3 text-[var(--accent)]" />}
+                                <span>{m}</span>
+                              </span>
+                            );
+                          })}
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
@@ -710,14 +940,14 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                           </div>
                         )}
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={async () => {
                             await toggleSkill(config, sk.name, !sk.enabled);
                             await onRefresh();
                           }}
-                          className={`px-2.5 py-1 text-xs rounded-[var(--radius-sm)] border transition-colors ${
+                          className={`px-2.5 py-1 text-xs rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
                             sk.enabled
                               ? 'border-[var(--accent)] text-[var(--text-primary)]'
                               : 'border-[var(--border-subtle)] text-[var(--text-muted)]'
@@ -727,12 +957,26 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                         </button>
                         <button
                           type="button"
+                          onClick={() => loadSkillIntoForm(sk)}
+                          aria-label={`Edit skill ${sk.name}`}
+                          title="Edit skill"
+                          className={`p-1.5 rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
+                            editingSkillName === sk.name
+                              ? 'text-[var(--accent)] bg-[var(--accent-soft)]'
+                              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                          }`}
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={async () => {
                             await deleteSkill(config, sk.name);
+                            if (editingSkillName === sk.name) resetSkillForm();
                             await onRefresh();
                           }}
                           aria-label={`Delete skill ${sk.name}`}
-                          className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-red-400 hover:bg-[var(--bg-hover)]"
+                          className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-red-400 hover:bg-[var(--bg-hover)] cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -750,20 +994,32 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
               onSubmit={handleSaveSkill}
               className="lg:col-span-5 p-5 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-4"
             >
-              <div className="flex items-center justify-between">
-                <div className="text-sm font-semibold text-[var(--text-primary)]">
-                  Create or Import Skill
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-sm font-semibold text-[var(--text-primary)] font-mono">
+                  {editingSkillName ? `Edit +${editingSkillName}` : 'Create or Import Skill'}
                 </div>
-                <label className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer">
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>Load SKILL.md</span>
-                  <input
-                    type="file"
-                    accept=".md,.txt"
-                    onChange={handleUploadSkillMd}
-                    className="hidden"
-                  />
-                </label>
+                <div className="flex items-center gap-1.5">
+                  {editingSkillName && (
+                    <button
+                      type="button"
+                      onClick={resetSkillForm}
+                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                      <span>Cancel</span>
+                    </button>
+                  )}
+                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Load SKILL.md</span>
+                    <input
+                      type="file"
+                      accept=".md,.txt"
+                      onChange={handleUploadSkillMd}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
               </div>
 
               <div>

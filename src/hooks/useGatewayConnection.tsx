@@ -1,0 +1,132 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  GatewayConfig,
+  GatewayEvent,
+  GatewayHealth,
+  GatewayLatencySample,
+} from '../types/gateway';
+import { getActivitySnapshot, probeGatewayHealth, subscribeGatewayEvents } from '../lib/gatewayClient';
+import { loadGatewayConfig, saveGatewayConfig } from '../lib/workspaceStore';
+import { gwKey } from './gatewayQueries';
+
+/**
+ * Connection state that isn't request/response shaped, so it lives in context, not the query
+ * cache: the saved config, the health heartbeat with its latency history, and the live SSE feed.
+ * Resource lists (agents, providers, keys, …) are TanStack queries in `gatewayQueries.ts`.
+ */
+export interface GatewayConnection {
+  config: GatewayConfig;
+  saveConfig: (next: GatewayConfig) => void;
+  health: GatewayHealth;
+  isConnected: boolean;
+  latencyHistory: GatewayLatencySample[];
+  lastHeartbeatTs: number;
+  liveEvents: GatewayEvent[];
+  ping: () => Promise<void>;
+  /** Re-probe health and refetch every gateway query. */
+  refresh: () => Promise<void>;
+}
+
+export const GatewayContext = createContext<GatewayConnection | null>(null);
+
+export function useGateway(): GatewayConnection {
+  const ctx = useContext(GatewayContext);
+  if (!ctx) throw new Error('useGateway must be used inside <GatewayProvider>');
+  return ctx;
+}
+
+export function GatewayProvider({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient();
+  const [config, setConfig] = useState<GatewayConfig>(() => loadGatewayConfig());
+  const [health, setHealth] = useState<GatewayHealth>({ status: 'offline' });
+  const [latencyHistory, setLatencyHistory] = useState<GatewayLatencySample[]>([]);
+  const [lastHeartbeatTs, setLastHeartbeatTs] = useState(0);
+  const [liveEvents, setLiveEvents] = useState<GatewayEvent[]>([]);
+  const isConnected = health.status === 'ok';
+
+  const recordLatencySample = useCallback((sample: GatewayLatencySample) => {
+    setLastHeartbeatTs(sample.ts);
+    setLatencyHistory((prev) => [...prev, sample].slice(-24));
+  }, []);
+
+  const ping = useCallback(async () => {
+    const result = await probeGatewayHealth(config);
+    setHealth(result);
+    recordLatencySample({
+      ts: Date.now(),
+      latencyMs: typeof result.latencyMs === 'number' ? result.latencyMs : null,
+      status: result.status,
+      source: 'health',
+    });
+  }, [config, recordLatencySample]);
+
+  const refresh = useCallback(async () => {
+    await Promise.all([ping(), queryClient.invalidateQueries({ queryKey: ['gw'] })]);
+  }, [ping, queryClient]);
+
+  const saveConfig = useCallback((next: GatewayConfig) => {
+    saveGatewayConfig(next);
+    setConfig(next); // query keys include the config, so every list refetches on its own
+  }, []);
+
+  // Probe right away on config change, then heartbeat: faster online, paused while the tab is hidden.
+  useEffect(() => {
+    ping();
+  }, [ping]);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (!document.hidden) ping();
+    }, isConnected ? 6000 : 12000);
+    return () => window.clearInterval(timer);
+  }, [ping, isConnected]);
+
+  // Seed the feed from the activity snapshot, then follow /gateway/events while online.
+  useEffect(() => {
+    if (!isConnected) return;
+    let cancelled = false;
+    getActivitySnapshot(config)
+      .then((snap) => !cancelled && setLiveEvents(snap.events))
+      .catch(() => {});
+    const unsubscribe = subscribeGatewayEvents(config, (evt) => {
+      setLiveEvents((prev) => [evt, ...prev].slice(0, 150));
+      setLastHeartbeatTs(Date.now());
+      if (typeof evt.meta?.duration_ms === 'number' && evt.meta.duration_ms > 0) {
+        recordLatencySample({
+          ts: Date.now(),
+          latencyMs: evt.meta.duration_ms,
+          status: 'ok',
+          source: 'sse',
+          agent: evt.agent,
+        });
+      }
+      if (evt.phase === 'awaiting_approval' || evt.phase === 'approved' || evt.phase === 'denied') {
+        queryClient.invalidateQueries({ queryKey: gwKey(config, 'approvals') });
+      }
+      if (evt.phase === 'completed' || evt.phase === 'failed' || evt.phase === 'cancelled') {
+        queryClient.invalidateQueries({ queryKey: gwKey(config, 'subagentTree') });
+      }
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [isConnected, config, recordLatencySample, queryClient]);
+
+  const value = useMemo(
+    () => ({
+      config,
+      saveConfig,
+      health,
+      isConnected,
+      latencyHistory,
+      lastHeartbeatTs,
+      liveEvents,
+      ping,
+      refresh,
+    }),
+    [config, saveConfig, health, isConnected, latencyHistory, lastHeartbeatTs, liveEvents, ping, refresh]
+  );
+
+  return <GatewayContext.Provider value={value}>{children}</GatewayContext.Provider>;
+}

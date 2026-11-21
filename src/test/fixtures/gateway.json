@@ -1,0 +1,2365 @@
+{
+ "GET /gateway/health": {
+  "status": "ok"
+ },
+ "GET /v1/models": {
+  "data": [
+   {
+    "id": "auto",
+    "object": "model",
+    "owned_by": "eay-gateway"
+   },
+   {
+    "id": "auto/coding",
+    "object": "model",
+    "owned_by": "eay-gateway"
+   }
+  ],
+  "object": "list"
+ },
+ "GET /gateway/combos": {
+  "combos": {
+   "coding": [
+    "ds/deepseek-chat"
+   ]
+  }
+ },
+ "GET /gateway/projects": {
+  "projects": [
+   {
+    "created_at": 1795258093.649024,
+    "id": "prj_0150e6488a77",
+    "instructions": "",
+    "metadata": {},
+    "name": "Demo Project",
+    "updated_at": 1795258093.649024
+   }
+  ]
+ },
+ "GET /gateway/agents": {
+  "agents": []
+ },
+ "GET /gateway/teams": {
+  "teams": []
+ },
+ "GET /gateway/skills": {
+  "skills": []
+ },
+ "GET /gateway/mcp": {
+  "mcp_servers": [
+   {
+    "args": [],
+    "command": null,
+    "enabled": true,
+    "env": {},
+    "headers": {},
+    "name": "demo",
+    "transport": "http",
+    "updated_at": 1795258093.686126,
+    "url": "http://127.0.0.1:9/mcp"
+   }
+  ]
+ },
+ "GET /gateway/providers": {
+  "providers": [
+   {
+    "alias": "oa",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.openai.com/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "openai",
+    "latency_ms": null,
+    "models": [
+     "gpt-5.5",
+     "gpt-5.4",
+     "gpt-5.4-mini",
+     "gpt-5.2",
+     "gpt-5.1",
+     "gpt-5",
+     "gpt-5-mini",
+     "gpt-4.1",
+     "gpt-4.1-mini",
+     "gpt-4o",
+     "gpt-4o-mini",
+     "o3",
+     "o3-mini",
+     "o3-pro",
+     "o4-mini",
+     "o1",
+     "o1-mini",
+     "gpt-4-turbo"
+    ],
+    "models_synced_at": null,
+    "name": "OpenAI",
+    "needs_key": true,
+    "seed_models": [
+     "gpt-5.5",
+     "gpt-5.4",
+     "gpt-5.4-mini",
+     "gpt-5.2",
+     "gpt-5.1",
+     "gpt-5",
+     "gpt-5-mini",
+     "gpt-4.1",
+     "gpt-4.1-mini",
+     "gpt-4o",
+     "gpt-4o-mini",
+     "o3",
+     "o3-mini",
+     "o3-pro",
+     "o4-mini",
+     "o1",
+     "o1-mini",
+     "gpt-4-turbo"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "an",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.anthropic.com/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "anthropic",
+    "id": "anthropic",
+    "latency_ms": null,
+    "models": [
+     "claude-opus-5-5",
+     "claude-sonnet-5-5",
+     "claude-haiku-5-5",
+     "claude-opus-4-6",
+     "claude-sonnet-4-6",
+     "claude-haiku-4-5",
+     "claude-3-7-sonnet-20250219",
+     "claude-3-5-sonnet-20241022",
+     "claude-3-5-haiku-20241022"
+    ],
+    "models_synced_at": null,
+    "name": "Anthropic Claude",
+    "needs_key": true,
+    "seed_models": [
+     "claude-opus-5-5",
+     "claude-sonnet-5-5",
+     "claude-haiku-5-5",
+     "claude-opus-4-6",
+     "claude-sonnet-4-6",
+     "claude-haiku-4-5",
+     "claude-3-7-sonnet-20250219",
+     "claude-3-5-sonnet-20241022",
+     "claude-3-5-haiku-20241022"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "ds",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.deepseek.com/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "deepseek",
+    "latency_ms": null,
+    "models": [
+     "deepseek-v4-pro",
+     "deepseek-v4.1-flash",
+     "deepseek-v4-flash",
+     "deepseek-chat",
+     "deepseek-reasoner"
+    ],
+    "models_synced_at": null,
+    "name": "DeepSeek",
+    "needs_key": true,
+    "seed_models": [
+     "deepseek-v4-pro",
+     "deepseek-v4.1-flash",
+     "deepseek-v4-flash",
+     "deepseek-chat",
+     "deepseek-reasoner"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "gm",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "gemini",
+    "latency_ms": null,
+    "models": [
+     "gemini-3.1-pro-preview",
+     "gemini-3-pro-preview",
+     "gemini-3-flash-preview",
+     "gemini-2.5-pro",
+     "gemini-2.5-flash",
+     "gemini-2.5-flash-lite",
+     "gemini-2.0-flash"
+    ],
+    "models_synced_at": null,
+    "name": "Google Gemini",
+    "needs_key": true,
+    "seed_models": [
+     "gemini-3.1-pro-preview",
+     "gemini-3-pro-preview",
+     "gemini-3-flash-preview",
+     "gemini-2.5-pro",
+     "gemini-2.5-flash",
+     "gemini-2.5-flash-lite",
+     "gemini-2.0-flash"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "or",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://openrouter.ai/api/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "openrouter",
+    "latency_ms": null,
+    "models": [
+     "auto",
+     "deepseek/deepseek-chat",
+     "meta-llama/llama-3.3-70b-instruct",
+     "anthropic/claude-3.5-sonnet"
+    ],
+    "models_synced_at": null,
+    "name": "OpenRouter",
+    "needs_key": true,
+    "seed_models": [
+     "auto",
+     "deepseek/deepseek-chat",
+     "meta-llama/llama-3.3-70b-instruct",
+     "anthropic/claude-3.5-sonnet"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "gq",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.groq.com/openai/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "groq",
+    "latency_ms": null,
+    "models": [
+     "llama-3.3-70b-versatile",
+     "llama-3.1-8b-instant",
+     "mixtral-8x7b-32768"
+    ],
+    "models_synced_at": null,
+    "name": "Groq",
+    "needs_key": true,
+    "seed_models": [
+     "llama-3.3-70b-versatile",
+     "llama-3.1-8b-instant",
+     "mixtral-8x7b-32768"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "ms",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.mistral.ai/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "mistral",
+    "latency_ms": null,
+    "models": [
+     "mistral-large-latest",
+     "mistral-small-latest",
+     "codestral-latest"
+    ],
+    "models_synced_at": null,
+    "name": "Mistral AI",
+    "needs_key": true,
+    "seed_models": [
+     "mistral-large-latest",
+     "mistral-small-latest",
+     "codestral-latest"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "tg",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.together.xyz/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "together",
+    "latency_ms": null,
+    "models": [
+     "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+     "deepseek-ai/DeepSeek-V3"
+    ],
+    "models_synced_at": null,
+    "name": "Together AI",
+    "needs_key": true,
+    "seed_models": [
+     "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+     "deepseek-ai/DeepSeek-V3"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "xa",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.x.ai/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "xai",
+    "latency_ms": null,
+    "models": [
+     "grok-beta",
+     "grok-2-1212",
+     "grok-2-vision-1212"
+    ],
+    "models_synced_at": null,
+    "name": "xAI (Grok)",
+    "needs_key": true,
+    "seed_models": [
+     "grok-beta",
+     "grok-2-1212",
+     "grok-2-vision-1212"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "co",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.cohere.ai/compatibility/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "cohere",
+    "latency_ms": null,
+    "models": [
+     "command-r-plus-08-2024",
+     "command-r-08-2024"
+    ],
+    "models_synced_at": null,
+    "name": "Cohere",
+    "needs_key": true,
+    "seed_models": [
+     "command-r-plus-08-2024",
+     "command-r-08-2024"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "fw",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.fireworks.ai/inference/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "fireworks",
+    "latency_ms": null,
+    "models": [
+     "accounts/fireworks/models/llama-v3p3-70b-instruct"
+    ],
+    "models_synced_at": null,
+    "name": "Fireworks AI",
+    "needs_key": true,
+    "seed_models": [
+     "accounts/fireworks/models/llama-v3p3-70b-instruct"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "pp",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.perplexity.ai",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "perplexity",
+    "latency_ms": null,
+    "models": [
+     "sonar-pro",
+     "sonar",
+     "sonar-reasoning"
+    ],
+    "models_synced_at": null,
+    "name": "Perplexity",
+    "needs_key": true,
+    "seed_models": [
+     "sonar-pro",
+     "sonar",
+     "sonar-reasoning"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "cb",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.cerebras.ai/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "cerebras",
+    "latency_ms": null,
+    "models": [
+     "llama3.3-70b",
+     "llama3.1-8b"
+    ],
+    "models_synced_at": null,
+    "name": "Cerebras",
+    "needs_key": true,
+    "seed_models": [
+     "llama3.3-70b",
+     "llama3.1-8b"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "hb",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.hyperbolic.xyz/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "hyperbolic",
+    "latency_ms": null,
+    "models": [
+     "meta-llama/Llama-3.3-70B-Instruct",
+     "deepseek-ai/DeepSeek-V3"
+    ],
+    "models_synced_at": null,
+    "name": "Hyperbolic",
+    "needs_key": true,
+    "seed_models": [
+     "meta-llama/Llama-3.3-70B-Instruct",
+     "deepseek-ai/DeepSeek-V3"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "sn",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.sambanova.ai/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "sambanova",
+    "latency_ms": null,
+    "models": [
+     "Meta-Llama-3.3-70B-Instruct",
+     "Qwen2.5-Coder-32B-Instruct"
+    ],
+    "models_synced_at": null,
+    "name": "SambaNova",
+    "needs_key": true,
+    "seed_models": [
+     "Meta-Llama-3.3-70B-Instruct",
+     "Qwen2.5-Coder-32B-Instruct"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "nv",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.novita.ai/v3/openai",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "novita",
+    "latency_ms": null,
+    "models": [
+     "meta-llama/llama-3.3-70b-instruct",
+     "deepseek/deepseek-v3"
+    ],
+    "models_synced_at": null,
+    "name": "Novita AI",
+    "needs_key": true,
+    "seed_models": [
+     "meta-llama/llama-3.3-70b-instruct",
+     "deepseek/deepseek-v3"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "sf",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.siliconflow.cn/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "siliconflow",
+    "latency_ms": null,
+    "models": [
+     "deepseek-ai/DeepSeek-V3",
+     "Qwen/Qwen2.5-72B-Instruct"
+    ],
+    "models_synced_at": null,
+    "name": "SiliconFlow",
+    "needs_key": true,
+    "seed_models": [
+     "deepseek-ai/DeepSeek-V3",
+     "Qwen/Qwen2.5-72B-Instruct"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "gh_api",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://models.inference.ai.azure.com",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "github",
+    "latency_ms": null,
+    "models": [
+     "gpt-4o",
+     "gpt-4o-mini",
+     "Phi-3.5-mini-instruct"
+    ],
+    "models_synced_at": null,
+    "name": "GitHub Models (Token)",
+    "needs_key": true,
+    "seed_models": [
+     "gpt-4o",
+     "gpt-4o-mini",
+     "Phi-3.5-mini-instruct"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "ol",
+    "api_key": null,
+    "base_url": null,
+    "connected": true,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "http://localhost:11434/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "ollama",
+    "latency_ms": null,
+    "models": [
+     "llama3.2",
+     "qwen2.5-coder",
+     "mistral",
+     "deepseek-r1"
+    ],
+    "models_synced_at": null,
+    "name": "Ollama (Local)",
+    "needs_key": false,
+    "seed_models": [
+     "llama3.2",
+     "qwen2.5-coder",
+     "mistral",
+     "deepseek-r1"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "az",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "azure-openai",
+    "latency_ms": null,
+    "models": [
+     "gpt-4o",
+     "gpt-4o-mini"
+    ],
+    "models_synced_at": null,
+    "name": "Azure OpenAI (v1 API)",
+    "needs_key": true,
+    "seed_models": [
+     "gpt-4o",
+     "gpt-4o-mini"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "moonshot",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.moonshot.ai/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "moonshot",
+    "latency_ms": null,
+    "models": [
+     "kimi-k3",
+     "k3",
+     "kimi-for-coding",
+     "kimi-for-coding-highspeed",
+     "kimi-k2.7-code",
+     "kimi-k2.6",
+     "kimi-k2.5",
+     "kimi-k2.5-thinking",
+     "kimi-k2-0711-preview",
+     "kimi-latest"
+    ],
+    "models_synced_at": null,
+    "name": "Moonshot Kimi",
+    "needs_key": true,
+    "seed_models": [
+     "kimi-k3",
+     "k3",
+     "kimi-for-coding",
+     "kimi-for-coding-highspeed",
+     "kimi-k2.7-code",
+     "kimi-k2.6",
+     "kimi-k2.5",
+     "kimi-k2.5-thinking",
+     "kimi-k2-0711-preview",
+     "kimi-latest"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "dashscope",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "dashscope",
+    "latency_ms": null,
+    "models": [
+     "qwen3.5-plus",
+     "kimi-k2.5",
+     "glm-5",
+     "MiniMax-M2.5",
+     "qwen3-coder-next",
+     "qwen3-coder-plus",
+     "glm-4.7",
+     "qwen-plus"
+    ],
+    "models_synced_at": null,
+    "name": "Alibaba Qwen (DashScope)",
+    "needs_key": true,
+    "seed_models": [
+     "qwen3.5-plus",
+     "kimi-k2.5",
+     "glm-5",
+     "MiniMax-M2.5",
+     "qwen3-coder-next",
+     "qwen3-coder-plus",
+     "glm-4.7",
+     "qwen-plus"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "zai",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.z.ai/api/paas/v4",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "zai",
+    "latency_ms": null,
+    "models": [
+     "glm-5.3",
+     "glm-5.3-flash",
+     "glm-5.2",
+     "glm-5.1",
+     "glm-5-turbo",
+     "glm-5",
+     "glm-4.7",
+     "glm-4.6v",
+     "glm-4.5",
+     "glm-4.5-air"
+    ],
+    "models_synced_at": null,
+    "name": "Z.ai GLM",
+    "needs_key": true,
+    "seed_models": [
+     "glm-5.3",
+     "glm-5.3-flash",
+     "glm-5.2",
+     "glm-5.1",
+     "glm-5-turbo",
+     "glm-5",
+     "glm-4.7",
+     "glm-4.6v",
+     "glm-4.5",
+     "glm-4.5-air"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "minimax",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.minimax.io/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "minimax",
+    "latency_ms": null,
+    "models": [
+     "MiniMax-M3",
+     "MiniMax-M2.7",
+     "MiniMax-M2.5",
+     "MiniMax-M2.1",
+     "MiniMax-M1",
+     "speech-2.8-hd",
+     "speech-2.8-turbo"
+    ],
+    "models_synced_at": null,
+    "name": "MiniMax",
+    "needs_key": true,
+    "seed_models": [
+     "MiniMax-M3",
+     "MiniMax-M2.7",
+     "MiniMax-M2.5",
+     "MiniMax-M2.1",
+     "MiniMax-M1",
+     "speech-2.8-hd",
+     "speech-2.8-turbo"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "nvidia",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://integrate.api.nvidia.com/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "nvidia",
+    "latency_ms": null,
+    "models": [
+     "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+     "nvidia/nemotron-3.5-super-vl-120b-a12b",
+     "nvidia/nemotron-3.5-lightning-30b-a3b",
+     "deepseek-ai/deepseek-v4.1-flash",
+     "deepseek-ai/deepseek-v4-pro",
+     "deepseek-ai/deepseek-r1",
+     "deepseek-ai/deepseek-v3",
+     "meta/llama-3.3-70b-instruct",
+     "mistralai/mistral-large-2-instruct",
+     "qwen/qwen2.5-72b-instruct",
+     "qwen/qwen2.5-coder-32b-instruct"
+    ],
+    "models_synced_at": null,
+    "name": "NVIDIA NIM",
+    "needs_key": true,
+    "seed_models": [
+     "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+     "nvidia/nemotron-3.5-super-vl-120b-a12b",
+     "nvidia/nemotron-3.5-lightning-30b-a3b",
+     "deepseek-ai/deepseek-v4.1-flash",
+     "deepseek-ai/deepseek-v4-pro",
+     "deepseek-ai/deepseek-r1",
+     "deepseek-ai/deepseek-v3",
+     "meta/llama-3.3-70b-instruct",
+     "mistralai/mistral-large-2-instruct",
+     "qwen/qwen2.5-72b-instruct",
+     "qwen/qwen2.5-coder-32b-instruct"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "deepinfra",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.deepinfra.com/v1/openai",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "deepinfra",
+    "latency_ms": null,
+    "models": [
+     "meta-llama/Llama-3.3-70B-Instruct",
+     "deepseek-ai/DeepSeek-R1",
+     "Qwen/Qwen2.5-Coder-32B-Instruct",
+     "mistralai/Mistral-Small-24B-Instruct-2501"
+    ],
+    "models_synced_at": null,
+    "name": "DeepInfra",
+    "needs_key": true,
+    "seed_models": [
+     "meta-llama/Llama-3.3-70B-Instruct",
+     "deepseek-ai/DeepSeek-R1",
+     "Qwen/Qwen2.5-Coder-32B-Instruct",
+     "mistralai/Mistral-Small-24B-Instruct-2501"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "nebius",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.studio.nebius.ai/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "nebius",
+    "latency_ms": null,
+    "models": [
+     "meta-llama/Llama-3.3-70B-Instruct"
+    ],
+    "models_synced_at": null,
+    "name": "Nebius AI Studio",
+    "needs_key": true,
+    "seed_models": [
+     "meta-llama/Llama-3.3-70B-Instruct"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "vn",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.venice.ai/api/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "venice",
+    "latency_ms": null,
+    "models": [
+     "venice-uncensored-1-2",
+     "zai-org-glm-5",
+     "qwen3-coder-480b-a35b-instruct-turbo",
+     "qwen3-235b-a22b-instruct-2507",
+     "deepseek-v4-pro",
+     "llama-3.3-70b"
+    ],
+    "models_synced_at": null,
+    "name": "Venice AI",
+    "needs_key": true,
+    "seed_models": [
+     "venice-uncensored-1-2",
+     "zai-org-glm-5",
+     "qwen3-coder-480b-a35b-instruct-turbo",
+     "qwen3-235b-a22b-instruct-2507",
+     "deepseek-v4-pro",
+     "llama-3.3-70b"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "ch",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://llm.chutes.ai/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "chutes",
+    "latency_ms": null,
+    "models": [
+     "deepseek-ai/DeepSeek-V4-Flash"
+    ],
+    "models_synced_at": null,
+    "name": "Chutes",
+    "needs_key": true,
+    "seed_models": [
+     "deepseek-ai/DeepSeek-V4-Flash"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "fl",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.featherless.ai/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "featherless",
+    "latency_ms": null,
+    "models": [
+     "deepseek-ai/DeepSeek-V4-Pro",
+     "deepseek-ai/DeepSeek-V4-Flash",
+     "zai-org/GLM-5.2",
+     "moonshotai/Kimi-K2.7-Code",
+     "moonshotai/Kimi-K2.6"
+    ],
+    "models_synced_at": null,
+    "name": "Featherless",
+    "needs_key": true,
+    "seed_models": [
+     "deepseek-ai/DeepSeek-V4-Pro",
+     "deepseek-ai/DeepSeek-V4-Flash",
+     "zai-org/GLM-5.2",
+     "moonshotai/Kimi-K2.7-Code",
+     "moonshotai/Kimi-K2.6"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "hf",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://router.huggingface.co/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "huggingface",
+    "latency_ms": null,
+    "models": [
+     "deepseek-ai/DeepSeek-V4-Flash",
+     "Qwen/Qwen3-Coder-480B-A35B-Instruct",
+     "meta-llama/Llama-3.3-70B-Instruct"
+    ],
+    "models_synced_at": null,
+    "name": "Hugging Face Router",
+    "needs_key": true,
+    "seed_models": [
+     "deepseek-ai/DeepSeek-V4-Flash",
+     "Qwen/Qwen3-Coder-480B-A35B-Instruct",
+     "meta-llama/Llama-3.3-70B-Instruct"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "vercel",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://ai-gateway.vercel.sh/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "vercel-ai-gateway",
+    "latency_ms": null,
+    "models": [
+     "anthropic/claude-sonnet-5-5",
+     "openai/gpt-5.5",
+     "google/gemini-3.1-pro",
+     "openai/gpt-4o-mini"
+    ],
+    "models_synced_at": null,
+    "name": "Vercel AI Gateway",
+    "needs_key": true,
+    "seed_models": [
+     "anthropic/claude-sonnet-5-5",
+     "openai/gpt-5.5",
+     "google/gemini-3.1-pro",
+     "openai/gpt-4o-mini"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "bb",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.blackbox.ai/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "blackbox",
+    "latency_ms": null,
+    "models": [
+     "claude-sonnet-4.6",
+     "gpt-5.5",
+     "gpt-5.4",
+     "gpt-5.3-codex"
+    ],
+    "models_synced_at": null,
+    "name": "Blackbox AI",
+    "needs_key": true,
+    "seed_models": [
+     "claude-sonnet-4.6",
+     "gpt-5.5",
+     "gpt-5.4",
+     "gpt-5.3-codex"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "ps",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://inference.poolside.ai/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "poolside",
+    "latency_ms": null,
+    "models": [
+     "poolside/laguna-s-2.1",
+     "poolside/laguna-xs-2.1"
+    ],
+    "models_synced_at": null,
+    "name": "Poolside",
+    "needs_key": true,
+    "seed_models": [
+     "poolside/laguna-s-2.1",
+     "poolside/laguna-xs-2.1"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "rc",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.runcrate.ai/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "runcrate",
+    "latency_ms": null,
+    "models": [
+     "deepseek-ai/DeepSeek-V4.1-Flash",
+     "zai-org/GLM-5.3",
+     "zai-org/GLM-5.3-Flash",
+     "Qwen/Qwen3.8-Flash",
+     "openai/gpt-oss-120b"
+    ],
+    "models_synced_at": null,
+    "name": "Runcrate",
+    "needs_key": true,
+    "seed_models": [
+     "deepseek-ai/DeepSeek-V4.1-Flash",
+     "zai-org/GLM-5.3",
+     "zai-org/GLM-5.3-Flash",
+     "Qwen/Qwen3.8-Flash",
+     "openai/gpt-oss-120b"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "th",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://tokenharbor.ai/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "tokenharbor",
+    "latency_ms": null,
+    "models": [
+     "claude-opus-5.5",
+     "claude-sonnet-5",
+     "gpt-6-astra",
+     "deepseek-v4.1-flash:free",
+     "grok-4.7"
+    ],
+    "models_synced_at": null,
+    "name": "TokenHarbor",
+    "needs_key": true,
+    "seed_models": [
+     "claude-opus-5.5",
+     "claude-sonnet-5",
+     "gpt-6-astra",
+     "deepseek-v4.1-flash:free",
+     "grok-4.7"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "agnes",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://apihub.agnes-ai.com/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "agnes",
+    "latency_ms": null,
+    "models": [
+     "agnes-3.0-flash",
+     "agnes-2.5-pro",
+     "agnes-2.5-flash"
+    ],
+    "models_synced_at": null,
+    "name": "Agnes AI",
+    "needs_key": true,
+    "seed_models": [
+     "agnes-3.0-flash",
+     "agnes-2.5-pro",
+     "agnes-2.5-flash"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "atria",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.atria-asi.ai/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "atria",
+    "latency_ms": null,
+    "models": [
+     "Atria-Dawn-Preview"
+    ],
+    "models_synced_at": null,
+    "name": "Atria",
+    "needs_key": true,
+    "seed_models": [
+     "Atria-Dawn-Preview"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "dahl",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://inference.dahl.global/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "dahl",
+    "latency_ms": null,
+    "models": [
+     "zai-org/GLM-5.3-Flash",
+     "deepseek-ai/DeepSeek-V4-Flash-0731",
+     "MiniMaxAI/MiniMax-M2.7"
+    ],
+    "models_synced_at": null,
+    "name": "Dahl Inference",
+    "needs_key": true,
+    "seed_models": [
+     "zai-org/GLM-5.3-Flash",
+     "deepseek-ai/DeepSeek-V4-Flash-0731",
+     "MiniMaxAI/MiniMax-M2.7"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "ocg",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://opencode.ai/inference/go/openai/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "opencode-go",
+    "latency_ms": null,
+    "models": [
+     "kimi-k3",
+     "kimi-k2.7-code",
+     "glm-5.3",
+     "deepseek-v4-pro",
+     "deepseek-v4-flash",
+     "qwen3.8-max",
+     "minimax-m3"
+    ],
+    "models_synced_at": null,
+    "name": "OpenCode Go",
+    "needs_key": true,
+    "seed_models": [
+     "kimi-k3",
+     "kimi-k2.7-code",
+     "glm-5.3",
+     "deepseek-v4-pro",
+     "deepseek-v4-flash",
+     "qwen3.8-max",
+     "minimax-m3"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "ocz",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://opencode.ai/zen/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "opencode-zen",
+    "latency_ms": null,
+    "models": [
+     "gemini-3.1-pro",
+     "deepseek-v4-pro",
+     "glm-5.3",
+     "kimi-k3",
+     "minimax-m3",
+     "deepseek-v4-flash-free"
+    ],
+    "models_synced_at": null,
+    "name": "OpenCode Zen",
+    "needs_key": true,
+    "seed_models": [
+     "gemini-3.1-pro",
+     "deepseek-v4-pro",
+     "glm-5.3",
+     "kimi-k3",
+     "minimax-m3",
+     "deepseek-v4-flash-free"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "kimchi",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://llm.kimchi.dev/openai/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "kimchi",
+    "latency_ms": null,
+    "models": [
+     "minimax-m3",
+     "kimi-k2.7",
+     "kimi-k2.6",
+     "minimax-m2.7"
+    ],
+    "models_synced_at": null,
+    "name": "Kimchi (free)",
+    "needs_key": true,
+    "seed_models": [
+     "minimax-m3",
+     "kimi-k2.7",
+     "kimi-k2.6",
+     "minimax-m2.7"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "glm-cn",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://open.bigmodel.cn/api/coding/paas/v4",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "glm-cn",
+    "latency_ms": null,
+    "models": [
+     "glm-5.3",
+     "glm-5.3-flash",
+     "glm-5.2",
+     "glm-5.1",
+     "glm-4.7"
+    ],
+    "models_synced_at": null,
+    "name": "GLM Coding (China)",
+    "needs_key": true,
+    "seed_models": [
+     "glm-5.3",
+     "glm-5.3-flash",
+     "glm-5.2",
+     "glm-5.1",
+     "glm-4.7"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "ark",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://ark.cn-beijing.volces.com/api/coding/v3",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "volcengine-ark",
+    "latency_ms": null,
+    "models": [
+     "Doubao-Seed-2.0-Code",
+     "Doubao-Seed-2.0-pro",
+     "DeepSeek-V4-Pro",
+     "GLM-5.1"
+    ],
+    "models_synced_at": null,
+    "name": "Volcengine Ark (Coding)",
+    "needs_key": true,
+    "seed_models": [
+     "Doubao-Seed-2.0-Code",
+     "Doubao-Seed-2.0-pro",
+     "DeepSeek-V4-Pro",
+     "GLM-5.1"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "bpm",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://ark.ap-southeast.bytepluses.com/api/coding/v3",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "byteplus",
+    "latency_ms": null,
+    "models": [
+     "seed-2-0-pro-260328",
+     "seed-2-0-code-preview-260328",
+     "seed-2-0-lite-260228",
+     "kimi-k2-thinking-251104"
+    ],
+    "models_synced_at": null,
+    "name": "BytePlus ModelArk (Coding)",
+    "needs_key": true,
+    "seed_models": [
+     "seed-2-0-pro-260328",
+     "seed-2-0-code-preview-260328",
+     "seed-2-0-lite-260228",
+     "kimi-k2-thinking-251104"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "xmtp",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://token-plan-sgp.xiaomimimo.com/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "xiaomi-tokenplan",
+    "latency_ms": null,
+    "models": [
+     "mimo-v2.6-pro",
+     "mimo-v2.6-flash"
+    ],
+    "models_synced_at": null,
+    "name": "Xiaomi MiMo Token Plan",
+    "needs_key": true,
+    "seed_models": [
+     "mimo-v2.6-pro",
+     "mimo-v2.6-flash"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "minimax-cn",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.minimaxi.com/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "minimax-cn",
+    "latency_ms": null,
+    "models": [
+     "MiniMax-M3",
+     "MiniMax-M2.7",
+     "MiniMax-M2.5"
+    ],
+    "models_synced_at": null,
+    "name": "MiniMax (China)",
+    "needs_key": true,
+    "seed_models": [
+     "MiniMax-M3",
+     "MiniMax-M2.7",
+     "MiniMax-M2.5"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "cf",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "cloudflare-ai",
+    "latency_ms": null,
+    "models": [
+     "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+     "@cf/mistralai/mistral-small-3.1-24b-instruct",
+     "@cf/meta/llama-3.1-8b-instruct-fp8-fast"
+    ],
+    "models_synced_at": null,
+    "name": "Cloudflare Workers AI",
+    "needs_key": true,
+    "seed_models": [
+     "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+     "@cf/mistralai/mistral-small-3.1-24b-instruct",
+     "@cf/meta/llama-3.1-8b-instruct-fp8-fast"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "cmc",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.commandcode.ai",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "commandcode",
+    "id": "commandcode",
+    "latency_ms": null,
+    "models": [
+     "deepseek/deepseek-v4-pro",
+     "deepseek/deepseek-v4-flash",
+     "moonshotai/Kimi-K3.1-Pro",
+     "moonshotai/Kimi-K2.7-Code",
+     "moonshotai/Kimi-K2.6",
+     "zai-org/GLM-5.2"
+    ],
+    "models_synced_at": null,
+    "name": "Command Code",
+    "needs_key": true,
+    "seed_models": [
+     "deepseek/deepseek-v4-pro",
+     "deepseek/deepseek-v4-flash",
+     "moonshotai/Kimi-K3.1-Pro",
+     "moonshotai/Kimi-K2.7-Code",
+     "moonshotai/Kimi-K2.6",
+     "zai-org/GLM-5.2"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "pa",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.perplexity.ai/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai-responses",
+    "id": "perplexity-agent",
+    "latency_ms": null,
+    "models": [
+     "perplexity/sonar",
+     "openai/gpt-5.5",
+     "anthropic/claude-sonnet-4-6",
+     "google/gemini-3.1-pro-preview",
+     "xai/grok-4.20-reasoning"
+    ],
+    "models_synced_at": null,
+    "name": "Perplexity Agent (Responses)",
+    "needs_key": true,
+    "seed_models": [
+     "perplexity/sonar",
+     "openai/gpt-5.5",
+     "anthropic/claude-sonnet-4-6",
+     "google/gemini-3.1-pro-preview",
+     "xai/grok-4.20-reasoning"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "mimo",
+    "api_key": null,
+    "base_url": null,
+    "connected": false,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "https://api.xiaomimimo.com/v1",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "xiaomi-mimo",
+    "latency_ms": null,
+    "models": [
+     "mimo-v2.6-pro",
+     "mimo-v2.6-flash",
+     "mimo-v2.5-pro",
+     "mimo-v2.5",
+     "mimo-v2-flash"
+    ],
+    "models_synced_at": null,
+    "name": "Xiaomi MiMo",
+    "needs_key": true,
+    "seed_models": [
+     "mimo-v2.6-pro",
+     "mimo-v2.6-flash",
+     "mimo-v2.5-pro",
+     "mimo-v2.5",
+     "mimo-v2-flash"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   },
+   {
+    "alias": "custom",
+    "api_key": null,
+    "base_url": null,
+    "connected": true,
+    "cooling": false,
+    "custom_models": [],
+    "default_base_url": "",
+    "enabled": true,
+    "error": null,
+    "extra_keys": [],
+    "family": "openai",
+    "id": "custom",
+    "latency_ms": null,
+    "models": [
+     "custom/<model-name>"
+    ],
+    "models_synced_at": null,
+    "name": "Custom (OpenAI-compatible)",
+    "needs_key": false,
+    "seed_models": [
+     "custom/<model-name>"
+    ],
+    "synced_count": 0,
+    "verified_at": null
+   }
+  ]
+ },
+ "GET /gateway/accounts": {
+  "accounts": [],
+  "aliases": {
+   "antigravity": "ag",
+   "claude": "cc",
+   "cline": "cl",
+   "codex": "cx",
+   "copilot": "gh",
+   "gemini-cli": "gc",
+   "grok-cli": "gcli",
+   "kilocode": "kc",
+   "kimi": "km",
+   "kiro": "kr",
+   "minimax-code": "mmc",
+   "minimax-code-global": "mmcg",
+   "muse": "mu",
+   "nous": "ns"
+  },
+  "models": {
+   "antigravity": [
+    "gemini-3.8-flash-medium",
+    "gemini-3.8-flash-high",
+    "gemini-3.8-flash-low",
+    "gemini-3-flash",
+    "gemini-2.5-pro",
+    "gemini-2.5-flash",
+    "claude-sonnet-4-6",
+    "claude-opus-4-6-thinking",
+    "gpt-oss-120b-medium"
+   ],
+   "claude": [
+    "claude-opus-5-5",
+    "claude-opus-5",
+    "claude-fable-5-1",
+    "claude-sonnet-5-5",
+    "claude-sonnet-5",
+    "claude-haiku-4-5-20251001"
+   ],
+   "cline": [
+    "anthropic/claude-opus-4.7",
+    "anthropic/claude-sonnet-4.6",
+    "openai/gpt-5.4",
+    "openai/gpt-5.3-codex",
+    "google/gemini-3.1-pro-preview",
+    "kwaipilot/kat-coder-pro",
+    "cline-pass/glm-5.2",
+    "cline-pass/kimi-k2.7-code",
+    "cline-pass/deepseek-v4-pro",
+    "cline-pass/minimax-m3"
+   ],
+   "codex": [
+    "gpt-5.6-terra",
+    "gpt-5.6-luna"
+   ],
+   "copilot": [
+    "gpt-5.5",
+    "gpt-5.4",
+    "gpt-5-mini",
+    "gpt-4.1",
+    "claude-sonnet-5.5",
+    "claude-opus-5.5",
+    "claude-haiku-5.5",
+    "gemini-3.8-flash"
+   ],
+   "gemini-cli": [
+    "gemini-3.1-pro-preview",
+    "gemini-3-pro-preview",
+    "gemini-3-flash-preview",
+    "gemini-2.5-pro",
+    "gemini-2.5-flash"
+   ],
+   "grok-cli": [
+    "grok-build",
+    "grok-4.7",
+    "grok-4.5",
+    "grok-4.5-high",
+    "grok-4.5-medium",
+    "grok-4.5-low"
+   ],
+   "kilocode": [
+    "anthropic/claude-sonnet-4-20250514",
+    "anthropic/claude-opus-4-20250514",
+    "google/gemini-2.5-pro",
+    "google/gemini-2.5-flash",
+    "openai/gpt-4.1",
+    "openai/o3",
+    "deepseek/deepseek-chat"
+   ],
+   "kimi": [
+    "kimi-for-coding",
+    "kimi-for-coding-highspeed",
+    "k3"
+   ],
+   "kiro": [
+    "claude-opus-4.5",
+    "claude-sonnet-4.5",
+    "claude-haiku-4.5",
+    "claude-sonnet-5",
+    "claude-opus-5",
+    "deepseek-3.2",
+    "qwen3-coder-next",
+    "glm-5",
+    "MiniMax-M2.5"
+   ],
+   "minimax-code": [
+    "MiniMax-M3.1-Flash-Preview",
+    "MiniMax-M3",
+    "MiniMax-M2.7",
+    "MiniMax-M2.7-highspeed"
+   ],
+   "minimax-code-global": [
+    "MiniMax-M3.1-Flash-Preview",
+    "MiniMax-M3",
+    "MiniMax-M2.7",
+    "MiniMax-M2.7-highspeed"
+   ],
+   "muse": [
+    "muse-spark-1.3",
+    "muse-spark-1.2",
+    "muse-spark-1.1"
+   ],
+   "nous": [
+    "meituan/longcat-2.0:free",
+    "stepfun/step-5-preview:free",
+    "upstage/solar-mini4:free",
+    "poolside/laguna-s-2.1:free"
+   ]
+  },
+  "provider_enabled": {
+   "antigravity": true,
+   "claude": true,
+   "cline": true,
+   "codex": true,
+   "copilot": true,
+   "gemini-cli": true,
+   "grok-cli": true,
+   "kilocode": true,
+   "kimi": true,
+   "kiro": true,
+   "minimax-code": true,
+   "minimax-code-global": true,
+   "muse": true,
+   "nous": true
+  },
+  "providers": [
+   {
+    "alias": "cc",
+    "default_model": "claude-sonnet-5-5",
+    "default_model_free": "claude-haiku-4-5-20251001",
+    "family": "anthropic",
+    "flow": "redirect",
+    "id": "claude",
+    "name": "Claude",
+    "plan": "Pro / Max",
+    "preferred_auto": [
+     "claude-sonnet-5-5",
+     "claude-sonnet-5",
+     "claude-haiku-4-5-20251001",
+     "claude-opus-5-5"
+    ],
+    "preferred_auto_free": [
+     "claude-sonnet-5-5",
+     "claude-haiku-4-5-20251001"
+    ],
+    "seed_models": [
+     "claude-opus-5-5",
+     "claude-opus-5",
+     "claude-fable-5-1",
+     "claude-sonnet-5-5",
+     "claude-sonnet-5",
+     "claude-haiku-4-5-20251001"
+    ]
+   },
+   {
+    "alias": "cx",
+    "default_model": "gpt-5.6-terra",
+    "default_model_free": "gpt-5.6-terra",
+    "family": "codex",
+    "flow": "redirect",
+    "id": "codex",
+    "name": "ChatGPT / Codex",
+    "plan": "Plus / Pro",
+    "preferred_auto": [
+     "gpt-5.6-terra",
+     "gpt-5.6-luna"
+    ],
+    "preferred_auto_free": [
+     "gpt-5.6-terra",
+     "gpt-5.6-luna"
+    ],
+    "seed_models": [
+     "gpt-5.6-terra",
+     "gpt-5.6-luna"
+    ]
+   },
+   {
+    "alias": "gh",
+    "default_model": "gpt-4.1",
+    "default_model_free": "gpt-4o-mini",
+    "family": "openai",
+    "flow": "device",
+    "id": "copilot",
+    "name": "GitHub Copilot",
+    "plan": "Individual / Business",
+    "preferred_auto": [
+     "gpt-4.1",
+     "gpt-4o",
+     "gpt-4o-mini",
+     "gpt-5-mini",
+     "gpt-5.5"
+    ],
+    "preferred_auto_free": [
+     "gpt-4o-mini",
+     "gpt-4.1"
+    ],
+    "seed_models": [
+     "gpt-5.5",
+     "gpt-5.4",
+     "gpt-5-mini",
+     "gpt-4.1",
+     "claude-sonnet-5.5",
+     "claude-opus-5.5",
+     "claude-haiku-5.5",
+     "gemini-3.8-flash"
+    ]
+   },
+   {
+    "alias": "gc",
+    "default_model": "gemini-2.5-flash",
+    "default_model_free": "gemini-2.5-flash",
+    "family": "gemini",
+    "flow": "redirect",
+    "id": "gemini-cli",
+    "name": "Gemini CLI (Google)",
+    "plan": "Google / Code Assist",
+    "preferred_auto": [
+     "gemini-2.5-flash",
+     "gemini-2.5-pro",
+     "gemini-3-flash-preview"
+    ],
+    "preferred_auto_free": [
+     "gemini-2.5-flash"
+    ],
+    "seed_models": [
+     "gemini-3.1-pro-preview",
+     "gemini-3-pro-preview",
+     "gemini-3-flash-preview",
+     "gemini-2.5-pro",
+     "gemini-2.5-flash"
+    ]
+   },
+   {
+    "alias": "km",
+    "default_model": "kimi-for-coding",
+    "default_model_free": "kimi-for-coding",
+    "family": "openai",
+    "flow": "device",
+    "id": "kimi",
+    "name": "Kimi Code",
+    "plan": "Membership",
+    "preferred_auto": [
+     "kimi-for-coding",
+     "kimi-for-coding-highspeed",
+     "k3"
+    ],
+    "preferred_auto_free": [
+     "kimi-for-coding"
+    ],
+    "seed_models": [
+     "kimi-for-coding",
+     "kimi-for-coding-highspeed",
+     "k3"
+    ]
+   },
+   {
+    "alias": "mu",
+    "default_model": "muse-spark-1.3",
+    "default_model_free": "muse-spark-1.1",
+    "family": "openai",
+    "flow": "device",
+    "id": "muse",
+    "name": "Muse Code (Meta)",
+    "plan": "Subscription",
+    "preferred_auto": [
+     "muse-spark-1.3",
+     "muse-spark-1.2",
+     "muse-spark-1.1"
+    ],
+    "preferred_auto_free": [
+     "muse-spark-1.1",
+     "muse-spark-1.2"
+    ],
+    "seed_models": [
+     "muse-spark-1.3",
+     "muse-spark-1.2",
+     "muse-spark-1.1"
+    ]
+   },
+   {
+    "alias": "ns",
+    "default_model": "meituan/longcat-2.0:free",
+    "default_model_free": "meituan/longcat-2.0:free",
+    "family": "openai",
+    "flow": "device",
+    "id": "nous",
+    "name": "Nous Research",
+    "plan": "Portal / Inference",
+    "preferred_auto": [
+     "meituan/longcat-2.0:free",
+     "stepfun/step-5-preview:free"
+    ],
+    "preferred_auto_free": [
+     "meituan/longcat-2.0:free",
+     "stepfun/step-5-preview:free"
+    ],
+    "seed_models": [
+     "meituan/longcat-2.0:free",
+     "stepfun/step-5-preview:free",
+     "upstage/solar-mini4:free",
+     "poolside/laguna-s-2.1:free"
+    ]
+   },
+   {
+    "alias": "kc",
+    "default_model": "openrouter/free",
+    "default_model_free": "openrouter/free",
+    "family": "openai",
+    "flow": "device",
+    "id": "kilocode",
+    "name": "Kilo Code",
+    "plan": "Credits / Free models",
+    "preferred_auto": [
+     "openrouter/free",
+     "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+     "cohere/north-mini-code:free"
+    ],
+    "preferred_auto_free": [
+     "openrouter/free",
+     "cohere/north-mini-code:free"
+    ],
+    "seed_models": [
+     "anthropic/claude-sonnet-4-20250514",
+     "anthropic/claude-opus-4-20250514",
+     "google/gemini-2.5-pro",
+     "google/gemini-2.5-flash",
+     "openai/gpt-4.1",
+     "openai/o3",
+     "deepseek/deepseek-chat"
+    ]
+   },
+   {
+    "alias": "cl",
+    "default_model": "anthropic/claude-sonnet-4.6",
+    "default_model_free": "kwaipilot/kat-coder-pro",
+    "family": "openai",
+    "flow": "redirect",
+    "id": "cline",
+    "name": "Cline",
+    "plan": "Credits / Cline Pass",
+    "preferred_auto": [
+     "anthropic/claude-sonnet-4.6",
+     "openai/gpt-5.4",
+     "google/gemini-3.1-pro-preview"
+    ],
+    "preferred_auto_free": [
+     "kwaipilot/kat-coder-pro",
+     "cline-pass/glm-5.2",
+     "cline-pass/kimi-k2.7-code"
+    ],
+    "seed_models": [
+     "anthropic/claude-opus-4.7",
+     "anthropic/claude-sonnet-4.6",
+     "openai/gpt-5.4",
+     "openai/gpt-5.3-codex",
+     "google/gemini-3.1-pro-preview",
+     "kwaipilot/kat-coder-pro",
+     "cline-pass/glm-5.2",
+     "cline-pass/kimi-k2.7-code",
+     "cline-pass/deepseek-v4-pro",
+     "cline-pass/minimax-m3"
+    ]
+   },
+   {
+    "alias": "mmc",
+    "default_model": "MiniMax-M3",
+    "default_model_free": "MiniMax-M3",
+    "family": "anthropic",
+    "flow": "device",
+    "id": "minimax-code",
+    "name": "MiniMax Code (China)",
+    "plan": "Coding Plan",
+    "preferred_auto": [
+     "MiniMax-M3",
+     "MiniMax-M2.7"
+    ],
+    "preferred_auto_free": [
+     "MiniMax-M3",
+     "MiniMax-M2.7"
+    ],
+    "seed_models": [
+     "MiniMax-M3.1-Flash-Preview",
+     "MiniMax-M3",
+     "MiniMax-M2.7",
+     "MiniMax-M2.7-highspeed"
+    ]
+   },
+   {
+    "alias": "mmcg",
+    "default_model": "MiniMax-M3",
+    "default_model_free": "MiniMax-M3",
+    "family": "anthropic",
+    "flow": "device",
+    "id": "minimax-code-global",
+    "name": "MiniMax Code (Global)",
+    "plan": "Coding Plan",
+    "preferred_auto": [
+     "MiniMax-M3",
+     "MiniMax-M2.7"
+    ],
+    "preferred_auto_free": [
+     "MiniMax-M3",
+     "MiniMax-M2.7"
+    ],
+    "seed_models": [
+     "MiniMax-M3.1-Flash-Preview",
+     "MiniMax-M3",
+     "MiniMax-M2.7",
+     "MiniMax-M2.7-highspeed"
+    ]
+   },
+   {
+    "alias": "ag",
+    "default_model": "gemini-3.8-flash-medium",
+    "default_model_free": "gemini-3.8-flash-medium",
+    "family": "gemini",
+    "flow": "redirect",
+    "id": "antigravity",
+    "name": "Antigravity (experimental)",
+    "plan": "Google AI plan",
+    "preferred_auto": [
+     "gemini-3.8-flash-medium",
+     "claude-sonnet-4-6",
+     "gemini-2.5-pro"
+    ],
+    "preferred_auto_free": [
+     "gemini-3.8-flash-medium",
+     "gemini-3-flash"
+    ],
+    "seed_models": [
+     "gemini-3.8-flash-medium",
+     "gemini-3.8-flash-high",
+     "gemini-3.8-flash-low",
+     "gemini-3-flash",
+     "gemini-2.5-pro",
+     "gemini-2.5-flash",
+     "claude-sonnet-4-6",
+     "claude-opus-4-6-thinking",
+     "gpt-oss-120b-medium"
+    ]
+   },
+   {
+    "alias": "gcli",
+    "default_model": "grok-build",
+    "default_model_free": "grok-build",
+    "family": "openai",
+    "flow": "device",
+    "id": "grok-cli",
+    "name": "Grok CLI (experimental)",
+    "plan": "SuperGrok / X Premium",
+    "preferred_auto": [
+     "grok-build",
+     "grok-4.7",
+     "grok-4.5"
+    ],
+    "preferred_auto_free": [
+     "grok-build"
+    ],
+    "seed_models": [
+     "grok-build",
+     "grok-4.7",
+     "grok-4.5",
+     "grok-4.5-high",
+     "grok-4.5-medium",
+     "grok-4.5-low"
+    ]
+   },
+   {
+    "alias": "kr",
+    "default_model": "claude-sonnet-4.5",
+    "default_model_free": "claude-sonnet-4.5",
+    "family": "kiro",
+    "flow": "device",
+    "id": "kiro",
+    "name": "Kiro (experimental)",
+    "plan": "Kiro Free / Pro",
+    "preferred_auto": [
+     "claude-sonnet-4.5",
+     "claude-haiku-4.5"
+    ],
+    "preferred_auto_free": [
+     "claude-sonnet-4.5",
+     "claude-haiku-4.5"
+    ],
+    "seed_models": [
+     "claude-opus-4.5",
+     "claude-sonnet-4.5",
+     "claude-haiku-4.5",
+     "claude-sonnet-5",
+     "claude-opus-5",
+     "deepseek-3.2",
+     "qwen3-coder-next",
+     "glm-5",
+     "MiniMax-M2.5"
+    ]
+   }
+  ],
+  "settings": {
+   "auto_models_per_provider": 2,
+   "cooldown_secs": 60,
+   "fallback_order": "model_first",
+   "gemini_oauth_client_id": "",
+   "gemini_oauth_client_secret_masked": null,
+   "gemini_oauth_configured": false,
+   "provider_priority": [],
+   "routing_strategy": "priority"
+  }
+ },
+ "GET /gateway/accounts/usage": {
+  "usage": []
+ },
+ "GET /gateway/settings": {
+  "auto_order": [],
+  "settings": {
+   "auto_models_per_provider": 2,
+   "cooldown_secs": 60,
+   "fallback_order": "model_first",
+   "gemini_oauth_client_id": "",
+   "gemini_oauth_client_secret_masked": null,
+   "gemini_oauth_configured": false,
+   "provider_priority": [],
+   "routing_strategy": "priority"
+  }
+ },
+ "GET /gateway/activity": {
+  "events": [],
+  "subagents": []
+ },
+ "GET /gateway/subagents/tree": {
+  "tree": []
+ },
+ "GET /gateway/approvals": {
+  "approvals": []
+ },
+ "GET /gateway/stats": {
+  "active_keys": 1,
+  "connected_providers": 0,
+  "errors": 0,
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "requests": 0
+ },
+ "GET /gateway/analytics": {
+  "agents": [],
+  "days": [],
+  "models": [],
+  "recent": [],
+  "teams": [],
+  "top_models": []
+ },
+ "GET /gateway/keys": {
+  "keys": [
+   {
+    "allowed_providers": null,
+    "created_at": 1795258093.661707,
+    "default_skills": null,
+    "enabled": true,
+    "id": "bd7e9715-7349-46d2-ae9b-bf917639e7f3",
+    "key_prefix": "gw-sk-bf79f5...",
+    "last_used_at": null,
+    "max_concurrent": null,
+    "max_cost_usd": null,
+    "max_tokens_budget": null,
+    "name": "ci-key",
+    "rate_limit_per_min": null,
+    "total_input_tokens": 0,
+    "total_output_tokens": 0,
+    "total_requests": 0
+   }
+  ]
+ },
+ "GET /gateway/usage": {
+  "usage": []
+ },
+ "GET /gateway/sessions": {
+  "sessions": []
+ }
+}

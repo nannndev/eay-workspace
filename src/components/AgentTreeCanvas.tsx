@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  Activity,
   ArrowDownUp,
   ArrowLeftRight,
   Bot,
@@ -10,26 +9,20 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Cpu,
   Crosshair,
   FoldVertical,
   GanttChart,
   GitBranch,
   Maximize2,
-  MessageSquarePlus,
   Minus,
   Pause,
   PauseCircle,
   Play,
   Plus,
-  RefreshCw,
   RotateCcw,
   Search,
   ShieldAlert,
-  Square,
-  Terminal,
-  Trash2,
   UnfoldVertical,
   Wrench,
   X,
@@ -56,6 +49,18 @@ import {
 } from '../lib/gatewayClient';
 import { computeAgentMetrics } from './GatewayAgentStats';
 import { LatencyHeartbeat } from './LatencyHeartbeat';
+import {
+  buildCubicBezierGeometry,
+  buildDemoTree,
+  classifyPhase,
+  computeTidyLayout,
+  LayoutOrientation,
+  NodeState,
+  TreeViewMode,
+  UnifiedTreeNode,
+} from '../lib/agentTree/layout';
+import { nodeEventRows, nodeLatencySignal } from '../lib/agentTree/signals';
+import { NodeInspector } from './NodeInspector';
 
 interface AgentTreeCanvasProps {
   config: GatewayConfig;
@@ -75,449 +80,6 @@ interface AgentTreeCanvasProps {
   onLaunchChat: (model: string, teamId?: string | null) => void;
 }
 
-type NodeState = 'root' | 'working' | 'approval' | 'completed' | 'failed' | 'cancelled' | 'idle';
-type LayoutOrientation = 'vertical' | 'horizontal';
-type TreeViewMode = 'graph' | 'timeline';
-
-interface UnifiedTreeNode {
-  id: string;
-  name: string;
-  subtitle: string;
-  model: string;
-  state: NodeState;
-  phase: string;
-  detail?: string;
-  prompt?: string;
-  output?: string;
-  error?: string;
-  durationMs?: number;
-  startOffsetMs?: number;
-  approval?: GatewayApproval;
-  agentConfig?: GatewayAgent;
-  teamId?: string | null;
-  runId?: string;
-  isSimulated?: boolean;
-  children: UnifiedTreeNode[];
-}
-
-interface PositionedNode {
-  node: UnifiedTreeNode;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  parentId: string | null;
-  depth: number;
-}
-
-interface PositionedEdge {
-  id: string;
-  from: PositionedNode;
-  to: PositionedNode;
-  state: NodeState;
-  phase: string;
-}
-
-const NODE_W = 256;
-const NODE_H = 114;
-const ROOT_W = 272;
-const ROOT_H = 88;
-const GAP_X = 44;
-const GAP_Y = 84;
-const H_GAP_X = 104;
-const H_GAP_Y = 28;
-
-const WORKING_PHASES = new Set([
-  'queued',
-  'preparing',
-  'routing',
-  'waiting_upstream',
-  'thinking',
-  'calling_tool',
-  'generating',
-  'failover',
-  'running',
-]);
-
-function classifyPhase(phase?: string): NodeState {
-  if (!phase) return 'idle';
-  if (phase === 'awaiting_approval') return 'approval';
-  if (phase === 'completed' || phase === 'done' || phase === 'success') return 'completed';
-  if (phase === 'failed' || phase === 'error') return 'failed';
-  if (phase === 'cancelled' || phase === 'denied') return 'cancelled';
-  if (WORKING_PHASES.has(phase)) return 'working';
-  return 'idle';
-}
-
-function buildDemoTree(step: number, approved: boolean | null): {
-  working: UnifiedTreeNode[];
-  idle: UnifiedTreeNode[];
-} {
-  const leadPhase =
-    step < 1
-      ? 'routing'
-      : step < 4
-      ? 'thinking'
-      : step === 4 && approved === null
-      ? 'waiting_upstream'
-      : step < 6
-      ? 'generating'
-      : 'completed';
-
-  const researcherPhase =
-    step < 1 ? 'queued' : step < 3 ? 'thinking' : step < 4 ? 'generating' : 'completed';
-
-  const coderPhase =
-    step < 2
-      ? 'queued'
-      : step === 2
-      ? 'thinking'
-      : step === 3
-      ? 'calling_tool'
-      : step === 4 && approved === null
-      ? 'awaiting_approval'
-      : approved === false
-      ? 'cancelled'
-      : step < 6
-      ? 'generating'
-      : 'completed';
-
-  const testerPhase = step < 3 ? 'queued' : step < 5 ? 'calling_tool' : 'completed';
-  const reviewerPhase = step < 2 ? 'queued' : step < 5 ? 'thinking' : 'completed';
-
-  const mockApproval: GatewayApproval | undefined =
-    coderPhase === 'awaiting_approval'
-      ? {
-          id: 'sim_apr_01',
-          run_id: 'sim_coder',
-          agent: 'frontend-coder',
-          tool: 'mcp__filesystem__write_file',
-          arguments: {
-            path: 'src/components/AgentTreeCanvas.tsx',
-            operation: 'write_spatial_graph',
-          },
-        }
-      : undefined;
-
-  const working: UnifiedTreeNode[] = [
-    {
-      id: 'sim_lead',
-      name: 'lead-architect',
-      subtitle: 'Team Lead · tm_product',
-      model: 'cc/claude-sonnet-5-5',
-      state: classifyPhase(leadPhase),
-      phase: leadPhase,
-      detail:
-        leadPhase === 'completed'
-          ? 'Merged 3 specialist outputs'
-          : 'Delegating parallel tasks via eay_delegate',
-      prompt:
-        'Design the spatial agent graph, implement interactive pan/zoom Bezier edges, and audit safety boundaries.',
-      output:
-        leadPhase === 'completed'
-          ? 'All specialist branches succeeded. Graph layout, animated SVG flow packets, minimap, and timeline waterfall are ready.'
-          : 'Coordinating active workers over shared eay_say team thread...',
-      startOffsetMs: 0,
-      durationMs: 1400 + step * 920,
-      isSimulated: true,
-      children: [
-        {
-          id: 'sim_researcher',
-          name: 'researcher',
-          subtitle: 'Deep Research',
-          model: 'cx/gpt-5.5',
-          state: classifyPhase(researcherPhase),
-          phase: researcherPhase,
-          detail:
-            researcherPhase === 'thinking'
-              ? 'Evaluating Bezier layout geometry'
-              : researcherPhase === 'completed'
-              ? 'Delivered layout brief'
-              : 'Synthesizing trade-offs',
-          prompt:
-            'Compare vertical tidy-tree vs left-to-right pipeline spacing for 3-level subagent graphs.',
-          output:
-            researcherPhase === 'completed'
-              ? 'Deterministic subtree span calculation guarantees balanced nodes without physics jitter.'
-              : undefined,
-          startOffsetMs: 360,
-          durationMs: 900 + Math.min(step, 4) * 680,
-          isSimulated: true,
-          children: [],
-        },
-        {
-          id: 'sim_coder',
-          name: 'frontend-coder',
-          subtitle: 'Vibe Coding',
-          model: 'auto/coding',
-          state: classifyPhase(coderPhase),
-          phase: coderPhase,
-          detail:
-            coderPhase === 'calling_tool'
-              ? 'read_file · AgentTreeCanvas.tsx'
-              : coderPhase === 'awaiting_approval'
-              ? 'Approval required: write_file'
-              : coderPhase === 'completed'
-              ? 'Updated spatial graph (+420)'
-              : coderPhase === 'cancelled'
-              ? 'Write denied by operator'
-              : 'Generating SVG splines',
-          prompt: 'Build interactive pan/zoom spatial tree with SVG animateMotion flow packets.',
-          output:
-            coderPhase === 'completed'
-              ? 'Rendered interactive Bezier graph with minimap, lineage highlighting, and live node inspector.'
-              : undefined,
-          startOffsetMs: 620,
-          durationMs: 1100 + Math.min(step, 6) * 740,
-          approval: mockApproval,
-          isSimulated: true,
-          children: [
-            {
-              id: 'sim_tester',
-              name: 'typecheck-worker',
-              subtitle: 'Depth-2 Subagent',
-              model: 'ds/deepseek-chat',
-              state: classifyPhase(testerPhase),
-              phase: testerPhase,
-              detail:
-                testerPhase === 'calling_tool'
-                  ? 'Running tsc --noEmit'
-                  : testerPhase === 'completed'
-                  ? '0 type errors · passed'
-                  : 'Queued behind coder',
-              prompt: 'Verify strict TypeScript types across graph layout math.',
-              output:
-                testerPhase === 'completed'
-                  ? 'TypeScript build verified with zero errors.'
-                  : undefined,
-              startOffsetMs: 1850,
-              durationMs: 620 + Math.min(step, 5) * 410,
-              isSimulated: true,
-              children: [],
-            },
-          ],
-        },
-        {
-          id: 'sim_reviewer',
-          name: 'reviewer',
-          subtitle: 'Read-Only Auditor',
-          model: 'cc/auto',
-          state: classifyPhase(reviewerPhase),
-          phase: reviewerPhase,
-          detail:
-            reviewerPhase === 'thinking'
-              ? 'Auditing tool_policy boundaries'
-              : reviewerPhase === 'completed'
-              ? 'Approved · 0 issues'
-              : 'Waiting for diff',
-          prompt: 'Verify read_only policy enforcement and approval gate semantics.',
-          output:
-            reviewerPhase === 'completed'
-              ? 'Confirmed approval timeouts and parent-to-child cancellation propagation.'
-              : undefined,
-          startOffsetMs: 900,
-          durationMs: 780 + Math.min(step, 5) * 530,
-          isSimulated: true,
-          children: [],
-        },
-      ],
-    },
-  ];
-
-  const idle: UnifiedTreeNode[] = [
-    {
-      id: 'sim_idle_docs',
-      name: 'docs-writer',
-      subtitle: 'Standby · Writing',
-      model: 'auto',
-      state: 'idle',
-      phase: 'idle',
-      detail: 'Ready · skills: editorial',
-      agentConfig: {
-        name: 'docs-writer',
-        description: 'Drafts crisp engineering RFCs, changelogs, and user documentation.',
-        model: 'auto',
-        skills: ['editorial', 'markdown'],
-        tool_policy: { mode: 'read_only', approval: 'auto', max_subagents: 0 },
-      },
-      isSimulated: true,
-      children: [],
-    },
-    {
-      id: 'sim_idle_analyst',
-      name: 'data-analyst',
-      subtitle: 'Standby · Research',
-      model: 'gm/gemini-2.5-pro',
-      state: 'idle',
-      phase: 'idle',
-      detail: 'Ready · mcp: sqlite',
-      agentConfig: {
-        name: 'data-analyst',
-        description: 'Audits gateway token usage, provider latencies, and cost trends.',
-        model: 'gm/gemini-2.5-pro',
-        mcp: ['sqlite'],
-        tool_policy: { mode: 'read_only', approval: 'auto', max_subagents: 2 },
-      },
-      isSimulated: true,
-      children: [],
-    },
-  ];
-
-  return { working, idle };
-}
-
-/**
- * Deterministic tidy-tree layout engine supporting both Vertical (top-down)
- * and Horizontal (left-to-right) spatial topologies with zero overlap.
- */
-function computeTidyLayout(
-  root: UnifiedTreeNode,
-  collapsedIds: Set<string>,
-  orientation: LayoutOrientation
-): {
-  nodes: PositionedNode[];
-  edges: PositionedEdge[];
-  bounds: { width: number; height: number };
-} {
-  const getSize = (n: UnifiedTreeNode) =>
-    n.state === 'root' ? { w: ROOT_W, h: ROOT_H } : { w: NODE_W, h: NODE_H };
-
-  const visibleChildren = (n: UnifiedTreeNode) =>
-    collapsedIds.has(n.id) ? [] : n.children;
-
-  const spanMap = new Map<string, number>();
-
-  const measure = (n: UnifiedTreeNode): number => {
-    const kids = visibleChildren(n);
-    const { w, h } = getSize(n);
-    const ownSpan = orientation === 'vertical' ? w : h;
-    const siblingGap = orientation === 'vertical' ? GAP_X : H_GAP_Y;
-
-    if (kids.length === 0) {
-      spanMap.set(n.id, ownSpan);
-      return ownSpan;
-    }
-
-    const totalKids =
-      kids.reduce((acc, k) => acc + measure(k), 0) + siblingGap * (kids.length - 1);
-    const span = Math.max(ownSpan, totalKids);
-    spanMap.set(n.id, span);
-    return span;
-  };
-
-  measure(root);
-
-  const nodes: PositionedNode[] = [];
-  const nodeById = new Map<string, PositionedNode>();
-  const edges: PositionedEdge[] = [];
-  const PAD = 64;
-
-  const place = (
-    n: UnifiedTreeNode,
-    parentId: string | null,
-    depth: number,
-    depthOffset: number,
-    spanStart: number
-  ) => {
-    const { w, h } = getSize(n);
-    const mySpan = spanMap.get(n.id) || (orientation === 'vertical' ? w : h);
-
-    const x =
-      orientation === 'vertical'
-        ? PAD + spanStart + (mySpan - w) / 2
-        : PAD + depthOffset;
-    const y =
-      orientation === 'vertical'
-        ? PAD + depthOffset
-        : PAD + spanStart + (mySpan - h) / 2;
-
-    const positioned: PositionedNode = {
-      node: n,
-      x,
-      y,
-      width: w,
-      height: h,
-      parentId,
-      depth,
-    };
-    nodes.push(positioned);
-    nodeById.set(n.id, positioned);
-
-    if (parentId) {
-      const parentPos = nodeById.get(parentId);
-      if (parentPos) {
-        edges.push({
-          id: `${parentId}->${n.id}`,
-          from: parentPos,
-          to: positioned,
-          state: n.state,
-          phase: n.phase,
-        });
-      }
-    }
-
-    const kids = visibleChildren(n);
-    if (kids.length === 0) return;
-
-    const siblingGap = orientation === 'vertical' ? GAP_X : H_GAP_Y;
-    const depthStep = orientation === 'vertical' ? h + GAP_Y : w + H_GAP_X;
-    const totalKidsSpan =
-      kids.reduce((acc, k) => acc + (spanMap.get(k.id) || 0), 0) +
-      siblingGap * (kids.length - 1);
-
-    let cursor = spanStart + (mySpan - totalKidsSpan) / 2;
-    for (const k of kids) {
-      const kSpan = spanMap.get(k.id) || 0;
-      place(k, n.id, depth + 1, depthOffset + depthStep, cursor);
-      cursor += kSpan + siblingGap;
-    }
-  };
-
-  place(root, null, 0, 0, 0);
-
-  let maxX = 0;
-  let maxY = 0;
-  for (const p of nodes) {
-    maxX = Math.max(maxX, p.x + p.width);
-    maxY = Math.max(maxY, p.y + p.height);
-  }
-
-  return {
-    nodes,
-    edges,
-    bounds: { width: maxX + PAD, height: maxY + PAD },
-  };
-}
-
-function buildCubicBezierGeometry(
-  from: PositionedNode,
-  to: PositionedNode,
-  orientation: LayoutOrientation
-): { d: string; midX: number; midY: number } {
-  if (orientation === 'vertical') {
-    const x1 = from.x + from.width / 2;
-    const y1 = from.y + from.height;
-    const x2 = to.x + to.width / 2;
-    const y2 = to.y;
-    const dy = (y2 - y1) * 0.55;
-    return {
-      d: `M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2}`,
-      midX: (x1 + x2) / 2,
-      midY: (y1 + y2) / 2,
-    };
-  } else {
-    const x1 = from.x + from.width;
-    const y1 = from.y + from.height / 2;
-    const x2 = to.x;
-    const y2 = to.y + to.height / 2;
-    const dx = (x2 - x1) * 0.55;
-    return {
-      d: `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`,
-      midX: (x1 + x2) / 2,
-      midY: (y1 + y2) / 2,
-    };
-  }
-}
 
 function NodeGlyph({ state, phase }: { state: NodeState; phase: string }) {
   if (state === 'root') return <Cpu className="w-4 h-4 text-[var(--accent)] shrink-0" />;
@@ -806,13 +368,31 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
     const vh = el.clientHeight;
     if (vw === 0 || vh === 0) return;
 
+    const isSingleRoot = layout.nodes.length <= 1;
     const scaleX = (vw - 64) / Math.max(1, layout.bounds.width);
     const scaleY = (vh - 64) / Math.max(1, layout.bounds.height);
-    const zoom = Math.max(0.42, Math.min(1.06, Math.min(scaleX, scaleY)));
+    const maxZoom = isSingleRoot ? 1.0 : 1.04;
+    const zoom = Math.max(0.42, Math.min(maxZoom, Math.min(scaleX, scaleY)));
     const x = (vw - layout.bounds.width * zoom) / 2;
-    const y = Math.max(20, (vh - layout.bounds.height * zoom) / 2);
+    const y = isSingleRoot
+      ? Math.max(48, (vh - layout.bounds.height * zoom) / 2 - 56)
+      : Math.max(24, (vh - layout.bounds.height * zoom) / 2);
     setCamera({ x, y, zoom });
-  }, [layout.bounds.width, layout.bounds.height]);
+  }, [layout.bounds.width, layout.bounds.height, layout.nodes.length]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (quickSpawnOpen) setQuickSpawnOpen(false);
+        else if (inspectorOpen) {
+          setInspectorOpen(false);
+          setSelectedNodeId(null);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [quickSpawnOpen, inspectorOpen]);
 
   const focusNode = useCallback(
     (nodeId: string) => {
@@ -894,137 +474,23 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
 
   // Resolve real-time latency signal per node (SSE event duration -> node duration -> usage logs)
   const getNodeLatencySignal = useCallback(
-    (node: UnifiedTreeNode) => {
-      if (node.state === 'root') {
-        return {
-          latestMs: liveGatewayLatencyMs,
-          samples: gatewayPingSamples,
-          latestTs: lastHeartbeatTs || 0,
-          scale: 'gateway' as const,
-          status: gatewayStatus,
-        };
-      }
-
-      if (node.isSimulated) {
-        const ms = node.durationMs ?? (node.state === 'working' ? 1150 : null);
-        return {
-          latestMs: ms,
-          samples: ms ? [Math.round(ms * 0.78), Math.round(ms * 0.92), ms] : [],
-          latestTs: simStep,
-          scale: 'agent' as const,
-          status:
-            node.state === 'failed'
-              ? ('offline' as const)
-              : ms !== null
-              ? ('ok' as const)
-              : ('standby' as const),
-        };
-      }
-
-      const nameKey = (node.agentConfig?.name || node.name)
-        .trim()
-        .replace(/^agent[/:]/i, '')
-        .toLowerCase();
-
-      const matchedEvDurations = events
-        .filter(
-          (ev) =>
-            typeof ev.meta?.duration_ms === 'number' &&
-            ev.meta.duration_ms > 0 &&
-            ((node.runId && ev.run_id === node.runId) ||
-              (ev.agent && ev.agent.replace(/^agent[/:]/i, '').toLowerCase() === nameKey))
-        )
-        .slice(0, 10)
-        .reverse();
-
-      const evMs = matchedEvDurations.map((ev) => ev.meta!.duration_ms as number);
-      const usageMs = usageLogs
-        .filter(
-          (u) =>
-            u.agent &&
-            u.agent.replace(/^agent[/:]/i, '').toLowerCase() === nameKey &&
-            typeof u.duration_ms === 'number' &&
-            u.duration_ms > 0
-        )
-        .slice(-10)
-        .map((u) => u.duration_ms);
-
-      const samples = [...usageMs, ...evMs];
-      if (typeof node.durationMs === 'number' && node.durationMs > 0) {
-        samples.push(node.durationMs);
-      }
-
-      const latestMs =
-        evMs.length > 0
-          ? evMs[evMs.length - 1]
-          : typeof node.durationMs === 'number' && node.durationMs > 0
-          ? node.durationMs
-          : usageMs.length > 0
-          ? usageMs[usageMs.length - 1]
-          : null;
-
-      const latestTs =
-        matchedEvDurations.length > 0
-          ? matchedEvDurations[matchedEvDurations.length - 1].ts || lastHeartbeatTs || 0
-          : lastHeartbeatTs || 0;
-
-      return {
-        latestMs,
-        samples: samples.slice(-12),
-        latestTs,
-        scale: 'agent' as const,
-        status:
-          node.state === 'failed'
-            ? ('offline' as const)
-            : latestMs !== null
-            ? ('ok' as const)
-            : ('standby' as const),
-      };
-    },
-    [
-      liveGatewayLatencyMs,
-      gatewayPingSamples,
-      lastHeartbeatTs,
-      gatewayStatus,
-      simStep,
-      events,
-      usageLogs,
-    ]
+    (node: UnifiedTreeNode) =>
+      nodeLatencySignal(node, {
+        liveGatewayLatencyMs,
+        gatewayPingSamples,
+        lastHeartbeatTs: lastHeartbeatTs || 0,
+        gatewayStatus,
+        simStep,
+        events,
+        usageLogs,
+      }),
+    [liveGatewayLatencyMs, gatewayPingSamples, lastHeartbeatTs, gatewayStatus, simStep, events, usageLogs]
   );
 
-  const selectedNodeEvents = useMemo(() => {
-    if (!selectedNode) return [];
-    if (selectedNode.isSimulated) {
-      const steps: Array<{ phase: string; detail: string; ms: number }> = [
-        { phase: 'queued', detail: `Scheduled under ${selectedNode.model}`, ms: 40 },
-        { phase: 'routing', detail: `Resolved upstream route · ${selectedNode.model}`, ms: 120 },
-      ];
-      if (selectedNode.phase !== 'idle' && selectedNode.phase !== 'queued') {
-        steps.push({
-          phase: selectedNode.phase,
-          detail: selectedNode.detail || 'Executing task',
-          ms: selectedNode.durationMs || 840,
-        });
-      }
-      return steps;
-    }
-
-    return events
-      .filter(
-        (ev) =>
-          (selectedNode.runId && ev.run_id === selectedNode.runId) ||
-          (ev.agent && ev.agent.toLowerCase() === selectedNode.name.toLowerCase())
-      )
-      .slice(0, 20)
-      .map((ev) => ({
-        phase: ev.phase,
-        detail:
-          [ev.provider, ev.model, ev.meta?.tool, ev.meta?.file, ev.message]
-            .filter(Boolean)
-            .join(' · ') || 'Event recorded',
-        ms: ev.meta?.duration_ms || 0,
-      }));
-  }, [selectedNode, events]);
+  const selectedNodeEvents = useMemo(
+    () => (selectedNode ? nodeEventRows(selectedNode, events) : []),
+    [selectedNode, events]
+  );
 
   // Flat timeline rows for Waterfall view
   const timelineRows = useMemo(() => {
@@ -1514,7 +980,8 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
             {/* Floating Top-Left Live Counters & Gateway Latency Heartbeat */}
             <div
               onPointerDown={(e) => e.stopPropagation()}
-              className="absolute top-3 left-4 z-20 flex flex-wrap items-center gap-3 px-3 py-1.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/92 backdrop-blur-sm text-[11px] font-mono tabular-nums text-[var(--text-secondary)]"
+              onClick={(e) => e.stopPropagation()}
+              className="absolute top-3 left-4 z-20 flex flex-wrap items-center gap-2.5 px-3 py-1.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/92 backdrop-blur-sm text-[11px] font-mono tabular-nums text-[var(--text-secondary)] shadow-sm"
             >
               <LatencyHeartbeat
                 variant="inline"
@@ -1527,25 +994,86 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
                 onPing={onPingGateway}
               />
               <span className="h-3.5 w-px bg-[var(--border-subtle)]" aria-hidden="true" />
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-[var(--accent)]" />
+              <button
+                type="button"
+                onClick={() => setFilter((f) => (f === 'working' ? 'all' : 'working'))}
+                title="Filter active workers"
+                className={`inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded transition-colors cursor-pointer ${
+                  filter === 'working' ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]' : 'hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <span className={`w-2 h-2 rounded-full bg-[var(--accent)] ${counts.working > 0 ? 'animate-pulse' : ''}`} />
                 <span>{counts.working} active</span>
-              </span>
+              </button>
               {counts.approval > 0 && (
-                <span className="inline-flex items-center gap-1.5 text-amber-400">
-                  <span className="w-2 h-2 rounded-full bg-amber-400" />
+                <button
+                  type="button"
+                  onClick={() => setFilter('working')}
+                  className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 cursor-pointer"
+                >
+                  <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
                   <span>{counts.approval} approval</span>
-                </span>
+                </button>
               )}
-              <span className="inline-flex items-center gap-1.5 text-emerald-400">
+              <span className="inline-flex items-center gap-1.5 text-emerald-400 px-1">
                 <span className="w-2 h-2 rounded-full bg-emerald-400" />
                 <span>{counts.completed} done</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 text-[var(--text-muted)]">
+              <button
+                type="button"
+                onClick={() => setFilter((f) => (f === 'idle' ? 'all' : 'idle'))}
+                title="Filter standby agents"
+                className={`inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded transition-colors cursor-pointer ${
+                  filter === 'idle'
+                    ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
                 <span className="w-2 h-2 rounded-full bg-[var(--border-strong)]" />
                 <span>{counts.idle} standby</span>
-              </span>
+              </button>
             </div>
+
+            {/* Empty-State Guidance Card when only Root Node is present */}
+            {isConnected && !simulationActive && layout.nodes.length === 1 && !inspectorOpen && (
+              <div
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                className="absolute left-1/2 -translate-x-1/2 bottom-20 z-20 w-[380px] max-w-[calc(100%-32px)] p-4 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/92 backdrop-blur-md shadow-xl text-center space-y-3"
+              >
+                <div className="space-y-1">
+                  <div className="text-xs font-semibold text-[var(--text-primary)]">
+                    Ready for multi-agent delegation
+                  </div>
+                  <p className="text-[11px] text-[var(--text-muted)] m-0 leading-relaxed">
+                    No active subagent runs or saved agents yet. Dispatch a background worker or preview a live delegation tree.
+                  </p>
+                </div>
+                <div className="flex items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setQuickSpawnOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 transition-opacity cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Spawn Worker</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSimulationActive(true);
+                      setSimStep(2);
+                      setSimApproved(null);
+                      setSimPlaying(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                  >
+                    <Play className="w-3 h-3" />
+                    <span>Preview Flow</span>
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Transformed Graph Stage */}
             <div
@@ -1748,15 +1276,27 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
                         />
                       )}
 
-                      <div className="h-full p-3 flex flex-col justify-between overflow-hidden">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <NodeGlyph state={node.state} phase={node.phase} />
+                      <div className="h-full px-3.5 py-3 flex flex-col justify-between gap-2 overflow-hidden">
+                        <div className="flex items-start justify-between gap-2.5 min-w-0">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div
+                              className={`w-7 h-7 rounded-[var(--radius-sm)] flex items-center justify-center shrink-0 border ${
+                                isApproval
+                                  ? 'bg-amber-500/10 border-amber-500/35'
+                                  : isRoot || isWorking
+                                  ? 'bg-[var(--accent-soft)] border-[var(--accent)]/30'
+                                  : node.state === 'completed'
+                                  ? 'bg-emerald-500/10 border-emerald-500/30'
+                                  : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)]'
+                              }`}
+                            >
+                              <NodeGlyph state={node.state} phase={node.phase} />
+                            </div>
                             <div className="min-w-0">
-                              <div className="text-xs font-semibold font-mono text-[var(--text-primary)] truncate">
+                              <div className="text-xs font-semibold font-mono text-[var(--text-primary)] truncate leading-snug">
                                 {node.name}
                               </div>
-                              <div className="text-[11px] text-[var(--text-muted)] truncate">
+                              <div className="text-[11px] text-[var(--text-muted)] truncate leading-snug">
                                 {node.subtitle}
                               </div>
                             </div>
@@ -1779,13 +1319,13 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
 
                         {isApproval ? (
                           <div
-                            className="flex items-center gap-1.5 pt-1"
+                            className="flex items-center gap-1.5"
                             onClick={(e) => e.stopPropagation()}
                           >
                             <button
                               type="button"
                               onClick={() => handleApprove(node, true)}
-                              className="flex-1 inline-flex items-center justify-center gap-1 py-1 text-[11px] font-semibold rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90"
+                              className="flex-1 inline-flex items-center justify-center gap-1 py-1 text-[11px] font-semibold rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 cursor-pointer"
                             >
                               <Check className="w-3 h-3" />
                               <span>Approve</span>
@@ -1793,21 +1333,33 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
                             <button
                               type="button"
                               onClick={() => handleApprove(node, false)}
-                              className="flex-1 inline-flex items-center justify-center gap-1 py-1 text-[11px] font-medium rounded-[var(--radius-sm)] border border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-red-400"
+                              className="flex-1 inline-flex items-center justify-center gap-1 py-1 text-[11px] font-medium rounded-[var(--radius-sm)] border border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-red-400 cursor-pointer"
                             >
                               <X className="w-3 h-3" />
                               <span>Deny</span>
                             </button>
                           </div>
                         ) : (
-                          <div className="text-[11px] text-[var(--text-secondary)] truncate">
+                          <div className="text-[11px] text-[var(--text-secondary)] truncate leading-snug">
                             {node.detail || node.model}
                           </div>
                         )}
 
-                        <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-[var(--text-muted)] tabular-nums pt-1 border-t border-[var(--border-subtle)]/70">
+                        <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-[var(--text-muted)] tabular-nums pt-1.5 border-t border-[var(--border-subtle)]/70">
                           <span className="truncate">{node.model}</span>
-                          <span className="shrink-0">
+                          <span
+                            className={`shrink-0 px-1.5 py-0.5 rounded text-[9px] font-medium ${
+                              isApproval
+                                ? 'bg-amber-500/15 text-amber-400'
+                                : isWorking
+                                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                                : node.state === 'completed'
+                                ? 'bg-emerald-500/15 text-emerald-400'
+                                : node.state === 'failed' || node.state === 'cancelled'
+                                ? 'bg-red-500/15 text-red-400'
+                                : 'bg-[var(--bg-canvas)] text-[var(--text-muted)]'
+                            }`}
+                          >
                             {isIdle
                               ? 'standby'
                               : isRoot
@@ -1864,9 +1416,14 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </button>
-                <span className="px-2 text-[11px] font-mono tabular-nums text-[var(--text-secondary)]">
+                <button
+                  type="button"
+                  onClick={fitToView}
+                  title="Reset zoom to fit view"
+                  className="px-2 py-1 text-[11px] font-mono tabular-nums text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] rounded-[var(--radius-sm)] cursor-pointer"
+                >
                   {Math.round(camera.zoom * 100)}%
-                </span>
+                </button>
                 <button
                   type="button"
                   onClick={() =>
@@ -2130,373 +1687,32 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
           </div>
         )}
 
-        {/* Slide-Over Floating Node Inspector Drawer */}
-        <AnimatePresence>
-          {inspectorOpen && selectedNode && (
-            <motion.aside
-              initial={{ x: 360, opacity: 0 }}
-              animate={{ x: 0, opacity: 1 }}
-              exit={{ x: 360, opacity: 0 }}
-              transition={{ type: 'spring', stiffness: 360, damping: 32 }}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => e.stopPropagation()}
-              className="absolute top-3 right-3 bottom-3 w-[360px] max-w-[calc(100%-24px)] z-30 rounded-[var(--radius-base)] border border-[var(--border-strong)] bg-[var(--bg-surface)]/96 backdrop-blur-md flex flex-col overflow-hidden shadow-2xl"
-            >
-              {/* Inspector Header */}
-              <div className="px-4 py-3 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <NodeGlyph state={selectedNode.state} phase={selectedNode.phase} />
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold font-mono text-[var(--text-primary)] truncate">
-                      {selectedNode.name}
-                    </div>
-                    <div className="text-[11px] font-mono text-[var(--text-muted)] truncate">
-                      {selectedNode.phase} · {selectedNode.model}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  {viewMode === 'graph' && (
-                    <button
-                      type="button"
-                      onClick={() => focusNode(selectedNode.id)}
-                      title="Center on node"
-                      className="p-1 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-                    >
-                      <Crosshair className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setInspectorOpen(false)}
-                    aria-label="Close inspector"
-                    className="p-1 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Inspector Tabs: Overview vs Live Trace */}
-              <div className="px-4 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] flex items-center gap-1">
-                {(
-                  [
-                    { id: 'overview', label: 'Overview' },
-                    { id: 'trace', label: `Trace (${selectedNodeEvents.length})` },
-                  ] as const
-                ).map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setInspectorTab(t.id)}
-                    className={`flex-1 py-1 text-xs font-medium rounded-[var(--radius-sm)] transition-colors ${
-                      inspectorTab === t.id
-                        ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* Inspector Body */}
-              <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
-                {inspectorTab === 'trace' ? (
-                  <div className="space-y-2">
-                    {selectedNodeEvents.length === 0 ? (
-                      <div className="py-6 text-center text-[var(--text-muted)]">
-                        No trace events recorded for this node yet.
-                      </div>
-                    ) : (
-                      selectedNodeEvents.map((ev, idx) => (
-                        <div
-                          key={idx}
-                          className="p-2.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] space-y-1 font-mono"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 text-[var(--text-primary)] font-medium">
-                              <Activity className="w-3 h-3 text-[var(--accent)]" />
-                              <span>{ev.phase}</span>
-                            </span>
-                            {ev.ms > 0 && (
-                              <span className="text-[10px] text-[var(--text-muted)] tabular-nums">
-                                {ev.ms}ms
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[11px] text-[var(--text-muted)] break-words">
-                            {ev.detail}
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                ) : (
-                  <>
-                    {/* Live Node Latency Heartbeat Oscilloscope */}
-                    {(() => {
-                      const sig = getNodeLatencySignal(selectedNode);
-                      return (
-                        <LatencyHeartbeat
-                          variant="panel"
-                          scale={sig.scale}
-                          label={
-                            selectedNode.state === 'root'
-                              ? 'Gateway Heartbeat'
-                              : 'Node Latency Heartbeat'
-                          }
-                          latencyMs={sig.latestMs}
-                          samples={sig.samples}
-                          status={sig.status}
-                          pulseTimestamp={sig.latestTs}
-                          onPing={selectedNode.state === 'root' ? onPingGateway : undefined}
-                        />
-                      );
-                    })()}
-
-                    {/* Elapsed + Historical Agent Metrics */}
-                    {selectedNode.durationMs !== undefined && selectedNode.state !== 'idle' && (
-                      <div className="flex items-center justify-between text-[var(--text-muted)] font-mono tabular-nums">
-                        <span className="inline-flex items-center gap-1.5">
-                          <Clock className="w-3.5 h-3.5" />
-                          <span>Run Elapsed</span>
-                        </span>
-                        <span className="text-[var(--text-primary)]">
-                          {(selectedNode.durationMs / 1000).toFixed(2)}s
-                        </span>
-                      </div>
-                    )}
-
-                    {selectedNodeMetrics && (
-                      <div className="grid grid-cols-3 gap-2 p-2.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] font-mono tabular-nums">
-                        <div>
-                          <div className="text-[10px] text-[var(--text-muted)]">Success</div>
-                          <div className="text-xs font-semibold text-emerald-400">
-                            {selectedNodeMetrics.successRate !== null
-                              ? `${selectedNodeMetrics.successRate.toFixed(0)}%`
-                              : '—'}
-                          </div>
-                        </div>
-                        <div>
-                          <div className="text-[10px] text-[var(--text-muted)]">Avg Lat</div>
-                          <div className="text-xs font-semibold text-[var(--text-primary)]">
-                            {selectedNodeMetrics.avgLatencyMs
-                              ? selectedNodeMetrics.avgLatencyMs >= 1000
-                                ? `${(selectedNodeMetrics.avgLatencyMs / 1000).toFixed(1)}s`
-                                : `${Math.round(selectedNodeMetrics.avgLatencyMs)}ms`
-                              : '—'}
-                          </div>
-                        </div>
-                        <div>
-                          <div className="text-[10px] text-[var(--text-muted)]">Tokens</div>
-                          <div className="text-xs font-semibold text-[var(--text-primary)]">
-                            {selectedNodeMetrics.totalTokens >= 1000
-                              ? `${(selectedNodeMetrics.totalTokens / 1000).toFixed(1)}K`
-                              : selectedNodeMetrics.totalTokens}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Pending Tool Approval Box */}
-                    {selectedNode.approval && (
-                      <div className="p-3 rounded-[var(--radius-sm)] border border-amber-500/45 bg-[var(--bg-canvas)] space-y-2.5">
-                        <div className="font-semibold text-amber-400">
-                          Tool Call Awaiting Approval
-                        </div>
-                        <div className="font-mono text-[var(--text-primary)]">
-                          {selectedNode.approval.tool}
-                        </div>
-                        <pre className="p-2.5 rounded-[var(--radius-sm)] bg-[var(--bg-code)] border border-[var(--border-subtle)] text-[11px] font-mono text-[var(--text-secondary)] overflow-x-auto m-0">
-                          {typeof selectedNode.approval.arguments === 'string'
-                            ? selectedNode.approval.arguments
-                            : JSON.stringify(selectedNode.approval.arguments, null, 2)}
-                        </pre>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleApprove(selectedNode, true)}
-                            className="flex-1 py-1.5 font-semibold rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)]"
-                          >
-                            Approve
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleApprove(selectedNode, false)}
-                            className="flex-1 py-1.5 font-medium rounded-[var(--radius-sm)] border border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-red-400"
-                          >
-                            Deny
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {(fetchedDetail?.id === selectedNode.runId
-                      ? fetchedDetail?.prompt || selectedNode.prompt
-                      : selectedNode.prompt) && (
-                      <div className="space-y-1">
-                        <div className="text-[11px] font-medium text-[var(--text-muted)]">
-                          Prompt
-                        </div>
-                        <div className="p-3 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-secondary)] leading-relaxed">
-                          {fetchedDetail?.id === selectedNode.runId
-                            ? fetchedDetail?.prompt || selectedNode.prompt
-                            : selectedNode.prompt}
-                        </div>
-                      </div>
-                    )}
-
-                    {(fetchedDetail?.id === selectedNode.runId
-                      ? fetchedDetail?.output || selectedNode.output
-                      : selectedNode.output) && (
-                      <div className="space-y-1">
-                        <div className="text-[11px] font-medium text-[var(--text-muted)]">
-                          Output
-                        </div>
-                        <pre className="p-3 rounded-[var(--radius-sm)] bg-[var(--bg-code)] border border-[var(--border-subtle)] font-mono text-[11px] text-[var(--text-primary)] whitespace-pre-wrap max-h-44 overflow-y-auto m-0">
-                          {fetchedDetail?.id === selectedNode.runId
-                            ? fetchedDetail?.output || selectedNode.output
-                            : selectedNode.output}
-                        </pre>
-                      </div>
-                    )}
-
-                    {(fetchedDetail?.id === selectedNode.runId
-                      ? fetchedDetail?.error || selectedNode.error
-                      : selectedNode.error) && (
-                      <div className="space-y-1">
-                        <div className="text-[11px] font-medium text-red-400">Error</div>
-                        <pre className="p-3 rounded-[var(--radius-sm)] bg-red-500/10 border border-red-500/30 font-mono text-[11px] text-red-300 whitespace-pre-wrap m-0">
-                          {fetchedDetail?.id === selectedNode.runId
-                            ? fetchedDetail?.error || selectedNode.error
-                            : selectedNode.error}
-                        </pre>
-                      </div>
-                    )}
-
-                    {selectedNode.agentConfig && (
-                      <div className="space-y-2">
-                        {selectedNode.agentConfig.description && (
-                          <p className="text-[var(--text-secondary)] m-0 leading-relaxed">
-                            {selectedNode.agentConfig.description}
-                          </p>
-                        )}
-                        <div className="p-3 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] font-mono text-[11px] text-[var(--text-muted)] space-y-1">
-                          <div>
-                            policy: {selectedNode.agentConfig.tool_policy?.mode || 'all'} ·{' '}
-                            {selectedNode.agentConfig.tool_policy?.approval || 'auto'}
-                          </div>
-                          <div>
-                            max_subagents: {selectedNode.agentConfig.tool_policy?.max_subagents ?? 0}
-                          </div>
-                          {selectedNode.agentConfig.skills?.length ? (
-                            <div>skills: {selectedNode.agentConfig.skills.join(', ')}</div>
-                          ) : null}
-                          {selectedNode.agentConfig.mcp?.length ? (
-                            <div>mcp: {selectedNode.agentConfig.mcp.join(', ')}</div>
-                          ) : null}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Live run controls */}
-                    {!selectedNode.isSimulated && selectedNode.runId && (
-                      <div className="space-y-2">
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={!isConnected || loadingDetail}
-                            onClick={() => handleFetchDetail(selectedNode)}
-                            className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
-                          >
-                            <RefreshCw
-                              className={`w-3.5 h-3.5 ${loadingDetail ? 'animate-spin' : ''}`}
-                            />
-                            <span>{loadingDetail ? 'Fetching...' : 'Fetch Full Detail'}</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={!isConnected}
-                            onClick={() => handleDeleteRun(selectedNode)}
-                            title="Delete run from gateway history"
-                            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-red-400 hover:border-red-500/40 disabled:opacity-40"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>Delete</span>
-                          </button>
-                        </div>
-                        {selectedNode.state === 'working' && (
-                          <button
-                            type="button"
-                            onClick={() => handleCancel(selectedNode)}
-                            className="w-full inline-flex items-center justify-center gap-1.5 py-2 font-medium rounded-[var(--radius-sm)] border border-red-500/40 text-red-300 hover:bg-red-500/15"
-                          >
-                            <Square className="w-3 h-3 fill-current" />
-                            <span>Cancel Run &amp; Workers</span>
-                          </button>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Dispatch new background task */}
-                    <form
-                      onSubmit={(e) => handleSpawnSubagent(e)}
-                      className="pt-3 border-t border-[var(--border-subtle)] space-y-2.5"
-                    >
-                      <div className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
-                        <Terminal className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                        <span>Dispatch Task to {selectedNode.name}</span>
-                      </div>
-                      <textarea
-                        value={spawnPrompt}
-                        onChange={(e) => setSpawnPrompt(e.target.value)}
-                        rows={2}
-                        placeholder={
-                          isConnected
-                            ? `Assign a background task to ${selectedNode.name}...`
-                            : 'Connect eay-gateway to spawn live subagents...'
-                        }
-                        className="w-full px-3 py-2 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)]"
-                      />
-                      {spawnNotice && (
-                        <div className="text-[11px] font-mono text-[var(--text-secondary)]">
-                          {spawnNotice}
-                        </div>
-                      )}
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="submit"
-                          disabled={!isConnected || !spawnPrompt.trim() || spawning}
-                          className="flex-1 py-1.5 font-semibold rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] disabled:opacity-40"
-                        >
-                          {spawning ? 'Dispatching...' : 'Spawn Worker'}
-                        </button>
-                        {selectedNode.state !== 'root' && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onLaunchChat(
-                                selectedNode.agentConfig
-                                  ? `agent/${selectedNode.agentConfig.name}`
-                                  : selectedNode.model,
-                                selectedNode.teamId
-                              )
-                            }
-                            className="inline-flex items-center gap-1 px-3 py-1.5 font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                          >
-                            <MessageSquarePlus className="w-3.5 h-3.5" />
-                            <span>Chat</span>
-                          </button>
-                        )}
-                      </div>
-                    </form>
-                  </>
-                )}
-              </div>
-            </motion.aside>
-          )}
-        </AnimatePresence>
+        <NodeInspector
+          open={inspectorOpen}
+          onClose={() => setInspectorOpen(false)}
+          selectedNode={selectedNode}
+          selectedNodeMetrics={selectedNodeMetrics}
+          selectedNodeEvents={selectedNodeEvents}
+          getNodeLatencySignal={getNodeLatencySignal}
+          inspectorTab={inspectorTab}
+          setInspectorTab={setInspectorTab}
+          viewMode={viewMode}
+          isConnected={isConnected}
+          fetchedDetail={fetchedDetail}
+          loadingDetail={loadingDetail}
+          spawnPrompt={spawnPrompt}
+          setSpawnPrompt={setSpawnPrompt}
+          spawning={spawning}
+          spawnNotice={spawnNotice}
+          focusNode={focusNode}
+          onPingGateway={onPingGateway}
+          onLaunchChat={onLaunchChat}
+          handleApprove={handleApprove}
+          handleCancel={handleCancel}
+          handleFetchDetail={handleFetchDetail}
+          handleDeleteRun={handleDeleteRun}
+          handleSpawnSubagent={handleSpawnSubagent}
+        />
       </div>
     </div>
   );

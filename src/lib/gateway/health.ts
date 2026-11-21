@@ -1,0 +1,120 @@
+import {
+  GatewayConfig,
+  GatewayEvent,
+  GatewayHealth,
+  GatewayModel,
+} from '../../types/gateway';
+import { cleanBaseUrl } from './http';
+
+export async function probeGatewayHealth(config: GatewayConfig): Promise<GatewayHealth> {
+  const base = cleanBaseUrl(config.baseUrl);
+  const started = performance.now();
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 3200);
+    const res = await fetch(`${base}/gateway/health`, {
+      method: 'GET',
+      signal: controller.signal,
+    });
+    window.clearTimeout(timer);
+    const latencyMs = Math.round(performance.now() - started);
+
+    if (res.status === 403) {
+      return {
+        status: 'cors_blocked',
+        latencyMs,
+        error: `Origin blocked (403). Start gateway with --console-origin ${window.location.origin}`,
+      };
+    }
+    if (!res.ok) {
+      return {
+        status: 'offline',
+        latencyMs,
+        error: `Gateway returned HTTP ${res.status}`,
+      };
+    }
+
+    const body = await res.json();
+    return {
+      service: body.service || 'eay-gateway',
+      status: body.status === 'ok' ? 'ok' : 'offline',
+      version: body.version,
+      latencyMs,
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Unable to reach gateway';
+    return {
+      status: 'offline',
+      error: msg,
+    };
+  }
+}
+
+export async function listModels(config: GatewayConfig): Promise<GatewayModel[]> {
+  const base = cleanBaseUrl(config.baseUrl);
+  const headers: Record<string, string> = {};
+  if (config.virtualKey.trim()) {
+    headers['authorization'] = `Bearer ${config.virtualKey.trim()}`;
+  }
+  const res = await fetch(`${base}/v1/models`, { headers });
+  if (!res.ok) throw new Error(`Models request failed (${res.status})`);
+  const data = await res.json();
+  return Array.isArray(data?.data) ? data.data : [];
+}
+
+// SSE subscription to GET /gateway/events
+export function subscribeGatewayEvents(
+  config: GatewayConfig,
+  onEvent: (event: GatewayEvent) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const controller = new AbortController();
+  const base = cleanBaseUrl(config.baseUrl);
+
+  (async () => {
+    try {
+      const headers: Record<string, string> = { accept: 'text/event-stream' };
+      if (config.adminToken.trim()) {
+        headers['x-admin-token'] = config.adminToken.trim();
+        headers['authorization'] = `Bearer ${config.adminToken.trim()}`;
+      }
+      const res = await fetch(`${base}/gateway/events`, {
+        headers,
+        signal: controller.signal,
+      });
+      if (!res.ok || !res.body) {
+        throw new Error(`Events stream failed (${res.status})`);
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line.startsWith('data:')) continue;
+          const dataStr = line.slice(5).trim();
+          if (!dataStr || dataStr === '[DONE]') continue;
+          try {
+            const evt = JSON.parse(dataStr) as GatewayEvent;
+            onEvent(evt);
+          } catch {
+            // Skip malformed event frames
+          }
+        }
+      }
+    } catch (err) {
+      if (!controller.signal.aborted && onError) {
+        onError(err instanceof Error ? err : new Error('Event stream disconnected'));
+      }
+    }
+  })();
+
+  return () => controller.abort();
+}

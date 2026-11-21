@@ -18,23 +18,18 @@ import {
   X,
 } from 'lucide-react';
 import { CanvasArtifact, GatewayConfig, GatewayEvent, GatewayProject } from '../types/gateway';
+import { inferStatusFromEvent, isFileMutationEvent, normalizeEventPath } from '../lib/fileEvents';
 import {
   ProjectChangeRecord,
-  ProjectChangeStatus,
   ProjectFileEntry,
   getProjectChanges,
   getProjectFileDiff,
   getProjectFiles,
   writeProjectFile,
 } from '../lib/gatewayClient';
-import {
-  TokenType,
-  detectLanguage,
-  isCodeLanguage,
-  tokenizeCodeLines,
-} from '../lib/codeHighlighter';
 import { computeLineDiff, formatUnifiedDiff, getDiffStats } from '../lib/diffEngine';
 import { FileEditorModal, OpenEditorFile, renderFileIcon } from './FileEditorModal';
+import { FilePreviewDock } from './FilePreviewDock';
 
 interface Props {
   config: GatewayConfig;
@@ -47,64 +42,6 @@ interface Props {
 }
 
 const IGNORED_LOCAL_DIRS = new Set(['node_modules', '.git', 'dist', '.next', 'target', '__pycache__']);
-const INLINE_PREVIEW_MAX_LINES = 100;
-
-const PREVIEW_TOKEN_CLASSES: Record<TokenType, string> = {
-  plain: 'text-[var(--text-primary)]',
-  keyword: 'text-[var(--syn-keyword)]',
-  string: 'text-[var(--syn-string)]',
-  comment: 'text-[var(--syn-comment)] italic',
-  number: 'text-[var(--syn-number)]',
-  type: 'text-[var(--syn-type)]',
-  function: 'text-[var(--syn-function)]',
-  property: 'text-[var(--syn-property)]',
-  tag: 'text-[var(--syn-tag)]',
-  attr: 'text-[var(--syn-attr)]',
-  operator: 'text-[var(--syn-operator)]',
-};
-
-/** Normalize an event file path to a project-relative path when possible */
-function normalizeEventPath(rawFile: string, projectRoot?: string): string {
-  const clean = rawFile.trim().replace(/\\/g, '/');
-  if (!projectRoot) return clean.replace(/^\.\//, '');
-  const rootClean = projectRoot.trim().replace(/\\/g, '/').replace(/\/+$/, '');
-  if (clean.startsWith(`${rootClean}/`)) {
-    return clean.slice(rootClean.length + 1);
-  }
-  return clean.replace(/^\.\//, '');
-}
-
-function isFileMutationEvent(ev: GatewayEvent): boolean {
-  const meta = ev.meta;
-  if (!meta?.file || typeof meta.file !== 'string') return false;
-  const action = String(meta.action || '').toLowerCase();
-  const tool = String(meta.tool || '').toLowerCase();
-  if (typeof meta.added === 'number' || typeof meta.removed === 'number') return true;
-  if (typeof meta.diff === 'string' || typeof meta.patch === 'string') return true;
-  if (
-    ['edit', 'write', 'create', 'delete', 'remove', 'patch', 'update', 'modify', 'save'].some((k) =>
-      action.includes(k)
-    )
-  ) {
-    return true;
-  }
-  if (
-    ['write', 'edit', 'patch', 'replace', 'create', 'delete', 'save'].some((k) =>
-      tool.includes(k)
-    )
-  ) {
-    return true;
-  }
-  return false;
-}
-
-function inferStatusFromEvent(ev: GatewayEvent): ProjectChangeStatus {
-  const action = String(ev.meta?.action || '').toLowerCase();
-  const tool = String(ev.meta?.tool || '').toLowerCase();
-  if (action.includes('create') || action.includes('add') || tool.includes('create')) return 'A';
-  if (action.includes('delete') || action.includes('remove') || tool.includes('delete')) return 'D';
-  return 'M';
-}
 
 /** IDE-grade Project Explorer & Changes sidebar with multi-tab code editor & diff viewer. */
 export const ProjectFilesTree: React.FC<Props> = ({
@@ -137,8 +74,8 @@ export const ProjectFilesTree: React.FC<Props> = ({
   const [openFiles, setOpenFiles] = useState<OpenEditorFile[]>([]);
   const [activePath, setActivePath] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
-  const [editorInitialMode, setEditorInitialMode] = useState<'code' | 'diff' | 'preview'>('code');
   const [inlinePreviewExpanded, setInlinePreviewExpanded] = useState(true);
+  const [editorInitialMode, setEditorInitialMode] = useState<'code' | 'diff' | 'preview'>('code');
   const [copiedAllDiff, setCopiedAllDiff] = useState(false);
 
   // Persist first-seen baseline per file path across tab closes within this project session
@@ -892,23 +829,6 @@ export const ProjectFilesTree: React.FC<Props> = ({
     [openFiles, activePath]
   );
 
-  const previewLangInfo = useMemo(
-    () => detectLanguage(activePreviewFile?.path || ''),
-    [activePreviewFile?.path]
-  );
-
-  const previewIsCode = isCodeLanguage(previewLangInfo.id);
-
-  const previewData = useMemo(() => {
-    if (!activePreviewFile || activePreviewFile.loading || activePreviewFile.error) {
-      return { totalLines: 0, visibleLines: [] as string[], tokenized: [] as ReturnType<typeof tokenizeCodeLines> };
-    }
-    const allLines = activePreviewFile.draftContent.replace(/\r\n/g, '\n').split('\n');
-    const visibleLines = allLines.slice(0, INLINE_PREVIEW_MAX_LINES);
-    const tokenized = previewIsCode ? tokenizeCodeLines(visibleLines, previewLangInfo.id) : [];
-    return { totalLines: allLines.length, visibleLines, tokenized };
-  }, [activePreviewFile, previewIsCode, previewLangInfo.id]);
-
   const displayTitle =
     localFolderName ||
     project?.root?.split(/[\\/]/).filter(Boolean).pop() ||
@@ -1214,93 +1134,13 @@ export const ProjectFilesTree: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Inline Syntax-Highlighted File Preview Dock */}
       {activePreviewFile && (
-        <div className="shrink-0 mt-2 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] overflow-hidden flex flex-col">
-          <div className="flex items-center justify-between gap-1.5 px-2 py-1.5 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)]">
-            <button
-              type="button"
-              onClick={() => setInlinePreviewExpanded((v) => !v)}
-              className="flex items-center gap-1.5 min-w-0 flex-1 text-left"
-              title={activePreviewFile.path}
-            >
-              {inlinePreviewExpanded ? (
-                <ChevronDown className="w-3 h-3 shrink-0 text-[var(--text-muted)]" />
-              ) : (
-                <ChevronRight className="w-3 h-3 shrink-0 text-[var(--text-muted)]" />
-              )}
-              {renderFileIcon(activePreviewFile.path, 'w-3 h-3 shrink-0')}
-              <span className="text-[11px] font-medium text-[var(--text-primary)] truncate">
-                {activePreviewFile.path.split('/').pop() || activePreviewFile.path}
-              </span>
-            </button>
-            <div className="flex items-center gap-1 shrink-0">
-              <span className="text-[9.5px] font-mono text-[var(--text-muted)] px-1">
-                {previewLangInfo.label}
-              </span>
-              <button
-                type="button"
-                onClick={() => setEditorOpen(true)}
-                title="Open in full editor"
-                aria-label="Open in full editor"
-                className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
-              >
-                <Maximize2 className="w-3 h-3" />
-              </button>
-            </div>
-          </div>
-
-          {inlinePreviewExpanded && (
-            <div className="max-h-52 overflow-auto bg-[var(--bg-code)] font-mono text-[10.5px] leading-[1.55]">
-              {activePreviewFile.loading ? (
-                <div className="px-2.5 py-4 text-center text-[11px] text-[var(--text-muted)]">
-                  Loading preview...
-                </div>
-              ) : activePreviewFile.error ? (
-                <div className="px-2.5 py-3 text-[11px] text-red-400">
-                  {activePreviewFile.error}
-                </div>
-              ) : (
-                <div className="min-w-max py-1.5">
-                  {previewData.visibleLines.map((line, idx) => {
-                    const lineTokens = previewIsCode ? previewData.tokenized[idx] : undefined;
-                    return (
-                      <div
-                        key={idx}
-                        className="flex items-start hover:bg-[var(--editor-line-highlight)] px-1"
-                      >
-                        <span className="w-7 shrink-0 pr-2 text-right text-[10px] text-[var(--text-muted)] select-none tabular-nums">
-                          {idx + 1}
-                        </span>
-                        <code className="whitespace-pre pr-3 text-[var(--text-primary)]">
-                          {previewIsCode && lineTokens && lineTokens.length > 0
-                            ? lineTokens.map((tok, tokIdx) => (
-                                <span
-                                  key={tokIdx}
-                                  className={PREVIEW_TOKEN_CLASSES[tok.type]}
-                                >
-                                  {tok.value}
-                                </span>
-                              ))
-                            : line || '\u00A0'}
-                        </code>
-                      </div>
-                    );
-                  })}
-                  {previewData.totalLines > INLINE_PREVIEW_MAX_LINES && (
-                    <button
-                      type="button"
-                      onClick={() => setEditorOpen(true)}
-                      className="w-full mt-1 px-2.5 py-1.5 text-left text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] border-t border-[var(--border-subtle)] transition-colors"
-                    >
-                      Showing {INLINE_PREVIEW_MAX_LINES} of {previewData.totalLines} lines · Open full editor
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+        <FilePreviewDock
+          activePreviewFile={activePreviewFile}
+          expanded={inlinePreviewExpanded}
+          onExpandedChange={setInlinePreviewExpanded}
+          onOpenEditor={() => setEditorOpen(true)}
+        />
       )}
 
       {/* Open Tabs Quick Strip at Bottom of Explorer */}

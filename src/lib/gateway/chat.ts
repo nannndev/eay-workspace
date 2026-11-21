@@ -1,0 +1,169 @@
+import {
+  GatewayConfig,
+  MessageAttachment,
+  ReasoningEffort,
+} from '../../types/gateway';
+import { cleanBaseUrl } from './http';
+
+// Streaming Chat Completions (/v1/chat/completions)
+export interface StreamChatOptions {
+  config: GatewayConfig;
+  model: string;
+  messages: Array<{
+    role: 'system' | 'user' | 'assistant';
+    content: string;
+    attachments?: MessageAttachment[];
+  }>;
+  sessionId: string;
+  runId: string;
+  projectId?: string | null;
+  teamId?: string | null;
+  skills?: string[];
+  mcpServers?: string[];
+  reasoningEffort?: ReasoningEffort;
+  redactSecrets?: boolean;
+  maxContextChars?: number;
+  temperature?: number;
+  signal?: AbortSignal;
+  onToken: (delta: { content?: string; reasoning?: string; model?: string }) => void;
+  onUsage?: (usage: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }) => void;
+}
+
+export function buildChatRequestSpec(opts: Omit<StreamChatOptions, 'onToken' | 'onUsage' | 'signal'>) {
+  const headers: Record<string, string> = {
+    'content-type': 'application/json',
+    'x-eay-session-id': opts.sessionId,
+    'x-eay-run-id': opts.runId,
+  };
+  if (opts.config.virtualKey.trim()) {
+    headers['authorization'] = `Bearer ${opts.config.virtualKey.trim()}`;
+  }
+  if (opts.projectId) headers['x-eay-project'] = opts.projectId;
+  if (opts.teamId) headers['x-eay-team'] = opts.teamId;
+  if (opts.skills && opts.skills.length > 0) headers['x-eay-skills'] = opts.skills.join(',');
+  if (opts.mcpServers && opts.mcpServers.length > 0) headers['x-eay-mcp'] = opts.mcpServers.join(',');
+  if (opts.redactSecrets) headers['x-eay-redact'] = 'true';
+  if (opts.maxContextChars && opts.maxContextChars > 0) {
+    headers['x-eay-max-context-chars'] = String(opts.maxContextChars);
+  }
+
+  const formattedMessages = opts.messages.map((m) => {
+    if (!m.attachments || m.attachments.length === 0) {
+      return { role: m.role, content: m.content };
+    }
+    const parts: Array<Record<string, unknown>> = [];
+    if (m.content.trim()) {
+      parts.push({ type: 'text', text: m.content });
+    }
+    for (const att of m.attachments) {
+      if (att.kind === 'image' && att.dataUrl) {
+        parts.push({ type: 'image_url', image_url: { url: att.dataUrl } });
+      } else if (att.kind === 'pdf' && att.dataUrl) {
+        parts.push({
+          type: 'file',
+          file: { filename: att.name, file_data: att.dataUrl },
+        });
+      } else if (att.textContent) {
+        parts.push({
+          type: 'text',
+          text: `\n--- File: ${att.name} ---\n${att.textContent}\n--- End ${att.name} ---`,
+        });
+      }
+    }
+    return { role: m.role, content: parts };
+  });
+
+  const body: Record<string, unknown> = {
+    model: opts.model || 'auto',
+    messages: formattedMessages,
+    stream: true,
+    stream_options: { include_usage: true },
+  };
+  if (opts.reasoningEffort && opts.reasoningEffort !== 'off') {
+    body.reasoning_effort = opts.reasoningEffort;
+  } else if (typeof opts.temperature === 'number') {
+    body.temperature = opts.temperature;
+  }
+
+  return {
+    url: `${cleanBaseUrl(opts.config.baseUrl)}/v1/chat/completions`,
+    headers,
+    body,
+  };
+}
+
+export async function streamChatCompletion(opts: StreamChatOptions): Promise<void> {
+  const spec = buildChatRequestSpec(opts);
+  const res = await fetch(spec.url, {
+    method: 'POST',
+    headers: spec.headers,
+    body: JSON.stringify(spec.body),
+    signal: opts.signal,
+  });
+
+  if (!res.ok) {
+    let message = `Gateway error (${res.status})`;
+    try {
+      const errJson = await res.json();
+      message = errJson?.error?.message || errJson?.detail || message;
+    } catch {
+      const txt = await res.text().catch(() => '');
+      if (txt) message = txt.slice(0, 300);
+    }
+    throw new Error(message);
+  }
+
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('text/event-stream') && !res.body) {
+    const json = await res.json();
+    const choice = json?.choices?.[0]?.message;
+    if (choice?.reasoning_content) opts.onToken({ reasoning: choice.reasoning_content, model: json.model });
+    if (choice?.content) opts.onToken({ content: choice.content, model: json.model });
+    if (json?.usage && opts.onUsage) opts.onUsage(json.usage);
+    return;
+  }
+
+  const reader = res.body?.getReader();
+  if (!reader) throw new Error('Readable stream unavailable');
+
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    const lines = buffer.split('\n');
+    buffer = lines.pop() || '';
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line || !line.startsWith('data:')) continue;
+      const payload = line.slice(5).trim();
+      if (payload === '[DONE]') return;
+
+      try {
+        const parsed = JSON.parse(payload);
+        if (parsed.usage && opts.onUsage) {
+          opts.onUsage(parsed.usage);
+        }
+        const delta = parsed?.choices?.[0]?.delta;
+        if (delta) {
+          const content = typeof delta.content === 'string' ? delta.content : undefined;
+          const reasoning =
+            typeof delta.reasoning_content === 'string'
+              ? delta.reasoning_content
+              : typeof delta.thinking === 'string'
+              ? delta.thinking
+              : undefined;
+          if (content || reasoning) {
+            opts.onToken({ content, reasoning, model: parsed.model });
+          }
+        }
+      } catch {
+        // Ignore partial or heartbeat SSE chunks
+      }
+    }
+  }
+}
