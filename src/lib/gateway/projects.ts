@@ -351,6 +351,63 @@ export async function execProjectTerminal(
   );
 }
 
+export interface ProjectSearchMatch {
+  path: string;
+  line: number;
+  column: number;
+  text: string;
+}
+
+export async function createProjectDir(
+  config: GatewayConfig,
+  projectId: string,
+  path: string
+): Promise<{ path: string; created: boolean }> {
+  return gwFetch(config, `/gateway/projects/${encodeURIComponent(projectId)}/mkdir`, {
+    method: 'POST',
+    body: JSON.stringify({ path }),
+  });
+}
+
+export async function renameProjectEntry(
+  config: GatewayConfig,
+  projectId: string,
+  from: string,
+  to: string
+): Promise<{ from: string; to: string; renamed: boolean }> {
+  return gwFetch(config, `/gateway/projects/${encodeURIComponent(projectId)}/files`, {
+    method: 'PATCH',
+    body: JSON.stringify({ from, to }),
+  });
+}
+
+export async function deleteProjectEntry(
+  config: GatewayConfig,
+  projectId: string,
+  path: string,
+  recursive = false
+): Promise<{ path: string; deleted: boolean }> {
+  const qs = `path=${encodeURIComponent(path)}${recursive ? '&recursive=true' : ''}`;
+  return gwFetch(config, `/gateway/projects/${encodeURIComponent(projectId)}/files?${qs}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function searchProjectFiles(
+  config: GatewayConfig,
+  projectId: string,
+  params: { q: string; path?: string; caseInsensitive?: boolean; limit?: number }
+): Promise<{ query: string; matches: ProjectSearchMatch[]; truncated: boolean }> {
+  const sp = new URLSearchParams({ q: params.q });
+  if (params.path) sp.set('path', params.path);
+  if (params.caseInsensitive) sp.set('case_insensitive', 'true');
+  if (params.limit) sp.set('limit', String(params.limit));
+  return gwFetch(
+    config,
+    `/gateway/projects/${encodeURIComponent(projectId)}/search?${sp.toString()}`
+  );
+}
+
 /** Progressive fetch for a single file's unified diff or before/after snapshot if exposed by the gateway. */
 export async function getProjectFileDiff(
   config: GatewayConfig,

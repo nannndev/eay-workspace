@@ -14,8 +14,8 @@
 - [x] **Real Git Integration, File Save & Binary Preview**: Persistent working-tree Git status (`branch`, `↑ahead`/`↓behind`, `+added/-removed`), real `HEAD` diffs, Stage/Unstage/Discard/Commit/Pull/Push controls in the Changes tab, `PUT /files` saving, and `GET /files/raw` binary preview.
 - [x] **Interactive Integrated Terminal (`Ctrl+\``)**: Toggleable bottom terminal drawer scoped to the project root with multi-tab support, stateful `cd`, command history, ANSI colors, and 1-click **"Ask Agent to Fix"** / **"Send to Chat"**.
 - [x] **Git Phase 2 — Full Source Control**: Branch switcher & create branch, Commit History (`git log` + commit diff inspector modal), Stash/Pop, and **AI Commit Message** generator.
+- [x] **File Explorer CRUD & Global Find-in-Files (`Cmd+Shift+F`)**: Right-click & toolbar New File, New Folder, Rename, and Delete in the File Tree, plus project-wide grep search with jump-to-file.
 
 ## Planned (v2 — Agentic IDE)
-- [ ] **File Explorer CRUD & Global Find-in-Files (`Cmd+Shift+F`)**: Right-click New File, New Folder, Rename, and Delete in the File Tree, plus project-wide grep search with jump-to-line.
 - [ ] **Composer Power-Ups (`@file` Mentions & Prompt Library)**: Fuzzy `@file` / `@folder` / `@git-diff` context mentions in the composer and reusable custom slash prompt templates (`/review`, `/fix`, `/test`).
 - [ ] **Chat Branching & Export**: Fork/branch a conversation from any message to explore alternative approaches without overwriting the main thread, plus Markdown/JSON session export.
