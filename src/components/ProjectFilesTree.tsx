@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
   Check,
   ChevronDown,
   ChevronRight,
@@ -11,11 +13,17 @@ import {
   Folder,
   FolderOpen,
   FolderUp,
+  GitBranch,
+  GitCommitHorizontal,
   GitCompare,
+  Loader2,
   Minimize2,
+  Minus,
+  Plus,
   RefreshCw,
   Search,
   SendHorizontal,
+  Undo2,
   X,
 } from 'lucide-react';
 import { ProjectWorkspaceFilesController } from '../hooks/useProjectWorkspaceFiles';
@@ -107,6 +115,7 @@ export const ProjectFilesTree: React.FC<Props> = ({
 }) => {
   const [sidebarTab, setSidebarTab] = useState<'files' | 'changes'>('files');
   const [filterQuery, setFilterQuery] = useState('');
+  const [commitMessage, setCommitMessage] = useState('');
   const [inlinePreviewExpanded, setInlinePreviewExpanded] = useState(true);
   const [copiedAllDiff, setCopiedAllDiff] = useState(false);
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
@@ -134,6 +143,11 @@ export const ProjectFilesTree: React.FC<Props> = ({
     hasGatewayRoot,
     displayTitle,
     refreshingChanges,
+    gitMeta,
+    gitBusy,
+    gitNotice,
+    clearGitNotice,
+    runGitAction,
     mergedChanges,
     changeByPath,
     totals,
@@ -788,6 +802,129 @@ export const ProjectFilesTree: React.FC<Props> = ({
         </div>
       ) : (
         <div className="flex-1 min-h-0 flex flex-col">
+          {/* Git Branch & Sync Bar */}
+          {hasGatewayRoot && !isLocalMode && gitMeta.isGit && (
+            <div className="shrink-0 mb-2 px-2 py-1.5 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] space-y-2">
+              <div className="flex items-center justify-between gap-1.5 text-[11px] font-mono">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <GitBranch className="w-3 h-3 text-[var(--accent)] shrink-0" />
+                  <span className="truncate font-medium text-[var(--text-primary)]">
+                    {gitMeta.branch || 'HEAD'}
+                  </span>
+                  {(gitMeta.ahead > 0 || gitMeta.behind > 0) && (
+                    <span className="text-[10px] text-[var(--text-muted)] tabular-nums shrink-0">
+                      {gitMeta.ahead > 0 ? `↑${gitMeta.ahead}` : ''}
+                      {gitMeta.behind > 0 ? ` ↓${gitMeta.behind}` : ''}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-0.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={gitBusy}
+                    onClick={() => void runGitAction({ action: 'pull' })}
+                    title="git pull --ff-only"
+                    aria-label="Git pull"
+                    className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:opacity-40 cursor-pointer"
+                  >
+                    <ArrowDownToLine className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={gitBusy}
+                    onClick={() => void runGitAction({ action: 'push' })}
+                    title="git push"
+                    aria-label="Git push"
+                    className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:opacity-40 cursor-pointer"
+                  >
+                    <ArrowUpFromLine className="w-3 h-3" />
+                  </button>
+                  {mergedChanges.length > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={gitBusy}
+                        onClick={() => void runGitAction({ action: 'stage' })}
+                        title="Stage all changes (git add -A)"
+                        aria-label="Stage all changes"
+                        className="p-1 rounded text-[var(--text-muted)] hover:text-emerald-400 hover:bg-[var(--bg-hover)] disabled:opacity-40 cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={gitBusy}
+                        onClick={() => void runGitAction({ action: 'unstage' })}
+                        title="Unstage all changes (git reset HEAD)"
+                        aria-label="Unstage all changes"
+                        className="p-1 rounded text-[var(--text-muted)] hover:text-amber-400 hover:bg-[var(--bg-hover)] disabled:opacity-40 cursor-pointer"
+                      >
+                        <Minus className="w-3 h-3" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {mergedChanges.length > 0 && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!commitMessage.trim() || gitBusy) return;
+                    const hasStaged = mergedChanges.some((c) => c.staged);
+                    const ok = await runGitAction({
+                      action: 'commit',
+                      message: commitMessage.trim(),
+                      stage_all: !hasStaged,
+                    });
+                    if (ok) setCommitMessage('');
+                  }}
+                  className="flex items-center gap-1"
+                >
+                  <input
+                    type="text"
+                    value={commitMessage}
+                    onChange={(e) => setCommitMessage(e.target.value)}
+                    placeholder={
+                      mergedChanges.some((c) => c.staged)
+                        ? 'Commit staged changes...'
+                        : 'Commit message (stages all)...'
+                    }
+                    className="flex-1 min-w-0 px-2 py-1 text-[11px] rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={gitBusy || !commitMessage.trim()}
+                    title="Commit changes"
+                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-40 cursor-pointer shrink-0"
+                  >
+                    {gitBusy ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <GitCommitHorizontal className="w-3 h-3" />
+                    )}
+                    <span>Commit</span>
+                  </button>
+                </form>
+              )}
+
+              {gitNotice && (
+                <div className="flex items-center justify-between gap-1.5 text-[10px] font-mono text-[var(--text-secondary)] bg-[var(--bg-surface)] px-2 py-1 rounded border border-[var(--border-subtle)]">
+                  <span className="truncate" title={gitNotice}>
+                    {gitNotice}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={clearGitNotice}
+                    className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
+                  >
+                    <X className="w-2.5 h-2.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Aggregate Changes Summary Bar */}
           {mergedChanges.length > 0 && (
             <div className="shrink-0 mb-2 px-2 py-1.5 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] space-y-1.5">
@@ -914,26 +1051,65 @@ export const ProjectFilesTree: React.FC<Props> = ({
                         </span>
                       </div>
                     </button>
-                    <button
-                      type="button"
-                      onClick={(ev) => {
-                        ev.stopPropagation();
-                        handleCopyText(chg.path, chg.path);
-                      }}
-                      title={isCopied ? 'Copied relative path!' : `Copy relative path (${chg.path})`}
-                      aria-label={`Copy relative path for ${fileName}`}
-                      className={`p-0.5 rounded hover:bg-[var(--bg-canvas)]/70 transition-opacity shrink-0 ${
-                        isCopied
-                          ? 'opacity-100 text-emerald-500'
-                          : 'opacity-0 group-hover:opacity-100 focus:opacity-100 text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {isCopied ? (
-                        <Check className="w-3 h-3 text-emerald-500" />
-                      ) : (
-                        <Copy className="w-3 h-3" />
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      {hasGatewayRoot && !isLocalMode && gitMeta.isGit && chg.source === 'git' && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={gitBusy}
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              void runGitAction({
+                                action: chg.staged ? 'unstage' : 'stage',
+                                paths: [chg.path],
+                              });
+                            }}
+                            title={chg.staged ? `Unstage ${fileName}` : `Stage ${fileName}`}
+                            aria-label={chg.staged ? `Unstage ${fileName}` : `Stage ${fileName}`}
+                            className="p-0.5 rounded opacity-0 group-hover:opacity-100 focus:opacity-100 text-[var(--text-muted)] hover:text-emerald-400 hover:bg-[var(--bg-canvas)]/70 transition-opacity cursor-pointer"
+                          >
+                            {chg.staged ? (
+                              <Minus className="w-3 h-3" />
+                            ) : (
+                              <Plus className="w-3 h-3" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={gitBusy}
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              void runGitAction({ action: 'discard', paths: [chg.path] });
+                            }}
+                            title={`Discard changes in ${fileName}`}
+                            aria-label={`Discard changes in ${fileName}`}
+                            className="p-0.5 rounded opacity-0 group-hover:opacity-100 focus:opacity-100 text-[var(--text-muted)] hover:text-red-400 hover:bg-[var(--bg-canvas)]/70 transition-opacity cursor-pointer"
+                          >
+                            <Undo2 className="w-3 h-3" />
+                          </button>
+                        </>
                       )}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          handleCopyText(chg.path, chg.path);
+                        }}
+                        title={isCopied ? 'Copied relative path!' : `Copy relative path (${chg.path})`}
+                        aria-label={`Copy relative path for ${fileName}`}
+                        className={`p-0.5 rounded hover:bg-[var(--bg-canvas)]/70 transition-opacity shrink-0 ${
+                          isCopied
+                            ? 'opacity-100 text-emerald-500'
+                            : 'opacity-0 group-hover:opacity-100 focus:opacity-100 text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {isCopied ? (
+                          <Check className="w-3 h-3 text-emerald-500" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                      </button>
+                    </div>
                   </div>
                 );
               })

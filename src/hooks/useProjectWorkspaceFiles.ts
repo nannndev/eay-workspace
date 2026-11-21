@@ -4,10 +4,12 @@ import { inferStatusFromEvent, isFileMutationEvent, normalizeEventPath } from '.
 import {
   ProjectChangeRecord,
   ProjectFileEntry,
+  ProjectGitActionType,
   fetchProjectBinaryDataUrl,
-  getProjectChanges,
   getProjectFileDiff,
   getProjectFiles,
+  getProjectGitStatus,
+  runProjectGitAction,
   writeProjectFile,
 } from '../lib/gatewayClient';
 import { computeLineDiff, formatUnifiedDiff, getDiffStats } from '../lib/diffEngine';
@@ -68,6 +70,16 @@ export interface ProjectWorkspaceFilesController {
   hasGatewayRoot: boolean;
   displayTitle: string;
   refreshingChanges: boolean;
+  gitMeta: { isGit: boolean; branch: string | null; ahead: number; behind: number };
+  gitBusy: boolean;
+  gitNotice: string;
+  clearGitNotice: () => void;
+  runGitAction: (payload: {
+    action: ProjectGitActionType;
+    paths?: string[];
+    message?: string;
+    stage_all?: boolean;
+  }) => Promise<boolean>;
   mergedChanges: ProjectChangeRecord[];
   changeByPath: Map<string, ProjectChangeRecord>;
   totals: { added: number; removed: number };
@@ -118,6 +130,14 @@ export function useProjectWorkspaceFiles({
   const localFilesMapRef = useRef<Map<string, File>>(new Map());
 
   const [gitChanges, setGitChanges] = useState<ProjectChangeRecord[]>([]);
+  const [gitMeta, setGitMeta] = useState<{
+    isGit: boolean;
+    branch: string | null;
+    ahead: number;
+    behind: number;
+  }>({ isGit: false, branch: null, ahead: 0, behind: 0 });
+  const [gitBusy, setGitBusy] = useState(false);
+  const [gitNotice, setGitNotice] = useState('');
   const [refreshingChanges, setRefreshingChanges] = useState(false);
 
   const [openFiles, setOpenFiles] = useState<OpenEditorFile[]>([]);
@@ -164,12 +184,49 @@ export function useProjectWorkspaceFiles({
     if (!project?.id || !project?.root) return;
     setRefreshingChanges(true);
     try {
-      const res = await getProjectChanges(config, project.id);
-      if (res) setGitChanges(res);
+      const res = await getProjectGitStatus(config, project.id);
+      if (res) {
+        setGitChanges(res.changes);
+        setGitMeta({
+          isGit: res.isGit,
+          branch: res.branch,
+          ahead: res.ahead,
+          behind: res.behind,
+        });
+      }
     } finally {
       setRefreshingChanges(false);
     }
   }, [config, project?.id, project?.root]);
+
+  const runGitAction = useCallback(
+    async (payload: {
+      action: ProjectGitActionType;
+      paths?: string[];
+      message?: string;
+      stage_all?: boolean;
+    }): Promise<boolean> => {
+      if (!project?.id || !project?.root) return false;
+      setGitBusy(true);
+      setGitNotice('');
+      try {
+        const res = await runProjectGitAction(config, project.id, payload);
+        await loadGitChanges();
+        if (payload.action === 'discard' || payload.action === 'pull') {
+          void loadDir('');
+        }
+        const summary = res.output ? res.output.split('\n')[0] : `${payload.action} succeeded`;
+        setGitNotice(summary);
+        return true;
+      } catch (err) {
+        setGitNotice(err instanceof Error ? err.message : `git ${payload.action} failed`);
+        return false;
+      } finally {
+        setGitBusy(false);
+      }
+    },
+    [config, project?.id, project?.root, loadGitChanges, loadDir]
+  );
 
   // Reset state when switching gateway projects
   useEffect(() => {
@@ -181,6 +238,8 @@ export function useProjectWorkspaceFiles({
     setPeekFilePath(null);
     setFileViewModes({});
     setGitChanges([]);
+    setGitMeta({ isGit: false, branch: null, ahead: 0, behind: 0 });
+    setGitNotice('');
     setError('');
     setGatewayFilesUnsupported(false);
     baselinesRef.current.clear();
@@ -194,6 +253,17 @@ export function useProjectWorkspaceFiles({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project?.id, project?.root, loadDir, loadGitChanges]);
+
+  // Keep git status fresh while a gateway project is open and tab is visible
+  useEffect(() => {
+    if (!project?.id || !project?.root || isLocalMode) return;
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadGitChanges();
+      }
+    }, 12_000);
+    return () => window.clearInterval(id);
+  }, [project?.id, project?.root, isLocalMode, loadGitChanges]);
 
   const handlePickLocalFolder = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const list = e.target.files;
@@ -873,6 +943,11 @@ export function useProjectWorkspaceFiles({
     hasGatewayRoot,
     displayTitle,
     refreshingChanges,
+    gitMeta,
+    gitBusy,
+    gitNotice,
+    clearGitNotice: () => setGitNotice(''),
+    runGitAction,
     mergedChanges,
     changeByPath,
     totals,

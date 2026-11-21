@@ -135,14 +135,24 @@ export async function fetchProjectBinaryDataUrl(
   };
 }
 
+export interface ProjectGitStatusResponse {
+  isGit: boolean;
+  branch: string | null;
+  ahead: number;
+  behind: number;
+  changes: ProjectChangeRecord[];
+}
+
+export type ProjectGitActionType = 'stage' | 'unstage' | 'discard' | 'commit' | 'push' | 'pull';
+
 /**
- * Progressive fetch for project git/working-tree changes if exposed by the gateway.
+ * Progressive fetch for project git/working-tree status, branch info, and changes.
  * Returns null cleanly if the gateway version does not implement /changes.
  */
-export async function getProjectChanges(
+export async function getProjectGitStatus(
   config: GatewayConfig,
   projectId: string
-): Promise<ProjectChangeRecord[] | null> {
+): Promise<ProjectGitStatusResponse | null> {
   const base = cleanBaseUrl(config.baseUrl);
   try {
     const res = await fetch(
@@ -159,19 +169,19 @@ export async function getProjectChanges(
       : Array.isArray(data?.files)
       ? data.files
       : [];
-    return rawList
+    const changes: ProjectChangeRecord[] = rawList
       .filter((item) => typeof item?.path === 'string' && item.path.trim().length > 0)
       .map((item) => {
         const rawStatus = String(item.status || 'M').toUpperCase();
         const status: ProjectChangeStatus =
-          rawStatus.startsWith('A') || rawStatus === '??'
+          rawStatus.startsWith('A')
             ? 'A'
+            : rawStatus === '??' || rawStatus.startsWith('U')
+            ? 'U'
             : rawStatus.startsWith('D')
             ? 'D'
             : rawStatus.startsWith('R')
             ? 'R'
-            : rawStatus.startsWith('U')
-            ? 'U'
             : 'M';
         return {
           path: String(item.path),
@@ -186,9 +196,44 @@ export async function getProjectChanges(
           source: 'git' as const,
         };
       });
+    return {
+      isGit: typeof data?.is_git === 'boolean' ? data.is_git : true,
+      branch: typeof data?.branch === 'string' ? data.branch : null,
+      ahead: typeof data?.ahead === 'number' ? data.ahead : 0,
+      behind: typeof data?.behind === 'number' ? data.behind : 0,
+      changes,
+    };
   } catch {
     return null;
   }
+}
+
+export async function getProjectChanges(
+  config: GatewayConfig,
+  projectId: string
+): Promise<ProjectChangeRecord[] | null> {
+  const res = await getProjectGitStatus(config, projectId);
+  return res ? res.changes : null;
+}
+
+export async function runProjectGitAction(
+  config: GatewayConfig,
+  projectId: string,
+  payload: {
+    action: ProjectGitActionType;
+    paths?: string[];
+    message?: string;
+    stage_all?: boolean;
+  }
+): Promise<{ ok: boolean; action: string; output: string }> {
+  return gwFetch<{ ok: boolean; action: string; output: string }>(
+    config,
+    `/gateway/projects/${encodeURIComponent(projectId)}/git`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
 }
 
 /** Progressive fetch for a single file's unified diff or before/after snapshot if exposed by the gateway. */
