@@ -16,6 +16,8 @@ import { GatewayConfig } from '../../types/gateway';
 import { execProjectTerminal } from '../../lib/gateway/projects';
 import { renderAnsiText, stripAnsi } from '../../lib/ansiParser';
 import { useContextMenu } from '../ui/ContextMenuProvider';
+import { useResizablePanel } from '../../hooks/useResizablePanel';
+import { ResizeHandle } from '../ui/ResizeHandle';
 
 interface TerminalEntry {
   id: string;
@@ -76,6 +78,13 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
   const [expanded, setExpanded] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const { openContextMenu } = useContextMenu();
+  const termResize = useResizablePanel({
+    storageKey: 'terminal',
+    defaultSize: 260,
+    min: 140,
+    max: 600,
+    edge: 'top',
+  });
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -324,10 +333,24 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
   return (
     <div
       onContextMenu={handleTerminalContextMenu}
-      className={`shrink-0 border-t border-[var(--border-strong)] bg-[var(--bg-code)] text-[var(--text-primary)] flex flex-col transition-[height] duration-150 ${
-        expanded ? 'h-[440px]' : 'h-[260px]'
+      style={{ height: expanded ? Math.max(440, termResize.size) : termResize.size }}
+      className={`shrink-0 border-t border-[var(--border-strong)] bg-[var(--bg-code)] text-[var(--text-primary)] flex flex-col ${
+        termResize.isDragging ? '' : 'transition-[height] duration-150'
       }`}
     >
+      <ResizeHandle
+        orientation="horizontal"
+        isDragging={termResize.isDragging}
+        onMouseDown={(e) => {
+          if (expanded) setExpanded(false);
+          termResize.handleProps.onMouseDown(e);
+        }}
+        onDoubleClick={() => {
+          setExpanded(false);
+          termResize.resetSize();
+        }}
+        label="Drag to resize terminal (double-click to reset)"
+      />
       {/* Header bar with tabs & actions */}
       <div className="shrink-0 h-8 px-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between gap-2 select-none">
         <div className="flex items-center gap-1 min-w-0 overflow-x-auto">

@@ -55,6 +55,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useThemeState } from './hooks/useThemeState';
 import { useWorkspaceSessions } from './hooks/useWorkspaceSessions';
 import { useProjectWorkspaceFiles } from './hooks/useProjectWorkspaceFiles';
+import { useResizablePanel } from './hooks/useResizablePanel';
+import { ResizeHandle } from './components/ui/ResizeHandle';
 import { AppSidebar } from './components/layout/AppSidebar';
 import { AppTopBar } from './components/layout/AppTopBar';
 import { WorkspaceView } from './components/WorkspaceView';
@@ -162,6 +164,20 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [showCanvas, setShowCanvas] = useState(false);
   const [showFiles, setShowFiles] = useState(false);
+  const sidebarResize = useResizablePanel({
+    storageKey: 'sidebar',
+    defaultSize: 264,
+    min: 200,
+    max: 440,
+    edge: 'right',
+  });
+  const filesResize = useResizablePanel({
+    storageKey: 'files',
+    defaultSize: 288,
+    min: 220,
+    max: 540,
+    edge: 'left',
+  });
   const [themeModalOpen, setThemeModalOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [projectModal, setProjectModal] = useState<{ open: boolean; editing: GatewayProject | null }>({
@@ -375,9 +391,9 @@ export default function App() {
           <motion.aside
             key="workspace-sidebar"
             initial={{ width: 0, opacity: 0 }}
-            animate={{ width: 264, opacity: 1 }}
+            animate={{ width: sidebarResize.size, opacity: 1 }}
             exit={{ width: 0, opacity: 0 }}
-            transition={sidebarTransition}
+            transition={sidebarResize.isDragging ? { duration: 0 } : sidebarTransition}
             className="shrink-0 overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]"
           >
             <motion.div
@@ -434,6 +450,14 @@ export default function App() {
           </motion.aside>
         )}
       </AnimatePresence>
+      {sidebarOpen && (
+        <ResizeHandle
+          orientation="vertical"
+          isDragging={sidebarResize.isDragging}
+          {...sidebarResize.handleProps}
+          label="Resize sidebar (double-click to reset)"
+        />
+      )}
 
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
         <AppTopBar
@@ -524,21 +548,32 @@ export default function App() {
             </motion.div>
           </AnimatePresence>
           {showFiles && (
-            <aside className="w-72 shrink-0 border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 flex flex-col min-h-0">
-              <Suspense
-                fallback={
-                  <div className="p-3 text-xs font-mono text-[var(--text-muted)]">
-                    Loading explorer…
-                  </div>
-                }
+            <>
+              <ResizeHandle
+                orientation="vertical"
+                isDragging={filesResize.isDragging}
+                {...filesResize.handleProps}
+                label="Resize files explorer (double-click to reset)"
+              />
+              <aside
+                style={{ width: filesResize.size }}
+                className="shrink-0 border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 flex flex-col min-h-0"
               >
-                <ProjectFilesTree
-                  controller={workspaceFiles}
-                  onSendToChat={sendFileToChat}
-                  onOpenProjectModal={() => openProjectModal(null)}
-                />
-              </Suspense>
-            </aside>
+                <Suspense
+                  fallback={
+                    <div className="p-3 text-xs font-mono text-[var(--text-muted)]">
+                      Loading explorer…
+                    </div>
+                  }
+                >
+                  <ProjectFilesTree
+                    controller={workspaceFiles}
+                    onSendToChat={sendFileToChat}
+                    onOpenProjectModal={() => openProjectModal(null)}
+                  />
+                </Suspense>
+              </aside>
+            </>
           )}
         </div>
       </div>

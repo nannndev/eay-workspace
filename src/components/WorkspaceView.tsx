@@ -33,6 +33,8 @@ import { detectLanguage } from '../lib/codeHighlighter';
 import { renderFileIcon } from '../lib/fileIcons';
 import { isSupportedCsvFile } from './CSVPreview';
 import { isSupportedImageFile } from './ImagePreview';
+import { useResizablePanel } from '../hooks/useResizablePanel';
+import { ResizeHandle } from './ui/ResizeHandle';
 
 const CanvasPanel = lazy(() =>
   import('./CanvasPanel').then((m) => ({ default: m.CanvasPanel }))
@@ -93,6 +95,13 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
   const [attachments, setAttachments] = useState<MessageAttachment[]>([]);
   const [inspectOpen, setInspectOpen] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
+  const canvasResize = useResizablePanel({
+    storageKey: 'canvas',
+    defaultSize: 520,
+    min: 320,
+    max: 860,
+    edge: 'left',
+  });
   const [mediaStudio, setMediaStudio] = useState<{
     open: boolean;
     tab: 'images' | 'tts' | 'transcribe' | 'protocols';
@@ -966,7 +975,17 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
         )}
       </div>
 
-      {/* Right Split Canvas (smooth slide-in panel) */}
+      {/* Right Split Canvas (smooth slide-in panel + resizable handle) */}
+      {showCanvas && (
+        <div className="hidden lg:flex">
+          <ResizeHandle
+            orientation="vertical"
+            isDragging={canvasResize.isDragging}
+            {...canvasResize.handleProps}
+            label="Resize canvas panel (double-click to reset)"
+          />
+        </div>
+      )}
       <AnimatePresence initial={false}>
         {showCanvas && (
           <motion.div
@@ -974,8 +993,13 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
             initial={{ opacity: 0, x: 32 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 28 }}
-            transition={{ type: 'spring', stiffness: 360, damping: 32 }}
-            className="fixed inset-0 z-30 lg:static lg:z-auto lg:w-[46%] lg:min-w-[360px] lg:max-w-[720px] flex flex-col bg-[var(--bg-surface)]"
+            transition={
+              canvasResize.isDragging
+                ? { duration: 0 }
+                : { type: 'spring', stiffness: 360, damping: 32 }
+            }
+            style={{ width: canvasResize.size }}
+            className="fixed inset-0 z-30 lg:static lg:z-auto lg:shrink-0 flex flex-col bg-[var(--bg-surface)] max-w-full"
           >
             <Suspense
               fallback={
