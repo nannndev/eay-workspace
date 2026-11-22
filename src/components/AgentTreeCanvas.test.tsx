@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AgentTreeCanvas } from './AgentTreeCanvas';
 import { GatewaySubagentRun } from '../types/gateway';
@@ -49,5 +49,17 @@ describe('AgentTreeCanvas', () => {
     // The built-in demo roster, not live runs.
     expect(screen.getAllByText('lead-architect').length).toBeGreaterThan(0);
     expect(screen.getAllByText('frontend-coder').length).toBeGreaterThan(0);
+  });
+
+  it('does not crash when pointerMove and pointerUp fire in the same batch', () => {
+    const { container } = render(
+      <AgentTreeCanvas {...props} subagentTree={[run({ id: 'r1', role: 'researcher' })]} />
+    );
+    const canvas = container.querySelector('.cursor-grab') as HTMLElement;
+    expect(canvas).toBeTruthy();
+    fireEvent.pointerDown(canvas, { clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(canvas, { clientX: 140, clientY: 130 });
+    fireEvent.pointerUp(canvas);
+    expect(screen.getAllByText(/researcher/i).length).toBeGreaterThan(0);
   });
 });

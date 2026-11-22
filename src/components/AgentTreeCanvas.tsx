@@ -778,13 +778,15 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDragging || !dragOriginRef.current) return;
-    const dx = e.clientX - dragOriginRef.current.x;
-    const dy = e.clientY - dragOriginRef.current.y;
+    const origin = dragOriginRef.current;
+    if (!isDragging || !origin) return;
+    const nextX = origin.camX + (e.clientX - origin.x);
+    const nextY = origin.camY + (e.clientY - origin.y);
+    if (!Number.isFinite(nextX) || !Number.isFinite(nextY)) return;
     setCamera((prev) => ({
       ...prev,
-      x: dragOriginRef.current!.camX + dx,
-      y: dragOriginRef.current!.camY + dy,
+      x: nextX,
+      y: nextY,
     }));
   };
 
@@ -1131,6 +1133,7 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
             onPointerLeave={handlePointerUp}
             onWheel={handleWheel}
             onDoubleClick={(e) => {
