@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  ArrowDown,
   BookOpen,
   Brain,
   Check,
@@ -9,7 +10,9 @@ import {
   Code2,
   Copy,
   FileCode2,
+  Pencil,
   Pin,
+  RotateCcw,
   Swords,
   Volume2,
 } from 'lucide-react';
@@ -174,6 +177,7 @@ interface MessageListProps {
   activeTeam?: GatewayTeam | null;
   onAnswerApproval?: (approvalId: string, approve: boolean) => Promise<void> | void;
   onRetryTurn?: (assistantMsgId: string, overrideModel?: string) => void;
+  onEditUserMessage?: (userMsgId: string, nextContent: string) => void;
   onOpenGatewaySettings?: () => void;
   messagesEndRef: React.RefObject<HTMLDivElement | null>;
   /** Put a starter prompt in the composer. */
@@ -201,6 +205,7 @@ export const MessageList: React.FC<MessageListProps> = ({
   activeTeam = null,
   onAnswerApproval,
   onRetryTurn,
+  onEditUserMessage,
   onOpenGatewaySettings,
   messagesEndRef,
   onPickStarter,
@@ -212,8 +217,25 @@ export const MessageList: React.FC<MessageListProps> = ({
   gatewayUrl,
 }) => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [editingDraft, setEditingDraft] = useState('');
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const handleScroll = () => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setShowScrollBottom(distanceFromBottom > 180);
+  };
+
   return (
-  <div className="flex-1 overflow-y-auto px-5 py-6">
+  <div className="relative flex-1 min-h-0 flex flex-col">
+  <div
+    ref={scrollContainerRef}
+    onScroll={handleScroll}
+    className="flex-1 overflow-y-auto px-5 py-6"
+  >
     <div className={containerWidthClass}>
       {session.messages.length === 0 ? (
         <motion.div
@@ -377,43 +399,101 @@ export const MessageList: React.FC<MessageListProps> = ({
                         )}
                       </div>
                     )}
-                    {msg.content && (
-                      <div
-                        className={
-                          isTerminal
-                            ? 'text-sm leading-relaxed font-mono text-[var(--text-primary)] whitespace-pre-wrap flex items-start gap-2'
-                            : 'text-[15px] leading-relaxed text-[var(--text-primary)] whitespace-pre-wrap'
-                        }
-                      >
-                        {isTerminal && (
-                          <span className="text-[var(--accent)] select-none shrink-0">
-                            $
-                          </span>
+                    {editingMsgId === msg.id ? (
+                      <div className="space-y-2 min-w-[260px]">
+                        <textarea
+                          value={editingDraft}
+                          onChange={(e) => setEditingDraft(e.target.value)}
+                          rows={3}
+                          autoFocus
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape') {
+                              setEditingMsgId(null);
+                            } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && editingDraft.trim()) {
+                              e.preventDefault();
+                              onEditUserMessage?.(msg.id, editingDraft.trim());
+                              setEditingMsgId(null);
+                            }
+                          }}
+                          className="w-full px-2.5 py-2 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--accent)]/60 text-[var(--text-primary)] outline-none resize-y"
+                        />
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setEditingMsgId(null)}
+                            className="px-2 py-1 text-[11px] rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!editingDraft.trim()}
+                            onClick={() => {
+                              if (!editingDraft.trim()) return;
+                              onEditUserMessage?.(msg.id, editingDraft.trim());
+                              setEditingMsgId(null);
+                            }}
+                            className="px-2.5 py-1 text-[11px] font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-40 cursor-pointer"
+                          >
+                            Save &amp; Resend
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        {msg.content && (
+                          <div
+                            className={
+                              isTerminal
+                                ? 'text-sm leading-relaxed font-mono text-[var(--text-primary)] whitespace-pre-wrap flex items-start gap-2'
+                                : 'text-[15px] leading-relaxed text-[var(--text-primary)] whitespace-pre-wrap'
+                            }
+                          >
+                            {isTerminal && (
+                              <span className="text-[var(--accent)] select-none shrink-0">
+                                $
+                              </span>
+                            )}
+                            <span>{msg.content}</span>
+                          </div>
                         )}
-                        <span>{msg.content}</span>
-                      </div>
-                    )}
-                    {msg.content && (
-                      <div className="flex items-center justify-end pt-0.5">
-                        <a
-                          href={buildBattlePromptUrl({
-                            battleUrl,
-                            gatewayUrl,
-                            prompt: msg.content,
-                            model: session.model,
-                            mode: session.mode,
-                            skills: session.skills,
-                            temperature: session.temperature,
-                          })}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title="Compare this prompt head-to-head across models in eay-battle"
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] text-[10.5px] font-mono text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors no-underline"
-                        >
-                          <Swords className="w-3 h-3 text-[var(--icon-accent)]" />
-                          <span>Compare in eay-battle</span>
-                        </a>
-                      </div>
+                        {msg.content && (
+                          <div className="flex items-center justify-end gap-1 pt-0.5">
+                            {!isStreaming && onEditUserMessage && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingMsgId(msg.id);
+                                  setEditingDraft(msg.content);
+                                }}
+                                title="Edit prompt and resend from here"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] text-[10.5px] font-mono text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                              >
+                                <Pencil className="w-3 h-3" />
+                                <span>Edit</span>
+                              </button>
+                            )}
+                            <a
+                              href={buildBattlePromptUrl({
+                                battleUrl,
+                                gatewayUrl,
+                                prompt: msg.content,
+                                model: session.model,
+                                mode: session.mode,
+                                skills: session.skills,
+                                temperature: session.temperature,
+                              })}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Compare this prompt head-to-head across models in eay-battle"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] text-[10.5px] font-mono text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors no-underline"
+                            >
+                              <Swords className="w-3 h-3 text-[var(--icon-accent)]" />
+                              <span>Compare in eay-battle</span>
+                            </a>
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
                 </motion.div>
@@ -451,6 +531,17 @@ export const MessageList: React.FC<MessageListProps> = ({
 
                   {!streamingThis && msg.content && (
                     <div className="flex items-center gap-1 shrink-0">
+                      {!isStreaming && onRetryTurn && (
+                        <button
+                          type="button"
+                          onClick={() => onRetryTurn(msg.id)}
+                          title="Regenerate this response"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-sm)] text-[11px] font-sans text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Regenerate</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => onReadAloud(msg.content.slice(0, 4000))}
@@ -592,6 +683,18 @@ export const MessageList: React.FC<MessageListProps> = ({
         </div>
       )}
     </div>
+  </div>
+  {showScrollBottom && (
+    <button
+      type="button"
+      onClick={() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })}
+      className="absolute bottom-3 right-6 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)]/95 backdrop-blur-sm shadow-lg text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors cursor-pointer"
+      title="Scroll to latest message"
+    >
+      <ArrowDown className="w-3.5 h-3.5 text-[var(--accent)]" />
+      <span>Latest</span>
+    </button>
+  )}
   </div>
   );
 };

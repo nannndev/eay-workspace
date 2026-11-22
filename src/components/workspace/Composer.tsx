@@ -387,6 +387,16 @@ export const Composer: React.FC<ComposerProps> = ({
     (session.teamId ? 1 : 0) +
     (session.redactSecrets ? 1 : 0);
 
+  const activeAgent = useMemo(() => {
+    if (!session.model.startsWith('agent/')) return null;
+    const name = session.model.slice(6);
+    return agents.find((a) => a.name === name) || null;
+  }, [agents, session.model]);
+
+  const enabledSkills = useMemo(() => skills.filter((s) => s.enabled), [skills]);
+  const inheritedAgentSkills = activeAgent?.skills || [];
+  const allSkillsActive = session.skills.includes('*');
+
   return (
   <div className="px-5 pb-4 pt-2 bg-[var(--bg-canvas)]/90 backdrop-blur-[2px]">
     <div className={containerWidthClass}>
@@ -402,6 +412,99 @@ export const Composer: React.FC<ComposerProps> = ({
             className="underline hover:opacity-80 shrink-0"
           >
             Back to latest
+          </button>
+        </div>
+      )}
+
+      {/* Active Skills & Context Strip (visible directly above composer for auto/single models & agents) */}
+      {(enabledSkills.length > 0 || inheritedAgentSkills.length > 0 || session.skills.length > 0) && (
+        <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+          <span className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)] mr-0.5">
+            <Sparkles className="w-3 h-3 text-[var(--accent)]" />
+            <span>Skills</span>
+          </span>
+
+          {/* Inherited skills from selected agent */}
+          {inheritedAgentSkills.map((sk) => (
+            <span
+              key={`agent-sk-${sk}`}
+              title={`Inherited from ${session.model}`}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono text-[10.5px] bg-[var(--bg-surface)] border border-[var(--border-strong)] text-[var(--text-secondary)]"
+            >
+              <span>+{sk}</span>
+              <span className="text-[9px] text-[var(--text-muted)]">agent</span>
+            </span>
+          ))}
+
+          {/* Wildcard All Enabled Skills toggle */}
+          {allSkillsActive ? (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono text-[10.5px] bg-[var(--accent-soft)] border border-[var(--accent)]/40 text-[var(--text-primary)]">
+              <span>* All enabled ({enabledSkills.length})</span>
+              <button
+                type="button"
+                aria-label="Disable all skills"
+                onClick={() =>
+                  onUpdateSession((prev) => ({
+                    ...prev,
+                    skills: prev.skills.filter((k) => k !== '*'),
+                  }))
+                }
+                className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="w-2.5 h-2.5" />
+              </button>
+            </span>
+          ) : (
+            session.skills
+              .filter((sk) => !inheritedAgentSkills.includes(sk))
+              .map((sk) => (
+                <span
+                  key={`sess-sk-${sk}`}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono text-[10.5px] bg-[var(--accent-soft)] border border-[var(--accent)]/40 text-[var(--text-primary)]"
+                >
+                  <span>+{sk}</span>
+                  <button
+                    type="button"
+                    aria-label={`Remove skill ${sk}`}
+                    onClick={() =>
+                      onUpdateSession((prev) => ({
+                        ...prev,
+                        skills: prev.skills.filter((k) => k !== sk),
+                      }))
+                    }
+                    className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    <X className="w-2.5 h-2.5" />
+                  </button>
+                </span>
+              ))
+          )}
+
+          {/* Quick 1-click toggle for single/auto models when no skills are active yet */}
+          {!allSkillsActive && enabledSkills.length > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateSession((prev) => ({
+                  ...prev,
+                  skills: ['*'],
+                }))
+              }
+              title={`Activate all ${enabledSkills.length} enabled gateway skills for this chat (x-eay-skills: *)`}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono text-[10.5px] border border-dashed border-[var(--border-strong)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors cursor-pointer"
+            >
+              <span>+ Use all ({enabledSkills.length})</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setContextMenuOpen(true);
+              setModelPickerOpen(false);
+            }}
+            className="text-[10.5px] font-mono text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors cursor-pointer px-1"
+          >
+            Pick…
           </button>
         </div>
       )}
@@ -769,19 +872,40 @@ export const Composer: React.FC<ComposerProps> = ({
                       </div>
                     ) : (
                       <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateSession((prev) => ({
+                              ...prev,
+                              skills: prev.skills.includes('*') ? [] : ['*'],
+                            }))
+                          }
+                          className={`px-2 py-1 text-[11px] font-mono rounded-[var(--radius-sm)] border transition-colors ${
+                            session.skills.includes('*')
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                              : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          * (All enabled)
+                        </button>
                         {skills.map((s) => {
-                          const active = session.skills.includes(s.name);
+                          const active =
+                            session.skills.includes('*') || session.skills.includes(s.name);
                           return (
                             <button
                               key={s.name}
                               type="button"
                               onClick={() =>
-                                onUpdateSession((prev) => ({
-                                  ...prev,
-                                  skills: active
-                                    ? prev.skills.filter((k) => k !== s.name)
-                                    : [...prev.skills, s.name],
-                                }))
+                                onUpdateSession((prev) => {
+                                  const withoutWildcard = prev.skills.filter((k) => k !== '*');
+                                  const wasExplicit = withoutWildcard.includes(s.name);
+                                  return {
+                                    ...prev,
+                                    skills: wasExplicit
+                                      ? withoutWildcard.filter((k) => k !== s.name)
+                                      : [...withoutWildcard, s.name],
+                                  };
+                                })
                               }
                               className={`px-2 py-1 text-[11px] font-mono rounded-[var(--radius-sm)] border transition-colors ${
                                 active

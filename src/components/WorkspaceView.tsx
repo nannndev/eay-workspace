@@ -5,8 +5,12 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertCircle,
   Check,
+  Code2,
+  Compass,
   Copy,
+  Download,
   MessageSquare,
+  PenLine,
   ShieldAlert,
   Terminal,
   Wrench,
@@ -16,6 +20,7 @@ import {
   CanvasArtifact,
   MessageAttachment,
   WorkspaceMessage,
+  WorkspaceMode,
   WorkspaceSession,
 } from '../types/gateway';
 import { AppearancePreferences } from '../types/theme';
@@ -360,6 +365,72 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
     setInput('');
     setAttachments([]);
     await chat.send(session, baseMessages, promptText, sent);
+  };
+
+  const handleEditUserMessage = async (userMsgId: string, nextContent: string) => {
+    if (isStreaming || !nextContent.trim()) return;
+    const idx = session.messages.findIndex((m) => m.id === userMsgId && m.role === 'user');
+    if (idx === -1) return;
+    const targetMsg = session.messages[idx];
+    const baseMessages = session.messages.slice(0, idx);
+    setUndoBuffer({
+      sessionId: session.id,
+      messages: session.messages,
+      artifacts: session.artifacts,
+      activeArtifactId: session.activeArtifactId,
+    });
+    setScrubCount(null);
+    await chat.send(session, baseMessages, nextContent.trim(), targetMsg.attachments || []);
+  };
+
+  const sessionTokenStats = useMemo(() => {
+    let prompt = 0;
+    let completion = 0;
+    let total = 0;
+    for (const m of session.messages) {
+      if (m.usage) {
+        const p = m.usage.prompt_tokens || 0;
+        const c = m.usage.completion_tokens || 0;
+        const t = m.usage.total_tokens || p + c;
+        prompt += p;
+        completion += c;
+        total += t;
+      }
+    }
+    return { prompt, completion, total };
+  }, [session.messages]);
+
+  const handleExportMarkdown = () => {
+    const lines: string[] = [
+      `# ${session.title || 'Eay Workspace Chat'}`,
+      '',
+      `- **Mode**: ${session.mode}`,
+      `- **Model**: \`${session.model}\``,
+      ...(session.skills.length > 0 ? [`- **Skills**: ${session.skills.join(', ')}`] : []),
+      ...(sessionTokenStats.total > 0
+        ? [`- **Tokens**: ${sessionTokenStats.total.toLocaleString()}`]
+        : []),
+      '',
+      '---',
+      '',
+    ];
+    for (const m of session.messages) {
+      const heading =
+        m.role === 'user' ? '## User' : `## Assistant (\`${m.model || session.model}\`)`;
+      lines.push(heading, '', m.content || (m.error ? `> Error: ${m.error}` : ''), '', '---', '');
+    }
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const slug = (session.title || 'chat')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 40);
+    a.download = `${slug || 'chat'}.md`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   // Optional local preview demo when gateway is offline so users can evaluate the UI flow
@@ -899,6 +970,63 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
           </div>
         )}
 
+        {/* Slim Chat Utility Bar: Quick Mode Switcher + Token Usage + Export Markdown */}
+        <div className="px-5 py-1.5 border-b border-[var(--border-subtle)]/70 bg-[var(--bg-canvas)]/70 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="flex items-center gap-0.5 p-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+            {(
+              [
+                { id: 'vibe', label: 'Code', icon: Code2 },
+                { id: 'research', label: 'Research', icon: Compass },
+                { id: 'writing', label: 'Writing', icon: PenLine },
+                { id: 'general', label: 'Chat', icon: MessageSquare },
+              ] as Array<{ id: WorkspaceMode; label: string; icon: React.ComponentType<{ className?: string }> }>
+            ).map((m) => {
+              const Icon = m.icon;
+              const active = session.mode === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => onUpdateSession((prev) => ({ ...prev, mode: m.id }))}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Icon className="w-3 h-3" />
+                  <span>{m.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2 font-mono text-[10.5px] text-[var(--text-muted)]">
+            {sessionTokenStats.total > 0 && (
+              <span
+                title={`Prompt: ${sessionTokenStats.prompt.toLocaleString()} · Completion: ${sessionTokenStats.completion.toLocaleString()}`}
+                className="px-2 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] tabular-nums"
+              >
+                {sessionTokenStats.total >= 1000
+                  ? `${(sessionTokenStats.total / 1000).toFixed(1)}K`
+                  : sessionTokenStats.total}{' '}
+                tok
+              </span>
+            )}
+            {session.messages.length > 0 && (
+              <button
+                type="button"
+                onClick={handleExportMarkdown}
+                title="Export conversation transcript as Markdown (.md)"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+              >
+                <Download className="w-3 h-3" />
+                <span>Export .md</span>
+              </button>
+            )}
+          </div>
+        </div>
+
         {/* Conversation Snapshot Scrubber Slider */}
         <SessionScrubberBar
           messages={session.messages}
@@ -927,6 +1055,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
           activeTeam={activeTeam}
           onAnswerApproval={handleAnswerApproval}
           onRetryTurn={handleRetryTurn}
+          onEditUserMessage={(id, next) => void handleEditUserMessage(id, next)}
           onOpenGatewaySettings={onOpenGatewaySettings}
           messagesEndRef={messagesEndRef}
           onPickStarter={(prompt) => {
