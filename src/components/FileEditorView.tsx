@@ -686,15 +686,27 @@ export const FileEditorView: React.FC<FileEditorViewProps> = ({
                 onOpenCode={!isBinary ? () => onViewModeChange('code') : undefined}
               />
             ) : (
-              <FileRichPreview
-                path={activeFile.path}
-                content=""
-                dataUrl={activeFile.dataUrl}
-                mimeType={activeFile.mimeType}
-                previewKind={canPreview ? langInfo.previewKind : 'image'}
-                size={activeFile.size}
-                error={activeFile.error}
-              />
+              <div className="flex-1 flex flex-col items-center justify-center p-6 text-center gap-3 bg-[var(--bg-code)]">
+                <div className="w-11 h-11 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center text-red-400">
+                  <AlertCircle className="w-5 h-5" />
+                </div>
+                <div className="max-w-md space-y-1">
+                  <div className="text-[13px] font-medium text-[var(--text-primary)]">
+                    Unable to open {activeFile.path}
+                  </div>
+                  <p className="text-[11.5px] font-mono text-[var(--text-muted)] leading-relaxed m-0">
+                    {activeFile.error}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onReloadFile(activeFile.path)}
+                  className="h-7 px-3 rounded-lg text-[11.5px] font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Reload
+                </button>
+              </div>
             )
           ) : viewMode === 'preview' && isImageTab ? (
             <ImagePreview

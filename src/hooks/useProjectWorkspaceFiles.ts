@@ -539,7 +539,7 @@ export function useProjectWorkspaceFiles({
       const ev = liveEvents[i];
       if (!isFileMutationEvent(ev)) continue;
       const rawFile = String(ev.meta?.file || '');
-      const relPath = normalizeEventPath(rawFile, project?.root);
+      let relPath = normalizeEventPath(rawFile, project?.root);
       if (!relPath) continue;
       if (
         project?.root &&
@@ -547,6 +547,23 @@ export function useProjectWorkspaceFiles({
         !rawFile.replace(/\\/g, '/').startsWith(project.root.replace(/\\/g, '/').replace(/\/+$/, ''))
       ) {
         continue;
+      }
+
+      // Gateway SSE tool events often emit basename-only paths (e.g. "PlayerInteraction.tsx"
+      // instead of "components/PlayerInteraction.tsx"). When real git status is active,
+      // reconcile basename-only events onto the matching git path and skip phantom root duplicates.
+      if (!relPath.includes('/') && !map.has(relPath)) {
+        const gitMatch = gitChanges.find(
+          (g) => g.path.split('/').pop()?.toLowerCase() === relPath.toLowerCase()
+        );
+        if (gitMatch) {
+          relPath = gitMatch.path;
+        } else if (gitMeta.isGit) {
+          const existsAtRoot = (dirs[''] || []).some(
+            (e) => !e.dir && e.name.toLowerCase() === relPath.toLowerCase()
+          );
+          if (!existsAtRoot) continue;
+        }
       }
 
       const prev = map.get(relPath);
@@ -621,7 +638,7 @@ export function useProjectWorkspaceFiles({
     }
 
     return Array.from(map.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  }, [gitChanges, liveEvents, project?.root, openFiles, diskSnapshotVersion]);
+  }, [gitChanges, gitMeta.isGit, dirs, liveEvents, project?.root, openFiles, diskSnapshotVersion]);
 
   useEffect(() => {
     onChangesCountChange?.(mergedChanges.length);
