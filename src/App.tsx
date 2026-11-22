@@ -418,6 +418,7 @@ export default function App() {
                 approvals={approvals}
                 liveEvents={gw.liveEvents}
                 subagentTree={subagentTree}
+                activeRunsBySession={chatStream.activeRunsBySession}
                 projects={projects}
                 activeProjectId={activeProjectId}
                 sessions={ws.sessions}

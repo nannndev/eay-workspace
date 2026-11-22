@@ -50,6 +50,7 @@ interface AppSidebarProps {
   approvals?: GatewayApproval[];
   liveEvents?: GatewayEvent[];
   subagentTree?: GatewaySubagentRun[];
+  activeRunsBySession?: Record<string, string>;
   projects: GatewayProject[];
   activeProjectId: string | null;
   sessions: WorkspaceSession[];
@@ -224,6 +225,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
     approvals = [],
     liveEvents = [],
     subagentTree = [],
+    activeRunsBySession = {},
   } = props;
   const [query, setQuery] = useState('');
   const [source, setSource] = useState<'local' | 'gateway'>('local');
@@ -347,23 +349,30 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
     for (const sess of props.sessions) {
       const agentName = sess.model.startsWith('agent/') ? sess.model.slice(6) : null;
       const lastMsg = sess.messages[sess.messages.length - 1];
-      const activeRunId = lastMsg?.runId;
-      const isInFlightAssistant =
+      const localActiveRunId = activeRunsBySession[sess.id];
+      const activeRunId = localActiveRunId || lastMsg?.runId;
+      const isLocallyStreaming = Boolean(localActiveRunId);
+      const isLocallyFinished =
+        !isLocallyStreaming &&
         lastMsg?.role === 'assistant' &&
-        lastMsg.durationMs === undefined &&
-        !lastMsg.error &&
-        now - lastMsg.createdAt < 120_000;
+        (lastMsg.durationMs !== undefined || Boolean(lastMsg.error));
+      const isInFlightAssistant =
+        isLocallyStreaming ||
+        (lastMsg?.role === 'assistant' &&
+          lastMsg.durationMs === undefined &&
+          !lastMsg.error &&
+          now - lastMsg.createdAt < 120_000);
 
       if (
-        (activeRunId && liveAgentActivity.approvalRunIds.has(activeRunId)) ||
-        (agentName && liveAgentActivity.approvalAgents.has(agentName)) ||
+        (!isLocallyFinished && activeRunId && liveAgentActivity.approvalRunIds.has(activeRunId)) ||
+        (!isLocallyFinished && agentName && liveAgentActivity.approvalAgents.has(agentName)) ||
         (isInFlightAssistant && approvals.length > 0)
       ) {
         map.set(sess.id, { kind: 'approval', label: 'approval' });
         continue;
       }
 
-      if (activeRunId && liveAgentActivity.activeRunPhaseById.has(activeRunId)) {
+      if (!isLocallyFinished && activeRunId && liveAgentActivity.activeRunPhaseById.has(activeRunId)) {
         map.set(sess.id, {
           kind: 'running',
           label: liveAgentActivity.activeRunPhaseById.get(activeRunId),
@@ -379,6 +388,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
       }
 
       if (
+        !isLocallyFinished &&
         agentName &&
         liveAgentActivity.activeRunPhaseByAgent.has(agentName) &&
         (sess.id === props.activeSessionId || now - sess.updatedAt < 60_000)
@@ -403,7 +413,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
       map.set(sess.id, { kind: 'idle' });
     }
     return map;
-  }, [props.sessions, props.activeSessionId, liveAgentActivity, approvals.length]);
+  }, [props.sessions, props.activeSessionId, liveAgentActivity, approvals.length, activeRunsBySession]);
 
   const activeSessionsCount = useMemo(() => {
     let n = 0;

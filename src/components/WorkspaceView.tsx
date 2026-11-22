@@ -259,6 +259,23 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
     chat.stop(session.id);
     if (remoteActiveRunId) {
       void cancelSubagent(config, remoteActiveRunId).catch(() => {});
+      // Also mark the in-flight assistant message as stopped locally so UI & sidebar clear immediately
+      onUpdateSession((prev) => ({
+        ...prev,
+        messages: prev.messages.map((m, idx) =>
+          idx === prev.messages.length - 1 &&
+          m.role === 'assistant' &&
+          m.runId === remoteActiveRunId &&
+          m.durationMs === undefined
+            ? {
+                ...m,
+                content: m.content || 'Generation stopped.',
+                durationMs: Math.max(1, Date.now() - m.createdAt),
+              }
+            : m
+        ),
+        updatedAt: Date.now(),
+      }));
     }
   };
 
