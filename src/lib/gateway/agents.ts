@@ -17,11 +17,14 @@ export async function listSkills(config: GatewayConfig): Promise<GatewaySkill[]>
   return Array.isArray(data) ? data : data.skills || [];
 }
 
+export type MarketplaceLeaderboardView = 'all-time' | 'trending' | 'hot';
+
 export async function searchMarketplaceSkills(
   config: GatewayConfig,
-  query = 'best',
-  limit = 16,
-  offset = 0
+  query = '',
+  limit = 20,
+  offset = 0,
+  options?: { view?: MarketplaceLeaderboardView; official?: boolean }
 ): Promise<{
   skills: MarketplaceSkillItem[];
   total: number;
@@ -29,10 +32,19 @@ export async function searchMarketplaceSkills(
   has_more: boolean;
 }> {
   const params = new URLSearchParams({
-    q: query.trim() || 'best',
     limit: String(limit),
     offset: String(offset),
   });
+  const trimmed = query.trim();
+  if (trimmed) {
+    params.set('q', trimmed);
+  }
+  if (options?.view) {
+    params.set('view', options.view);
+  }
+  if (options?.official) {
+    params.set('official', 'true');
+  }
   const data = await gwFetch<{
     skills?: MarketplaceSkillItem[];
     total?: number;

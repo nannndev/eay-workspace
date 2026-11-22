@@ -65,6 +65,9 @@ export interface MarketplaceSkillItem {
   skillId: string;
   name: string;
   installs?: number;
+  weeklyInstalls?: number[];
+  isOfficial?: boolean;
+  change?: number;
   repo_stats?: MarketplaceRepoStats;
 }
 

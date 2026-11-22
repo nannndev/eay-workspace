@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  BadgeCheck,
   Check,
   Clock,
   Code2,
@@ -8,7 +9,10 @@ import {
   ExternalLink,
   Eye,
   FileCode2,
+  Flame,
   GitFork,
+  LayoutGrid,
+  List,
   Loader2,
   Pencil,
   Plus,
@@ -17,6 +21,8 @@ import {
   Star,
   Store,
   Trash2,
+  TrendingUp,
+  Trophy,
   Upload,
   X,
 } from 'lucide-react';
@@ -29,6 +35,7 @@ import {
 import {
   deleteSkill,
   fetchMarketplaceSkill,
+  MarketplaceLeaderboardView,
   searchMarketplaceSkills,
   toggleSkill,
   upsertSkill,
@@ -44,18 +51,60 @@ interface SkillsPanelProps {
   onStatus: (msg: string) => void;
 }
 
-const MARKETPLACE_CATEGORIES = [
-  { label: 'Popular', query: 'best' },
+const MARKETPLACE_TOPICS = [
   { label: 'React', query: 'react' },
   { label: 'TypeScript', query: 'typescript' },
-  { label: 'Tailwind', query: 'tailwind' },
   { label: 'Next.js', query: 'nextjs' },
-  { label: 'Three.js', query: 'threejs' },
+  { label: 'Tailwind', query: 'tailwind' },
+  { label: 'AI / Agents', query: 'agent' },
+  { label: 'Design / UI', query: 'design' },
   { label: 'Rust', query: 'rust' },
   { label: 'Python', query: 'python' },
-  { label: 'Design', query: 'design' },
+  { label: 'Three.js', query: 'threejs' },
+  { label: 'Supabase', query: 'supabase' },
+  { label: 'Cloudflare', query: 'cloudflare' },
+  { label: 'Mobile', query: 'mobile' },
   { label: 'Testing', query: 'testing' },
+  { label: 'Security', query: 'security' },
+  { label: 'DevOps', query: 'docker' },
 ];
+
+const WeeklySparkline: React.FC<{ values?: number[] }> = ({ values }) => {
+  if (!values || values.length < 2) {
+    return <span className="text-[10px] font-mono text-[var(--text-muted)]/50">—</span>;
+  }
+  const max = Math.max(...values, 1);
+  const min = Math.min(...values, 0);
+  const range = Math.max(1, max - min);
+  const w = 68;
+  const h = 18;
+  const pts = values
+    .map((v, i) => {
+      const x = (i / (values.length - 1)) * w;
+      const y = h - 2 - ((v - min) / range) * (h - 4);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(' ');
+  const rising = values[values.length - 1] >= values[0];
+  return (
+    <svg
+      width={w}
+      height={h}
+      viewBox={`0 0 ${w} ${h}`}
+      className="shrink-0 overflow-visible"
+      aria-label="8-week install activity"
+    >
+      <polyline
+        fill="none"
+        stroke={rising ? 'var(--accent)' : 'var(--text-muted)'}
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        points={pts}
+      />
+    </svg>
+  );
+};
 
 const GitHubMark: React.FC<{ className?: string }> = ({ className = 'w-3 h-3' }) => (
   <svg viewBox="0 0 16 16" fill="currentColor" className={className} aria-hidden="true">
@@ -132,9 +181,12 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
   const [editorMode, setEditorMode] = useState<'write' | 'preview'>('write');
   const [busy, setBusy] = useState(false);
 
-  // Marketplace state (with infinite scroll pagination)
-  const PAGE_SIZE = 16;
-  const [marketQuery, setMarketQuery] = useState('best');
+  // Marketplace state (mirrors skills.sh: All Time / Trending (24h) / Hot + Official + Topics + Search)
+  const PAGE_SIZE = 20;
+  const [marketView, setMarketView] = useState<MarketplaceLeaderboardView>('all-time');
+  const [marketOfficialOnly, setMarketOfficialOnly] = useState(false);
+  const [marketDisplayMode, setMarketDisplayMode] = useState<'leaderboard' | 'cards'>('leaderboard');
+  const [marketQuery, setMarketQuery] = useState('');
   const [marketInput, setMarketInput] = useState('');
   const [marketResults, setMarketResults] = useState<MarketplaceSkillItem[]>([]);
   const [marketTotal, setMarketTotal] = useState(0);
@@ -149,6 +201,7 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
     loading: boolean;
   } | null>(null);
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
+  const marketInitializedRef = useRef(false);
 
   const installedNames = useMemo(
     () => new Set(skills.map((s) => s.name.toLowerCase())),
@@ -167,24 +220,32 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
   }, [skills, installedSearch]);
 
   const runMarketplaceSearch = useCallback(
-    async (q: string) => {
+    async (
+      q: string,
+      opts?: { view?: MarketplaceLeaderboardView; official?: boolean }
+    ) => {
       if (!isConnected) return;
+      const effectiveView = opts?.view ?? marketView;
+      const effectiveOfficial = opts?.official ?? marketOfficialOnly;
       setMarketLoading(true);
       setMarketError('');
       try {
-        const res = await searchMarketplaceSkills(config, q, PAGE_SIZE, 0);
+        const res = await searchMarketplaceSkills(config, q, PAGE_SIZE, 0, {
+          view: effectiveView,
+          official: effectiveOfficial,
+        });
         setMarketResults(res.skills);
         setMarketTotal(res.total);
         setMarketHasMore(res.has_more);
       } catch (err) {
         setMarketError(
-          err instanceof Error ? err.message : 'Failed to search skills.sh marketplace.'
+          err instanceof Error ? err.message : 'Failed to load skills.sh marketplace.'
         );
       } finally {
         setMarketLoading(false);
       }
     },
-    [config, isConnected]
+    [config, isConnected, marketOfficialOnly, marketView]
   );
 
   const loadMoreMarketplace = useCallback(async () => {
@@ -192,7 +253,10 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
     setMarketLoadingMore(true);
     try {
       const nextOffset = marketResults.length;
-      const res = await searchMarketplaceSkills(config, marketQuery, PAGE_SIZE, nextOffset);
+      const res = await searchMarketplaceSkills(config, marketQuery, PAGE_SIZE, nextOffset, {
+        view: marketView,
+        official: marketOfficialOnly,
+      });
       setMarketResults((prev) => {
         const seen = new Set(prev.map((x) => x.id));
         const appended = res.skills.filter((x) => !seen.has(x.id));
@@ -213,15 +277,18 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
     marketHasMore,
     marketLoading,
     marketLoadingMore,
+    marketOfficialOnly,
     marketQuery,
     marketResults.length,
+    marketView,
   ]);
 
   useEffect(() => {
-    if (leftTab === 'marketplace' && isConnected && marketResults.length === 0 && !marketLoading) {
-      void runMarketplaceSearch(marketQuery);
+    if (leftTab === 'marketplace' && isConnected && !marketInitializedRef.current) {
+      marketInitializedRef.current = true;
+      void runMarketplaceSearch(marketQuery, { view: marketView, official: marketOfficialOnly });
     }
-  }, [leftTab, isConnected, marketQuery, marketResults.length, marketLoading, runMarketplaceSearch]);
+  }, [leftTab, isConnected, marketOfficialOnly, marketQuery, marketView, runMarketplaceSearch]);
 
   // Infinite scroll observer
   useEffect(() => {
@@ -626,12 +693,13 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
         {/* MARKETPLACE TAB (skills.sh) */}
         {leftTab === 'marketplace' && (
           <div className="space-y-3">
+            {/* Search bar */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                const q = marketInput.trim() || 'best';
+                const q = marketInput.trim();
                 setMarketQuery(q);
-                void runMarketplaceSearch(q);
+                void runMarketplaceSearch(q, { view: marketView, official: marketOfficialOnly });
               }}
               className="flex items-center gap-2"
             >
@@ -642,21 +710,137 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
                   value={marketInput}
                   onChange={(e) => setMarketInput(e.target.value)}
                   placeholder="Search skills.sh (e.g. react, threejs, tailwind, rust, supabase)..."
-                  className="w-full pl-9 pr-3 py-2 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)]"
+                  className="w-full pl-9 pr-8 py-2 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)]"
                 />
+                {(marketInput || marketQuery) && (
+                  <button
+                    type="button"
+                    aria-label="Clear marketplace search"
+                    onClick={() => {
+                      setMarketInput('');
+                      setMarketQuery('');
+                      void runMarketplaceSearch('', {
+                        view: marketView,
+                        official: marketOfficialOnly,
+                      });
+                    }}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
               <button
                 type="submit"
                 disabled={!isConnected || marketLoading}
                 className="px-3.5 py-2 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-40 cursor-pointer whitespace-nowrap"
               >
-                {marketLoading ? 'Searching...' : 'Search'}
+                {marketLoading ? 'Loading...' : 'Search'}
               </button>
             </form>
 
-            {/* Category quick pills */}
-            <div className="flex flex-wrap gap-1.5">
-              {MARKETPLACE_CATEGORIES.map((cat) => {
+            {/* skills.sh Leaderboard Tabs (All Time / Trending 24h / Hot) + Official + View Switcher */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-[var(--border-subtle)]">
+              <div className="flex items-center gap-1 flex-wrap">
+                {(
+                  [
+                    { id: 'all-time', label: 'All Time', icon: Trophy },
+                    { id: 'trending', label: 'Trending (24h)', icon: TrendingUp },
+                    { id: 'hot', label: 'Hot', icon: Flame },
+                  ] as const
+                ).map((tabItem) => {
+                  const Icon = tabItem.icon;
+                  const active = !marketQuery && marketView === tabItem.id;
+                  return (
+                    <button
+                      key={tabItem.id}
+                      type="button"
+                      disabled={!isConnected}
+                      onClick={() => {
+                        setMarketView(tabItem.id);
+                        setMarketQuery('');
+                        setMarketInput('');
+                        void runMarketplaceSearch('', {
+                          view: tabItem.id,
+                          official: marketOfficialOnly,
+                        });
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium border-b-2 -mb-[5px] transition-colors cursor-pointer ${
+                        active
+                          ? 'border-[var(--accent)] text-[var(--text-primary)]'
+                          : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      <span>{tabItem.label}</span>
+                      {active && marketTotal > 0 && (
+                        <span className="text-[10px] font-mono text-[var(--text-muted)] tabular-nums">
+                          ({marketTotal.toLocaleString()})
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={!isConnected}
+                  onClick={() => {
+                    const nextOfficial = !marketOfficialOnly;
+                    setMarketOfficialOnly(nextOfficial);
+                    void runMarketplaceSearch(marketQuery, {
+                      view: marketView,
+                      official: nextOfficial,
+                    });
+                  }}
+                  title="Show verified official skills only (e.g. vercel-labs, anthropics, supabase, cloudflare)"
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
+                    marketOfficialOnly
+                      ? 'border-sky-500/50 bg-sky-500/15 text-sky-300 font-medium'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <BadgeCheck className="w-3.5 h-3.5" />
+                  <span>Official</span>
+                </button>
+
+                <div className="flex items-center p-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                  <button
+                    type="button"
+                    onClick={() => setMarketDisplayMode('leaderboard')}
+                    title="Leaderboard table view (like skills.sh)"
+                    className={`p-1 rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
+                      marketDisplayMode === 'leaderboard'
+                        ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <List className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMarketDisplayMode('cards')}
+                    title="Detailed cards view"
+                    className={`p-1 rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
+                      marketDisplayMode === 'cards'
+                        ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Topics quick pills */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)] mr-0.5">
+                Topics
+              </span>
+              {MARKETPLACE_TOPICS.map((cat) => {
                 const active = marketQuery === cat.query;
                 return (
                   <button
@@ -664,11 +848,15 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
                     type="button"
                     disabled={!isConnected}
                     onClick={() => {
-                      setMarketQuery(cat.query);
-                      setMarketInput(cat.query === 'best' ? '' : cat.query);
-                      void runMarketplaceSearch(cat.query);
+                      const nextQ = active ? '' : cat.query;
+                      setMarketQuery(nextQ);
+                      setMarketInput(nextQ);
+                      void runMarketplaceSearch(nextQ, {
+                        view: marketView,
+                        official: marketOfficialOnly,
+                      });
                     }}
-                    className={`px-2.5 py-1 text-[11px] rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
+                    className={`px-2 py-0.5 text-[11px] rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
                       active
                         ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
                         : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -690,10 +878,135 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
               <MarketplaceCardShimmer count={6} columns={hasRightPane ? 1 : 2} />
             ) : marketResults.length === 0 ? (
               <div className="p-8 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-center text-xs text-[var(--text-muted)]">
-                No skills found on skills.sh for &ldquo;{marketQuery}&rdquo;.
+                No skills found on skills.sh
+                {marketQuery ? ` for “${marketQuery}”` : ''}
+                {marketOfficialOnly ? ' (Official filter active)' : ''}.
               </div>
             ) : (
               <div className="space-y-3">
+                {marketDisplayMode === 'leaderboard' ? (
+                  <div className="rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="border-b border-[var(--border-subtle)] text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)] bg-[var(--bg-canvas)]/60">
+                            <th className="px-3 py-2.5 w-10">#</th>
+                            <th className="px-3 py-2.5">Skill</th>
+                            {!hasRightPane && (
+                              <th className="px-3 py-2.5 text-center w-24">
+                                {marketView === 'hot' && !marketQuery ? '24h Delta' : '8W Activity'}
+                              </th>
+                            )}
+                            <th className="px-3 py-2.5 text-right w-24">Installs</th>
+                            <th className="px-3 py-2.5 text-right w-40">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {marketResults.map((item, idx) => {
+                            const isInstalled =
+                              installedNames.has(item.name.toLowerCase()) ||
+                              installedNames.has(item.skillId.toLowerCase());
+                            const isPreviewing = previewingMarket?.item.id === item.id;
+                            const isFetching = Boolean(isPreviewing && previewingMarket?.loading);
+                            const isInstalling = installingId === item.id;
+                            const isGitHubRepo =
+                              item.source.includes('/') && !item.source.includes('.');
+
+                            return (
+                              <tr
+                                key={item.id}
+                                className={`border-b last:border-b-0 border-[var(--border-subtle)] transition-colors ${
+                                  isPreviewing
+                                    ? 'bg-[var(--accent-soft)]/50'
+                                    : 'hover:bg-[var(--bg-hover)]/40'
+                                }`}
+                              >
+                                <td className="px-3 py-2.5 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                                  {idx + 1}
+                                </td>
+                                <td className="px-3 py-2.5 min-w-0">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="font-semibold font-mono text-[var(--text-primary)]">
+                                      {item.name}
+                                    </span>
+                                    <span className="text-[11px] font-mono text-[var(--text-muted)] truncate max-w-[200px]">
+                                      {item.source}
+                                    </span>
+                                    {item.isOfficial && (
+                                      <span
+                                        title="Official verified skill"
+                                        className="inline-flex items-center gap-0.5 text-[10px] font-mono text-sky-400"
+                                      >
+                                        <BadgeCheck className="w-3.5 h-3.5" />
+                                      </span>
+                                    )}
+                                    {isInstalled && (
+                                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-mono text-emerald-300">
+                                        <Check className="w-2.5 h-2.5" />
+                                        installed
+                                      </span>
+                                    )}
+                                  </div>
+                                  {item.repo_stats?.description && (
+                                    <div className="text-[11px] text-[var(--text-muted)] truncate max-w-md mt-0.5">
+                                      {item.repo_stats.description}
+                                    </div>
+                                  )}
+                                </td>
+                                {!hasRightPane && (
+                                  <td className="px-3 py-2.5 text-center">
+                                    {marketView === 'hot' && !marketQuery && item.change ? (
+                                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-mono text-[10px] tabular-nums">
+                                        +{formatCompact(item.change)}
+                                      </span>
+                                    ) : (
+                                      <div className="inline-flex justify-center">
+                                        <WeeklySparkline values={item.weeklyInstalls} />
+                                      </div>
+                                    )}
+                                  </td>
+                                )}
+                                <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[var(--text-secondary)]">
+                                  {item.installs ? formatCompact(item.installs) : '—'}
+                                </td>
+                                <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      disabled={!isConnected || !isGitHubRepo || isFetching}
+                                      onClick={() => handlePreviewMarketplaceItem(item)}
+                                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
+                                    >
+                                      {isFetching ? (
+                                        <Loader2 className="w-3 h-3 animate-spin" />
+                                      ) : (
+                                        <Eye className="w-3 h-3" />
+                                      )}
+                                      <span>Preview</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={!isConnected || !isGitHubRepo || isInstalling}
+                                      onClick={() => handleInstallMarketplaceItem(item)}
+                                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-40 cursor-pointer"
+                                    >
+                                      {isInstalling ? (
+                                        <Loader2 className="w-3 h-3 animate-spin" />
+                                      ) : (
+                                        <Download className="w-3 h-3" />
+                                      )}
+                                      <span>{isInstalled ? 'Update' : 'Install'}</span>
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ) : (
                 <div
                   className={`grid grid-cols-1 ${
                     hasRightPane ? '' : 'md:grid-cols-2'
@@ -721,9 +1034,17 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
                       >
                         <div className="space-y-1.5 min-w-0">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold font-mono text-[var(--text-primary)] truncate">
-                              +{item.name}
-                            </span>
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="text-xs font-semibold font-mono text-[var(--text-primary)] truncate">
+                                +{item.name}
+                              </span>
+                              {item.isOfficial && (
+                                <BadgeCheck
+                                  className="w-3.5 h-3.5 text-sky-400 shrink-0"
+                                  aria-label="Official verified skill"
+                                />
+                              )}
+                            </div>
                             {isInstalled && (
                               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-mono text-emerald-300 shrink-0">
                                 <Check className="w-2.5 h-2.5" />
@@ -857,6 +1178,7 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
                     );
                   })}
                 </div>
+                )}
 
                 {/* Infinite scroll loading shimmer + sentinel */}
                 {marketLoadingMore && (
