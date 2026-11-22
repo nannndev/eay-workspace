@@ -477,7 +477,7 @@ export const ProjectFilesTree: React.FC<Props> = ({
                   hasChange: Boolean(chg),
                 })
               }
-              className={`group w-full flex items-center gap-1 pr-1.5 py-[3px] text-[11.5px] rounded-[var(--radius-sm)] transition-colors ${
+              className={`group relative w-full flex items-center gap-1 pr-1.5 py-[3px] text-[11.5px] rounded-[var(--radius-sm)] transition-colors ${
                 isActiveTab
                   ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
                   : isContextTarget
@@ -534,45 +534,49 @@ export const ProjectFilesTree: React.FC<Props> = ({
                   {renderHighlightedName(e.name)}
                 </span>
               </button>
-              <button
-                type="button"
-                onClick={(ev) => {
-                  ev.stopPropagation();
-                  handleCopyText(child, child);
-                }}
-                title={isCopied ? 'Copied relative path!' : `Copy relative path (${child})`}
-                aria-label={`Copy relative path for ${e.name}`}
-                className={`p-0.5 rounded hover:bg-[var(--bg-canvas)]/70 transition-opacity shrink-0 ${
-                  isCopied
-                    ? 'opacity-100 text-emerald-500'
-                    : 'opacity-0 group-hover:opacity-100 focus:opacity-100 text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              <div
+                className={`absolute right-1 top-1/2 -translate-y-1/2 z-10 flex items-center gap-0.5 pl-2 pr-0.5 py-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-surface)]/95 backdrop-blur-[2px] transition-opacity ${
+                  isCopied || (peekFilePath === child && activeWorkspaceTab === 'chat')
+                    ? 'opacity-100 pointer-events-auto'
+                    : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto'
                 }`}
               >
-                {isCopied ? (
-                  <Check className="w-3 h-3 text-emerald-500" />
-                ) : (
-                  <Copy className="w-3 h-3" />
-                )}
-              </button>
-              {!e.dir && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setInlinePreviewExpanded(true);
-                    void openFile(child, { preferDiff: false, activateTab: false });
+                  onClick={(ev) => {
+                    ev.stopPropagation();
+                    handleCopyText(child, child);
                   }}
-                  title={`Quick peek ${e.name}`}
-                  aria-label={`Quick peek ${e.name}`}
-                  className={`p-0.5 rounded hover:bg-[var(--bg-canvas)]/70 transition-opacity shrink-0 ${
-                    peekFilePath === child && activeWorkspaceTab === 'chat'
-                      ? 'opacity-100'
-                      : 'opacity-0 group-hover:opacity-100 focus:opacity-100'
+                  title={isCopied ? 'Copied relative path!' : `Copy relative path (${child})`}
+                  aria-label={`Copy relative path for ${e.name}`}
+                  className={`p-0.5 rounded hover:bg-[var(--bg-canvas)]/70 transition-colors shrink-0 ${
+                    isCopied
+                      ? 'text-emerald-500'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   }`}
-                  style={{ color: 'var(--icon-eye)' }}
                 >
-                  <Eye className="w-3 h-3" />
+                  {isCopied ? (
+                    <Check className="w-3 h-3 text-emerald-500" />
+                  ) : (
+                    <Copy className="w-3 h-3" />
+                  )}
                 </button>
-              )}
+                {!e.dir && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInlinePreviewExpanded(true);
+                      void openFile(child, { preferDiff: false, activateTab: false });
+                    }}
+                    title={`Quick peek ${e.name}`}
+                    aria-label={`Quick peek ${e.name}`}
+                    className="p-0.5 rounded hover:bg-[var(--bg-canvas)]/70 transition-colors shrink-0"
+                    style={{ color: 'var(--icon-eye)' }}
+                  >
+                    <Eye className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
               {e.dir && folderStatus && folderStatusVisual && (
                 <span
                   data-git-folder-status={folderStatus.status}
@@ -1403,7 +1407,7 @@ export const ProjectFilesTree: React.FC<Props> = ({
                         hasChange: true,
                       })
                     }
-                    className={`group w-full flex items-center gap-1 pr-1.5 rounded-[var(--radius-sm)] transition-colors ${
+                    className={`group relative w-full flex items-center gap-1 pr-1.5 rounded-[var(--radius-sm)] transition-colors ${
                       isSelected
                         ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
                         : isContextTarget
@@ -1446,7 +1450,13 @@ export const ProjectFilesTree: React.FC<Props> = ({
                         </span>
                       </div>
                     </button>
-                    <div className="flex items-center gap-0.5 shrink-0">
+                    <div
+                      className={`absolute right-1 top-1/2 -translate-y-1/2 z-10 flex items-center gap-0.5 pl-2 pr-0.5 py-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-surface)]/95 backdrop-blur-[2px] transition-opacity ${
+                        isCopied
+                          ? 'opacity-100 pointer-events-auto'
+                          : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto'
+                      }`}
+                    >
                       {hasGatewayRoot && !isLocalMode && gitMeta.isGit && chg.source === 'git' && (
                         <>
                           <button
@@ -1461,7 +1471,7 @@ export const ProjectFilesTree: React.FC<Props> = ({
                             }}
                             title={chg.staged ? `Unstage ${fileName}` : `Stage ${fileName}`}
                             aria-label={chg.staged ? `Unstage ${fileName}` : `Stage ${fileName}`}
-                            className="p-0.5 rounded opacity-0 group-hover:opacity-100 focus:opacity-100 text-[var(--text-muted)] hover:text-emerald-400 hover:bg-[var(--bg-canvas)]/70 transition-opacity cursor-pointer"
+                            className="p-0.5 rounded text-[var(--text-muted)] hover:text-emerald-400 hover:bg-[var(--bg-canvas)]/70 transition-colors cursor-pointer"
                           >
                             {chg.staged ? (
                               <Minus className="w-3 h-3" />
@@ -1478,7 +1488,7 @@ export const ProjectFilesTree: React.FC<Props> = ({
                             }}
                             title={`Discard changes in ${fileName}`}
                             aria-label={`Discard changes in ${fileName}`}
-                            className="p-0.5 rounded opacity-0 group-hover:opacity-100 focus:opacity-100 text-[var(--text-muted)] hover:text-red-400 hover:bg-[var(--bg-canvas)]/70 transition-opacity cursor-pointer"
+                            className="p-0.5 rounded text-[var(--text-muted)] hover:text-red-400 hover:bg-[var(--bg-canvas)]/70 transition-colors cursor-pointer"
                           >
                             <Undo2 className="w-3 h-3" />
                           </button>
@@ -1492,10 +1502,10 @@ export const ProjectFilesTree: React.FC<Props> = ({
                         }}
                         title={isCopied ? 'Copied relative path!' : `Copy relative path (${chg.path})`}
                         aria-label={`Copy relative path for ${fileName}`}
-                        className={`p-0.5 rounded hover:bg-[var(--bg-canvas)]/70 transition-opacity shrink-0 ${
+                        className={`p-0.5 rounded hover:bg-[var(--bg-canvas)]/70 transition-colors shrink-0 ${
                           isCopied
-                            ? 'opacity-100 text-emerald-500'
-                            : 'opacity-0 group-hover:opacity-100 focus:opacity-100 text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                            ? 'text-emerald-500'
+                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                         }`}
                       >
                         {isCopied ? (

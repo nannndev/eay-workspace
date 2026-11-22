@@ -862,7 +862,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
                       transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                       className="overflow-hidden"
                     >
-                      <div className="ml-5 pl-2.5 mt-0.5 pb-1 border-l border-[var(--border-subtle)]/80 space-y-0.5">
+                      <div className="ml-7 pl-2.5 mt-0.5 pb-1 border-l border-[var(--border-subtle)]/80 space-y-0.5">
                         {count === 0 && (
                           <div className="px-2 py-1 text-[11px] text-[var(--text-muted)]">
                             {source === 'local'
@@ -917,24 +917,26 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
                                         style={{ color: modeMeta.color }}
                                       />
                                       <div className="flex-1 min-w-0">
-                                        <div className="flex items-center justify-between gap-1.5">
-                                          <span
-                                            className={`text-[11.5px] truncate leading-tight ${
-                                              isSelected ? 'font-semibold' : 'font-medium'
-                                            }`}
-                                          >
-                                            {sess.title}
-                                          </span>
-                                          <StatusIndicator status={status} />
+                                        <div
+                                          className={`text-[11.5px] truncate leading-tight ${
+                                            isSelected ? 'font-semibold' : 'font-medium'
+                                          }`}
+                                        >
+                                          {sess.title}
                                         </div>
                                         <div className="text-[9.5px] font-mono text-[var(--text-muted)] truncate leading-tight mt-px">
                                           {MODE_SHORT[sess.mode as WorkspaceMode]} · {sess.model}
                                         </div>
                                       </div>
+                                      {status.kind !== 'idle' && (
+                                        <span className="shrink-0 flex items-center justify-center group-hover:opacity-0 transition-opacity duration-150">
+                                          <StatusIndicator status={status} />
+                                        </span>
+                                      )}
                                     </button>
                                   )}
                                   {renaming?.key !== key && (
-                                    <div className="relative z-10 flex items-center gap-0.5 shrink-0">
+                                    <div className="absolute right-1 top-1/2 -translate-y-1/2 z-20 flex items-center gap-0.5 pl-2 pr-0.5 py-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)]/95 backdrop-blur-[2px] opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto transition-opacity duration-150">
                                       {rowActions(key, sess.title, sess.title, () =>
                                         props.onDeleteSession(sess.id)
                                       )}
@@ -949,7 +951,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
                               return (
                                 <div
                                   key={gs.id}
-                                  className="group relative flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]/80 hover:text-[var(--text-primary)] transition-colors"
+                                  className="group relative flex items-center gap-1.5 px-2 py-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]/80 hover:text-[var(--text-primary)] transition-colors"
                                 >
                                   {renaming?.key === key ? (
                                     renameInput
@@ -958,21 +960,21 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
                                       type="button"
                                       onClick={() => props.onOpenGatewaySession(gs)}
                                       onDoubleClick={() => setRenaming({ key, value: gs.title || '' })}
-                                      className="flex-1 min-w-0 flex items-start gap-2 text-left cursor-pointer"
+                                      className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer"
                                     >
                                       <Database
-                                        className="w-3.5 h-3.5 shrink-0 mt-0.5"
+                                        className="w-3 h-3 shrink-0"
                                         style={{ color: 'var(--icon-db)' }}
                                       />
                                       <div className="flex-1 min-w-0">
                                         <div
-                                          className={`text-xs font-medium truncate leading-snug ${
+                                          className={`text-[11.5px] font-medium truncate leading-tight ${
                                             gs.title ? '' : 'font-mono'
                                           }`}
                                         >
                                           {label}
                                         </div>
-                                        <div className="text-[10px] font-mono text-[var(--text-muted)] truncate tabular-nums mt-0.5 leading-tight">
+                                        <div className="text-[9.5px] font-mono text-[var(--text-muted)] truncate tabular-nums mt-px leading-tight">
                                           {gs.message_count ?? gs.messages_count ?? 0} msgs
                                           {gs.team ? ` · ${gs.team}` : ''}
                                         </div>
@@ -980,7 +982,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
                                     </button>
                                   )}
                                   {renaming?.key !== key && (
-                                    <div className="flex items-center gap-0.5 shrink-0">
+                                    <div className="absolute right-1 top-1/2 -translate-y-1/2 z-20 flex items-center gap-0.5 pl-2 pr-0.5 py-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)]/95 backdrop-blur-[2px] opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto transition-opacity duration-150">
                                       {rowActions(key, gs.title || '', `gateway session ${label}`, () =>
                                         props.onDeleteGatewaySession(gs.id)
                                       )}
