@@ -162,11 +162,17 @@ export interface GatewayAccountUsage {
   account_id?: string;
   id?: string;
   provider?: string;
+  email?: string | null;
+  label?: string | null;
+  enabled?: boolean;
   plan?: string;
   quotas?: GatewayAccountQuota[];
-  quota_message?: string;
+  quota_message?: string | null;
+  quota_fetched_at?: number | null;
+  days?: number[];
   today_tokens?: number;
   cooling_until?: number | null;
+  last_error?: string | null;
 }
 
 export interface GatewaySettings {

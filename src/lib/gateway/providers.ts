@@ -213,9 +213,9 @@ export async function reorderAccounts(
 
 export async function getAccountsUsage(config: GatewayConfig): Promise<GatewayAccountUsage[]> {
   const tzOffsetMin = -new Date().getTimezoneOffset();
-  const data = await gwFetch<{ accounts?: GatewayAccountUsage[] } | GatewayAccountUsage[]>(
-    config,
-    `/gateway/accounts/usage?days=7&tz_offset_min=${tzOffsetMin}`
-  );
-  return Array.isArray(data) ? data : data.accounts || [];
+  const data = await gwFetch<
+    { usage?: GatewayAccountUsage[]; accounts?: GatewayAccountUsage[] } | GatewayAccountUsage[]
+  >(config, `/gateway/accounts/usage?days=7&tz_offset_min=${tzOffsetMin}`);
+  if (Array.isArray(data)) return data;
+  return data.usage || data.accounts || [];
 }

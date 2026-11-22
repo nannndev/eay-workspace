@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useGateway } from '../hooks/useGatewayConnection';
-import { useMcpServers, useProjects, useVirtualKeys, useUsageLogs, useStats, useAnalytics } from '../hooks/gatewayQueries';
+import { useMcpServers, useProjects, useVirtualKeys, useUsageLogs, useStats, useAnalytics, useAccountUsage } from '../hooks/gatewayQueries';
 import { useNavigate, useParams } from 'react-router';
 import { McpPanel } from './gateway/McpPanel';
 import { ConnectionPanel } from './gateway/ConnectionPanel';
@@ -24,9 +24,11 @@ export const GatewayConsoleView: React.FC<GatewayConsoleViewProps> = ({
   const { data: mcpServers = [] } = useMcpServers();
   const { data: projects = [] } = useProjects();
   const { data: virtualKeys = [] } = useVirtualKeys();
+  const [analyticsDays, setAnalyticsDays] = useState<7 | 14 | 30>(7);
   const { data: usageLogs = [] } = useUsageLogs();
   const { data: stats = null } = useStats();
-  const { data: analytics = null } = useAnalytics();
+  const { data: analytics = null } = useAnalytics(analyticsDays);
+  const { data: accountUsage = [] } = useAccountUsage();
   // Tab lives in the URL (/gateway/:tab) so it survives refresh and the back button.
   const params = useParams();
   const navigate = useNavigate();
@@ -120,6 +122,9 @@ export const GatewayConsoleView: React.FC<GatewayConsoleViewProps> = ({
             projects={projects}
             stats={stats}
             analytics={analytics}
+            analyticsDays={analyticsDays}
+            onChangeAnalyticsDays={setAnalyticsDays}
+            accountUsage={accountUsage}
             usageLogs={usageLogs}
             onRefresh={onRefreshAll}
             onOpenProjectModal={onOpenProjectModal}

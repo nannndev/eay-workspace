@@ -50,13 +50,49 @@ export const useMcpServers = () => useGatewayResource('mcpServers', listMcpServe
 export const useProviders = () => useGatewayResource('providers', listProviders);
 export const useAccounts = () =>
   useGatewayResource('accounts', async (c) => (await listAccounts(c)).accounts);
-export const useAccountUsage = () => useGatewayResource('accountUsage', getAccountsUsage);
+export const useAccountUsage = () => {
+  const { config, isConnected } = useGateway();
+  return useQuery({
+    queryKey: gwKey(config, 'accountUsage'),
+    queryFn: () => getAccountsUsage(config),
+    enabled: isConnected,
+    staleTime: 15_000,
+    refetchOnMount: 'always',
+  });
+};
 export const useRoutingSettings = () => useGatewayResource('routingSettings', getRoutingSettings);
 export const useSubagentTree = () => useGatewayResource('subagentTree', getSubagentTree);
 export const useApprovals = () => useGatewayResource('approvals', listApprovals);
-export const useStats = () => useGatewayResource('stats', getGatewayStats);
-export const useAnalytics = () => useGatewayResource('analytics', (c) => getGatewayAnalytics(c, 7));
+export const useStats = () => {
+  const { config, isConnected } = useGateway();
+  return useQuery({
+    queryKey: gwKey(config, 'stats'),
+    queryFn: () => getGatewayStats(config),
+    enabled: isConnected,
+    staleTime: 10_000,
+    refetchOnMount: 'always',
+  });
+};
+export const useAnalytics = (days = 7) => {
+  const { config, isConnected } = useGateway();
+  return useQuery({
+    queryKey: [...gwKey(config, 'analytics'), days] as const,
+    queryFn: () => getGatewayAnalytics(config, days),
+    enabled: isConnected,
+    staleTime: 10_000,
+    refetchOnMount: 'always',
+  });
+};
 export const useVirtualKeys = () => useGatewayResource('virtualKeys', listVirtualKeys);
-export const useUsageLogs = () => useGatewayResource('usageLogs', (c) => listUsageLogs(c, 100));
+export const useUsageLogs = () => {
+  const { config, isConnected } = useGateway();
+  return useQuery({
+    queryKey: gwKey(config, 'usageLogs'),
+    queryFn: () => listUsageLogs(config, 100),
+    enabled: isConnected,
+    staleTime: 10_000,
+    refetchOnMount: 'always',
+  });
+};
 export const useGatewaySessions = () =>
   useGatewayResource('gatewaySessions', (c) => listGatewaySessions(c, 100));

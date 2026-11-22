@@ -436,33 +436,42 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ 
                               </div>
 
                               {usage?.quotas &&
-                                usage.quotas.map((q, qi) => (
-                                  <div key={qi} className="space-y-0.5">
-                                    <div className="flex justify-between text-[10px] font-mono text-[var(--text-muted)] tabular-nums">
-                                      <span>{q.name}</span>
-                                      <span>
-                                        {q.unlimited
-                                          ? 'Unlimited'
-                                          : q.remaining_percentage !== undefined
-                                          ? `${Math.round(q.remaining_percentage)}% left`
-                                          : `${q.used ?? 0}/${q.total ?? 0}`}
-                                      </span>
-                                    </div>
-                                    {!q.unlimited && q.remaining_percentage !== undefined && (
-                                      <div className="h-1 rounded-full bg-[var(--bg-canvas)] overflow-hidden">
-                                        <div
-                                          className="h-full bg-[var(--accent)]"
-                                          style={{
-                                            width: `${Math.max(
-                                              0,
-                                              Math.min(100, q.remaining_percentage)
-                                            )}%`,
-                                          }}
-                                        />
+                                usage.quotas.map((q, qi) => {
+                                  const pct = q.remaining_percentage ?? 100;
+                                  const barColor =
+                                    pct <= 15
+                                      ? 'bg-red-500'
+                                      : pct <= 35
+                                      ? 'bg-amber-500'
+                                      : 'bg-[var(--accent)]';
+                                  return (
+                                    <div key={qi} className="space-y-0.5">
+                                      <div className="flex justify-between text-[10px] font-mono text-[var(--text-muted)] tabular-nums">
+                                        <span className="capitalize">{q.name}</span>
+                                        <span>
+                                          {q.unlimited
+                                            ? 'Unlimited'
+                                            : q.remaining_percentage !== undefined
+                                            ? `${Math.round(q.remaining_percentage)}% left`
+                                            : `${q.used ?? 0}/${q.total ?? 0}`}
+                                        </span>
                                       </div>
-                                    )}
-                                  </div>
-                                ))}
+                                      {!q.unlimited && q.remaining_percentage !== undefined && (
+                                        <div className="h-1.5 rounded-full bg-[var(--bg-canvas)] overflow-hidden">
+                                          <div
+                                            className={`h-full transition-all ${barColor}`}
+                                            style={{
+                                              width: `${Math.max(
+                                                0,
+                                                Math.min(100, q.remaining_percentage)
+                                              )}%`,
+                                            }}
+                                          />
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
                             </div>
                           );
                         })}

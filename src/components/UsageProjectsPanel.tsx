@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Eye, FolderKanban, Plus, Trash2, X } from 'lucide-react';
+import { Eye, FolderKanban, Gauge, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import {
+  GatewayAccountUsage,
   GatewayAnalytics,
   GatewayConfig,
   GatewayProject,
@@ -23,10 +24,25 @@ interface UsageProjectsPanelProps {
   projects: GatewayProject[];
   stats: GatewayStats | null;
   analytics: GatewayAnalytics | null;
+  analyticsDays?: 7 | 14 | 30;
+  onChangeAnalyticsDays?: (days: 7 | 14 | 30) => void;
+  accountUsage?: GatewayAccountUsage[];
   usageLogs: GatewayUsageRow[];
   onRefresh: () => Promise<void>;
   onOpenProjectModal: (project: GatewayProject | null) => void;
   onNotice: (msg: string) => void;
+}
+
+function formatResetCountdown(resetAt?: number): string | null {
+  if (!resetAt) return null;
+  const diffSec = Math.max(0, Math.round(resetAt - Date.now() / 1000));
+  if (diffSec === 0) return 'resetting soon';
+  const days = Math.floor(diffSec / 86400);
+  const hours = Math.floor((diffSec % 86400) / 3600);
+  const mins = Math.floor((diffSec % 3600) / 60);
+  if (days > 0) return `resets in ${days}d ${hours}h`;
+  if (hours > 0) return `resets in ${hours}h ${mins}m`;
+  return `resets in ${mins}m`;
 }
 
 export const UsageProjectsPanel: React.FC<UsageProjectsPanelProps> = ({
@@ -35,12 +51,16 @@ export const UsageProjectsPanel: React.FC<UsageProjectsPanelProps> = ({
   projects,
   stats,
   analytics,
+  analyticsDays = 7,
+  onChangeAnalyticsDays,
+  accountUsage = [],
   usageLogs,
   onRefresh,
   onOpenProjectModal,
   onNotice,
 }) => {
   const [confirmClear, setConfirmClear] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [inspectingProject, setInspectingProject] = useState<{
     detail: GatewayProjectDetail;
     usage: GatewayProjectUsage;
@@ -101,19 +121,166 @@ export const UsageProjectsPanel: React.FC<UsageProjectsPanelProps> = ({
         ))}
       </div>
 
+      {/* Subscription Account Usage & Live Quotas (GET /gateway/accounts/usage) */}
+      {accountUsage.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)] m-0 flex items-center gap-2">
+              <Gauge className="w-4 h-4 text-[var(--accent)]" />
+              <span>Account Quotas &amp; Usage ({accountUsage.length})</span>
+            </h2>
+            <button
+              type="button"
+              disabled={refreshing || !isConnected}
+              onClick={async () => {
+                setRefreshing(true);
+                try {
+                  await onRefresh();
+                } finally {
+                  setRefreshing(false);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
+            >
+              <RefreshCw className={`w-3 h-3 ${refreshing ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            {accountUsage.map((acc) => {
+              const accKey = acc.account_id || acc.id || `${acc.provider}-${acc.email}`;
+              const daysArr = acc.days || [];
+              const maxDay = Math.max(1, ...daysArr);
+              const weekTotal = daysArr.reduce((s, v) => s + v, 0);
+              return (
+                <div
+                  key={accKey}
+                  className="p-4 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <ProviderIcon value={acc.provider || ''} size={16} />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold font-mono text-[var(--text-primary)] truncate">
+                          {acc.label || acc.email || accKey}
+                        </div>
+                        <div className="text-[10.5px] font-mono text-[var(--text-muted)]">
+                          {acc.provider} · {acc.plan || 'standard'}
+                          {acc.enabled === false ? ' · paused' : ''}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-right font-mono tabular-nums shrink-0">
+                      <div className="text-[11px] text-[var(--text-primary)]">
+                        {(acc.today_tokens ?? 0).toLocaleString()} tok today
+                      </div>
+                      <div className="text-[10px] text-[var(--text-muted)]">
+                        {weekTotal.toLocaleString()} / 7d
+                      </div>
+                    </div>
+                  </div>
+
+                  {acc.quotas && acc.quotas.length > 0 ? (
+                    <div className="space-y-2">
+                      {acc.quotas.map((q, qi) => {
+                        const pct = q.remaining_percentage ?? 100;
+                        const barColor =
+                          pct <= 15
+                            ? 'bg-red-500'
+                            : pct <= 35
+                            ? 'bg-amber-500'
+                            : 'bg-[var(--accent)]';
+                        const resetText = formatResetCountdown(q.reset_at);
+                        return (
+                          <div key={qi} className="space-y-1">
+                            <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono tabular-nums">
+                              <span className="text-[var(--text-secondary)] capitalize">
+                                {q.name}
+                              </span>
+                              <span className="text-[var(--text-muted)]">
+                                {q.unlimited
+                                  ? 'Unlimited'
+                                  : `${Math.round(pct)}% left${resetText ? ` · ${resetText}` : ''}`}
+                              </span>
+                            </div>
+                            {!q.unlimited && q.remaining_percentage !== undefined && (
+                              <div className="h-1.5 rounded-full bg-[var(--bg-canvas)] overflow-hidden">
+                                <div
+                                  className={`h-full transition-all ${barColor}`}
+                                  style={{ width: `${Math.max(0, Math.min(100, pct))}%` }}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : acc.quota_message ? (
+                    <div className="text-[11px] font-mono text-[var(--text-muted)]">
+                      {acc.quota_message}
+                    </div>
+                  ) : null}
+
+                  {daysArr.length > 0 && (
+                    <div className="flex items-end gap-1 h-7 pt-1">
+                      {daysArr.map((v, di) => (
+                        <div
+                          key={di}
+                          title={`Day ${di + 1}: ${v.toLocaleString()} tokens`}
+                          className="flex-1 rounded-t bg-[var(--accent)]/60 min-h-[2px]"
+                          style={{
+                            height: `${v > 0 ? Math.max(15, Math.round((v / maxDay) * 100)) : 8}%`,
+                            opacity: v > 0 ? 0.9 : 0.25,
+                          }}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Daily Token Volume Chart */}
       {analytics?.days && analytics.days.length > 0 && (
         <div className="p-5 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-semibold text-[var(--text-primary)]">
-              Daily Token Volume (Last 7 Days)
+              Daily Token Volume (Last {analyticsDays} Days)
             </span>
-            <span className="text-xs font-mono text-[var(--text-muted)] tabular-nums">
-              Est. ${analytics.days.reduce((sum, d) => sum + (d.cost || 0), 0).toFixed(4)}
-            </span>
+            <div className="flex items-center gap-3">
+              {onChangeAnalyticsDays && (
+                <div className="inline-flex items-center rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5 text-[10.5px] font-mono">
+                  {([7, 14, 30] as const).map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => onChangeAnalyticsDays(d)}
+                      className={`px-2 py-0.5 rounded-[calc(var(--radius-sm)-2px)] cursor-pointer transition-colors ${
+                        analyticsDays === d
+                          ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-semibold'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {d}d
+                    </button>
+                  ))}
+                </div>
+              )}
+              <span className="text-xs font-mono text-[var(--text-muted)] tabular-nums">
+                Est. ${analytics.days.reduce((sum, d) => sum + (d.cost || 0), 0).toFixed(4)}
+              </span>
+            </div>
           </div>
-          <div className="grid grid-cols-7 gap-2 items-end h-36 pt-4">
-            {analytics.days.slice(-7).map((d) => {
+          <div
+            className="grid gap-2 items-end h-36 pt-4"
+            style={{
+              gridTemplateColumns: `repeat(${Math.min(analytics.days.length, analyticsDays)}, minmax(0, 1fr))`,
+            }}
+          >
+            {analytics.days.slice(-analyticsDays).map((d) => {
               const total = d.input + d.output;
               const pct = Math.max(6, Math.round((total / maxDayTokens) * 100));
               return (
