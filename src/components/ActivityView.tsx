@@ -28,6 +28,35 @@ const AgentTreeCanvas = lazy(() =>
   import('./AgentTreeCanvas').then((m) => ({ default: m.AgentTreeCanvas }))
 );
 
+class AgentTreeErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  state = { hasError: false, message: '' };
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || 'Canvas render error' };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 text-center bg-[var(--bg-canvas)]">
+          <div className="text-xs font-mono text-[var(--text-secondary)]">
+            Agent Tree Canvas recovered from a render issue ({this.state.message}).
+          </div>
+          <button
+            type="button"
+            onClick={() => this.setState({ hasError: false, message: '' })}
+            className="px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] cursor-pointer"
+          >
+            Reload Canvas
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 interface ActivityViewProps {
   onLaunchChat: (model: string, teamId?: string | null) => void;
 }
@@ -167,6 +196,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
       {/* AGENT TREE WORKSPACE TAB — Full-Viewport Edge-to-Edge */}
       {tab === 'tree' && (
         <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+          <AgentTreeErrorBoundary>
           <Suspense
             fallback={
               <div className="flex-1 flex items-center justify-center text-xs font-mono text-[var(--text-muted)]">
@@ -195,6 +225,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
               onLaunchChat={onLaunchChat}
             />
           </Suspense>
+          </AgentTreeErrorBoundary>
         </div>
       )}
 

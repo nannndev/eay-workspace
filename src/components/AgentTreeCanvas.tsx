@@ -158,16 +158,17 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
   const [fetchedDetail, setFetchedDetail] = useState<GatewaySubagentRun | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
-  // Track viewport size for crisp minimap rectangle & fit-to-view
+  // Track viewport size for crisp minimap rectangle & fit-to-view (ignore 0x0 during tab hide/collapse)
   useEffect(() => {
     const el = viewportRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        setViewportSize({
-          w: entry.contentRect.width,
-          h: entry.contentRect.height,
-        });
+        const w = Math.round(entry.contentRect.width);
+        const h = Math.round(entry.contentRect.height);
+        if (w > 20 && h > 20) {
+          setViewportSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+        }
       }
     });
     ro.observe(el);
@@ -479,26 +480,34 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
     return set;
   }, [searchQuery, layout.nodes]);
 
-  // Fit-to-view helper
+  // Fit-to-view helper (guarded against 0x0 or NaN bounds when tab is backgrounded/idle)
+  const layoutBoundsRef = useRef({ width: layout.bounds.width, height: layout.bounds.height, count: layout.nodes.length });
+  layoutBoundsRef.current = { width: layout.bounds.width, height: layout.bounds.height, count: layout.nodes.length };
+
   const fitToView = useCallback(() => {
     const el = viewportRef.current;
     if (!el) return;
     const vw = el.clientWidth;
     const vh = el.clientHeight;
-    if (vw === 0 || vh === 0) return;
+    if (vw <= 20 || vh <= 20) return;
 
-    const isSingleRoot = layout.nodes.length <= 1;
-    const scaleX = (vw - 48) / Math.max(1, layout.bounds.width);
-    const scaleY = (vh - 48) / Math.max(1, layout.bounds.height);
+    const { width: bw, height: bh, count } = layoutBoundsRef.current;
+    const safeW = Number.isFinite(bw) && bw > 0 ? bw : 400;
+    const safeH = Number.isFinite(bh) && bh > 0 ? bh : 240;
+    const isSingleRoot = count <= 1;
+    const scaleX = (vw - 48) / safeW;
+    const scaleY = (vh - 48) / safeH;
     const maxZoom = isSingleRoot ? 1.0 : 1.04;
-    const minZoom = layout.nodes.length <= 5 ? 0.75 : 0.52;
+    const minZoom = count <= 5 ? 0.75 : 0.52;
     const zoom = Math.max(minZoom, Math.min(maxZoom, Math.min(scaleX, scaleY)));
-    const x = (vw - layout.bounds.width * zoom) / 2;
+    const x = (vw - safeW * zoom) / 2;
     const y = isSingleRoot
-      ? Math.max(48, (vh - layout.bounds.height * zoom) / 2 - 56)
-      : Math.max(24, (vh - layout.bounds.height * zoom) / 2);
-    setCamera({ x, y, zoom });
-  }, [layout.bounds.width, layout.bounds.height, layout.nodes.length]);
+      ? Math.max(48, (vh - safeH * zoom) / 2 - 56)
+      : Math.max(24, (vh - safeH * zoom) / 2);
+    if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(zoom)) {
+      setCamera({ x, y, zoom });
+    }
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -521,24 +530,37 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
       if (!el || !pos) return;
       const vw = el.clientWidth;
       const vh = el.clientHeight;
+      if (vw <= 20 || vh <= 20) return;
       const targetZoom = Math.max(0.85, Math.min(1.1, camera.zoom));
       const cx = pos.x + pos.width / 2;
       const cy = pos.y + pos.height / 2;
       const rightOffset = inspectorOpen ? 160 : 0;
-      setCamera({
-        zoom: targetZoom,
-        x: (vw - rightOffset) / 2 - cx * targetZoom,
-        y: vh / 2 - cy * targetZoom,
-      });
+      const x = (vw - rightOffset) / 2 - cx * targetZoom;
+      const y = vh / 2 - cy * targetZoom;
+      if (Number.isFinite(x) && Number.isFinite(y)) {
+        setCamera({ zoom: targetZoom, x, y });
+      }
     },
     [layout.nodes, camera.zoom, inspectorOpen]
   );
 
+  // Refit only on deliberate layout/mode changes (and recover cleanly when returning to an idle tab)
   useEffect(() => {
     if (viewMode !== 'graph') return;
     const id = window.requestAnimationFrame(fitToView);
     return () => window.cancelAnimationFrame(id);
-  }, [fitToView, orientation, filter, simulationActive, viewMode]);
+  }, [fitToView, orientation, filter, simulationActive, viewMode, layout.nodes.length]);
+
+  useEffect(() => {
+    if (viewMode !== 'graph') return;
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        window.requestAnimationFrame(fitToView);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [fitToView, viewMode]);
 
   // Flatten stats
   const counts = useMemo(() => {

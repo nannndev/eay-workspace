@@ -32,6 +32,7 @@ import {
 import { approvalRemainingSeconds, isApprovalActive } from '../lib/approvalTimer';
 import { ChatStreamController, useChatStream } from '../hooks/useChatStream';
 import { MessageList } from './workspace/MessageList';
+import { sanitizeAssistantOutput } from '../lib/sanitizeAssistantOutput';
 import { Composer } from './workspace/Composer';
 import { SessionScrubberBar } from './SessionScrubberBar';
 import { ProjectWorkspaceFilesController } from '../hooks/useProjectWorkspaceFiles';
@@ -417,7 +418,9 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
     for (const m of session.messages) {
       const heading =
         m.role === 'user' ? '## User' : `## Assistant (\`${m.model || session.model}\`)`;
-      lines.push(heading, '', m.content || (m.error ? `> Error: ${m.error}` : ''), '', '---', '');
+      const body =
+        m.role === 'assistant' && m.content ? sanitizeAssistantOutput(m.content) : m.content;
+      lines.push(heading, '', body || (m.error ? `> Error: ${m.error}` : ''), '', '---', '');
     }
     const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);

@@ -27,6 +27,7 @@ import {
   WorkspaceSession,
 } from '../../types/gateway';
 import { MarkdownRenderer } from '../MarkdownRenderer';
+import { sanitizeAssistantOutput } from '../../lib/sanitizeAssistantOutput';
 import { EayLogo } from '../EayLogo';
 import { ProviderIcon } from '../ProviderIcon';
 import { LiveRunActivityPanel } from './LiveRunActivityPanel';
@@ -655,7 +656,7 @@ export const MessageList: React.FC<MessageListProps> = ({
                   </div>
                 ) : msg.content ? (
                   <MarkdownRenderer
-                    content={msg.content}
+                    content={sanitizeAssistantOutput(msg.content)}
                     onOpenArtifact={handleOpenArtifact}
                   />
                 ) : !streamingThis ? (
