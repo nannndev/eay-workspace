@@ -13,6 +13,8 @@ import {
   ExternalLink,
   KeyRound,
   LogIn,
+  Plus,
+  RefreshCw,
   Search,
   Sliders,
   Trash2,
@@ -21,6 +23,7 @@ import {
 import {
   GatewayAccount,
   GatewayProvider,
+  GatewayProviderExtraKey,
 } from '../../types/gateway';
 import {
   completeAccountLogin,
@@ -29,6 +32,7 @@ import {
   disconnectProvider,
   importProviderLogin,
   pollAccountLogin,
+  promoteProviderKey,
   reorderAccounts,
   startAccountLogin,
   StartLoginResponse,
@@ -121,10 +125,16 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ 
 
     const list = API_PROVIDER_CATALOG.map((cat) => {
       const live = liveMap.get(cat.id);
+      const extraKeys: GatewayProviderExtraKey[] = live?.extra_keys || [];
+      const hasPrimaryKey = live?.has_primary_key ?? (Boolean(live?.connected) && !cat.noKeyRequired);
       return {
         catalog: cat,
         connected: live?.connected ?? false,
         enabled: live?.enabled ?? true,
+        needs_key: live?.needs_key ?? !cat.noKeyRequired,
+        has_primary_key: hasPrimaryKey,
+        primary_key_hint: live?.primary_key_hint ?? null,
+        extra_keys: extraKeys,
         base_url: live?.base_url,
         synced_count: live?.synced_count ?? live?.models?.length ?? 0,
         cooling: live?.cooling ?? false,
@@ -136,10 +146,15 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ 
     // Include any extra providers returned by backend that aren't in static catalog
     for (const live of providers) {
       if (!API_PROVIDER_CATALOG.some((c) => c.id === live.id)) {
+        const extraKeys: GatewayProviderExtraKey[] = live.extra_keys || [];
         list.push({
           catalog: { id: live.id, alias: live.alias || live.id, name: live.name || live.id },
           connected: live.connected,
           enabled: live.enabled,
+          needs_key: live.needs_key ?? true,
+          has_primary_key: live.has_primary_key ?? live.connected,
+          primary_key_hint: live.primary_key_hint ?? null,
+          extra_keys: extraKeys,
           base_url: live.base_url,
           synced_count: live.synced_count ?? live.models?.length ?? 0,
           cooling: live.cooling ?? false,
@@ -164,7 +179,40 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ 
       .sort((a, b) => Number(b.connected) - Number(a.connected));
   }, [providers, providerSearch, providerFilter]);
 
+  const connectedApiProviders = useMemo(
+    () => mergedApiProviders.filter((p) => p.connected),
+    [mergedApiProviders]
+  );
+
   const handleOpenManageProvider = (cat: ApiProviderCatalogItem) => setManageProvider(cat);
+
+  const handleMoveApiKey = async (
+    providerId: string,
+    providerName: string,
+    hasPrimaryKey: boolean,
+    extraKeys: GatewayProviderExtraKey[],
+    index: number,
+    delta: -1 | 1
+  ) => {
+    try {
+      if (delta === -1 && index === 0 && hasPrimaryKey) {
+        await promoteProviderKey(config, providerId, extraKeys[0].id);
+        await onRefreshAll();
+        setNotice(`Promoted ${extraKeys[0].label || 'key'} to #1 Primary for ${providerName}.`);
+        return;
+      }
+      const target = index + delta;
+      if (target < 0 || target >= extraKeys.length) return;
+      const ids = extraKeys.map((k) => k.id);
+      const [moved] = ids.splice(index, 1);
+      ids.splice(target, 0, moved);
+      await reorderAccounts(config, providerId, ids);
+      await onRefreshAll();
+      setNotice(`API key priority order updated for ${providerName}.`);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Failed to reorder API keys.');
+    }
+  };
 
   const handleMoveAccount = async (
     providerId: string,
@@ -511,10 +559,10 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold text-[var(--text-primary)] m-0">
-                API-Key Providers ({mergedApiProviders.filter((p) => p.connected).length} connected / {API_PROVIDER_CATALOG.length} supported)
+                API-Key Providers ({providers.filter((p) => p.connected).length} connected / {API_PROVIDER_CATALOG.length} supported)
               </h2>
               <p className="text-xs text-[var(--text-muted)] mt-0.5 m-0">
-                Connect API keys directly to GET/POST /gateway/providers/:id/connect with AES-256-GCM storage.
+                AES-256-GCM encrypted keys with multi-key failover & priority ordering (same rotation engine as OAuth).
               </p>
             </div>
 
@@ -548,6 +596,243 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ 
             </div>
           </div>
 
+          {/* Connected API-Key Provider Cards (with live keys & priority ordering) */}
+          {connectedApiProviders.length > 0 && providerFilter !== 'available' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {connectedApiProviders.map((item) => {
+                const totalKeys = (item.has_primary_key ? 1 : 0) + item.extra_keys.length;
+                return (
+                  <div
+                    key={`card-${item.catalog.id}`}
+                    className="p-4 rounded-[var(--radius-base)] border border-emerald-500/25 bg-[var(--bg-surface)] flex flex-col justify-between gap-3"
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <div className="w-7 h-7 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0 mt-0.5">
+                            <ProviderIcon value={item.catalog.id} size={15} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                              {item.catalog.name}
+                            </div>
+                            <div className="text-[11px] font-mono text-[var(--text-muted)] flex items-center gap-1.5 flex-wrap">
+                              <span>{item.catalog.alias}/*</span>
+                              <span>·</span>
+                              <span className="tabular-nums">{item.synced_count} models</span>
+                              {item.latency_ms !== undefined && item.latency_ms !== null && (
+                                <>
+                                  <span>·</span>
+                                  <span className="tabular-nums">{item.latency_ms}ms</span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        <span
+                          className={`text-[11px] font-mono shrink-0 px-1.5 py-0.5 rounded ${
+                            !item.enabled
+                              ? 'bg-[var(--bg-canvas)] text-[var(--text-muted)]'
+                              : item.cooling
+                              ? 'bg-amber-500/15 text-amber-400'
+                              : 'bg-emerald-500/15 text-emerald-400'
+                          }`}
+                        >
+                          {!item.enabled ? 'Paused' : item.cooling ? 'Cooling' : 'Connected'}
+                        </span>
+                      </div>
+
+                      {item.base_url && (
+                        <div className="text-[10px] font-mono text-[var(--text-muted)] truncate px-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
+                          {item.base_url}
+                        </div>
+                      )}
+
+                      {/* Connected Keys List with Up/Down Priority Ordering */}
+                      <div className="pt-2 space-y-1.5 border-t border-[var(--border-subtle)]">
+                        <div className="flex items-center justify-between text-[10px] font-mono text-[var(--text-muted)]">
+                          <span>
+                            {totalKeys > 0 ? `${totalKeys} API key${totalKeys > 1 ? 's' : ''}` : 'Local server (no key)'}
+                          </span>
+                          {totalKeys > 1 && <span>Priority order</span>}
+                        </div>
+
+                        {item.has_primary_key && (
+                          <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)] text-xs">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="text-[10px] font-mono font-semibold text-emerald-400 shrink-0">#1</span>
+                              <KeyRound className="w-3 h-3 text-emerald-400 shrink-0" />
+                              <span className="font-mono text-[var(--text-primary)] truncate">
+                                Primary {item.primary_key_hint || ''}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {item.extra_keys.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleMoveApiKey(
+                                      item.catalog.id,
+                                      item.catalog.name,
+                                      item.has_primary_key,
+                                      item.extra_keys,
+                                      0,
+                                      -1
+                                    )
+                                  }
+                                  title="Swap with #2 key"
+                                  className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                                >
+                                  <ArrowDown className="w-3 h-3" />
+                                </button>
+                              )}
+                              <span className="text-[10px] font-mono text-emerald-400">active</span>
+                            </div>
+                          </div>
+                        )}
+
+                        {item.extra_keys.map((k, kIdx) => {
+                          const rank = (item.has_primary_key ? 2 : 1) + kIdx;
+                          const isCooling = Boolean(k.cooling_until && k.cooling_until * 1000 > Date.now());
+                          return (
+                            <div
+                              key={k.id}
+                              className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)]/70 border border-[var(--border-subtle)] text-xs"
+                            >
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="text-[10px] font-mono text-[var(--text-muted)] shrink-0">
+                                  #{rank}
+                                </span>
+                                <span
+                                  className={`font-mono truncate ${
+                                    k.enabled ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)] line-through'
+                                  }`}
+                                >
+                                  {k.label || k.id}
+                                </span>
+                                {isCooling && (
+                                  <span className="text-[10px] font-mono text-amber-400 shrink-0">cooling</span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {(item.has_primary_key || kIdx > 0) && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleMoveApiKey(
+                                        item.catalog.id,
+                                        item.catalog.name,
+                                        item.has_primary_key,
+                                        item.extra_keys,
+                                        kIdx,
+                                        -1
+                                      )
+                                    }
+                                    title={kIdx === 0 && item.has_primary_key ? 'Promote to #1 Primary' : 'Higher priority'}
+                                    className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                                  >
+                                    <ArrowUp className="w-3 h-3" />
+                                  </button>
+                                )}
+                                {kIdx < item.extra_keys.length - 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleMoveApiKey(
+                                        item.catalog.id,
+                                        item.catalog.name,
+                                        item.has_primary_key,
+                                        item.extra_keys,
+                                        kIdx,
+                                        1
+                                      )
+                                    }
+                                    title="Lower priority"
+                                    className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                                  >
+                                    <ArrowDown className="w-3 h-3" />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await toggleAccount(config, item.catalog.id, k.id, !k.enabled);
+                                    await onRefreshAll();
+                                  }}
+                                  className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                                >
+                                  {k.enabled ? 'Pause' : 'Resume'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await deleteAccount(config, item.catalog.id, k.id);
+                                    await onRefreshAll();
+                                  }}
+                                  title="Remove key"
+                                  className="text-[var(--text-muted)] hover:text-red-400"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenManageProvider(item.catalog)}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors whitespace-nowrap"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add Key / Models</span>
+                      </button>
+                      <button
+                        type="button"
+                        title="Sync models"
+                        onClick={async () => {
+                          await syncProviderModels(config, item.catalog.id);
+                          await onRefreshAll();
+                          setNotice(`Synced models for ${item.catalog.name}.`);
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await toggleProvider(config, item.catalog.id, !item.enabled);
+                          await onRefreshAll();
+                        }}
+                        className="px-2 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+                      >
+                        {item.enabled ? 'Pause' : 'Enable'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await disconnectProvider(config, item.catalog.id);
+                          await onRefreshAll();
+                          setNotice(`Disconnected ${item.catalog.name}.`);
+                        }}
+                        title="Disconnect provider"
+                        className="p-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-red-400 hover:border-red-500/30 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Directory Table (All / Available / Connected overview) */}
+          {providerFilter !== 'connected' && (
           <div className="rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
             <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
               <table className="w-full text-left border-collapse text-xs">
@@ -555,13 +840,16 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ 
                   <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] bg-[var(--bg-canvas)]/60">
                     <th className="px-4 py-2.5 font-medium">Provider</th>
                     <th className="px-4 py-2.5 font-medium">Alias</th>
+                    <th className="px-4 py-2.5 font-medium">Keys</th>
                     <th className="px-4 py-2.5 font-medium">Status</th>
                     <th className="px-4 py-2.5 font-medium text-right">Models</th>
                     <th className="px-4 py-2.5 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {mergedApiProviders.map((item) => (
+                  {mergedApiProviders.map((item) => {
+                    const totalKeys = (item.has_primary_key ? 1 : 0) + item.extra_keys.length;
+                    return (
                     <tr
                       key={item.catalog.id}
                       className="border-b last:border-b-0 border-[var(--border-subtle)] hover:bg-[var(--bg-hover)]/40"
@@ -586,6 +874,27 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ 
                       <td className="px-4 py-2.5 font-mono text-[var(--text-secondary)]">
                         {item.catalog.alias}/*
                       </td>
+                      <td className="px-4 py-2.5 font-mono text-[11px]">
+                        {item.connected ? (
+                          totalKeys > 0 ? (
+                            <span className="inline-flex items-center gap-1 text-[var(--text-secondary)]">
+                              <KeyRound className="w-3 h-3 text-emerald-400" />
+                              <span>
+                                {item.primary_key_hint || `${totalKeys} key`}
+                                {item.extra_keys.length > 0 && item.has_primary_key
+                                  ? ` (+${item.extra_keys.length})`
+                                  : !item.has_primary_key
+                                  ? ` (${totalKeys})`
+                                  : ''}
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="text-[var(--text-muted)]">Local</span>
+                          )
+                        ) : (
+                          <span className="text-[var(--text-muted)]">—</span>
+                        )}
+                      </td>
                       <td className="px-4 py-2.5 font-mono">
                         {item.connected ? (
                           <span
@@ -595,6 +904,9 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ 
                           >
                             {item.enabled ? 'Connected' : 'Paused'}
                             {item.cooling ? ' · Cooling' : ''}
+                            {item.latency_ms !== undefined && item.latency_ms !== null
+                              ? ` · ${item.latency_ms}ms`
+                              : ''}
                           </span>
                         ) : (
                           <span className="text-[var(--text-muted)]">Not connected</span>
@@ -676,11 +988,19 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ 
                         )}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           </div>
+          )}
+
+          {providerFilter === 'connected' && connectedApiProviders.length === 0 && (
+            <div className="p-6 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-center text-xs text-[var(--text-muted)]">
+              No connected API-key providers match your filter.
+            </div>
+          )}
         </section>
       </div>
 

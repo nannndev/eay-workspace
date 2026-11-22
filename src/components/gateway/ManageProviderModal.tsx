@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useGateway } from '../../hooks/useGatewayConnection';
+import { useProviders } from '../../hooks/gatewayQueries';
 import {
+  ArrowDown,
+  ArrowUp,
+  KeyRound,
   Trash2,
   X,
 } from 'lucide-react';
@@ -10,8 +14,12 @@ import {
 import {
   addProviderCustomModel,
   addProviderExtraKey,
+  deleteAccount,
   deleteProviderCustomModel,
   getProviderModels,
+  promoteProviderKey,
+  reorderAccounts,
+  toggleAccount,
 } from '../../lib/gatewayClient';
 import {
   ApiProviderCatalogItem,
@@ -30,12 +38,42 @@ export const ManageProviderModal: React.FC<{
   onNotice: (msg: string) => void;
 }> = ({ provider: manageProvider, onClose, onNotice: setNotice }) => {
   const { config, health, refresh: onRefreshAll } = useGateway();
+  const { data: providers = [] } = useProviders();
+  const liveProvider = providers.find((p) => p.id === manageProvider.id);
+  const extraKeys = liveProvider?.extra_keys || [];
+  const hasPrimaryKey = liveProvider?.has_primary_key ?? (Boolean(liveProvider?.connected) && !manageProvider.noKeyRequired);
   const isConnected = health.status === 'ok';
   const [manageModels, setManageModels] = useState<GatewayProviderModels | null>(null);
   const [loadingManageModels, setLoadingManageModels] = useState(false);
   const [extraKeyVal, setExtraKeyVal] = useState('');
   const [extraKeyLabel, setExtraKeyLabel] = useState('');
   const [customModelId, setCustomModelId] = useState('');
+  const [reorderingKey, setReorderingKey] = useState(false);
+
+  const handleMoveExtraKey = async (index: number, delta: -1 | 1) => {
+    if (reorderingKey) return;
+    setReorderingKey(true);
+    try {
+      if (delta === -1 && index === 0 && hasPrimaryKey) {
+        await promoteProviderKey(config, manageProvider.id, extraKeys[0].id);
+        await onRefreshAll();
+        setNotice(`Promoted ${extraKeys[0].label || 'key'} to #1 Primary for ${manageProvider.name}.`);
+        return;
+      }
+      const target = index + delta;
+      if (target < 0 || target >= extraKeys.length) return;
+      const ids = extraKeys.map((k) => k.id);
+      const [moved] = ids.splice(index, 1);
+      ids.splice(target, 0, moved);
+      await reorderAccounts(config, manageProvider.id, ids);
+      await onRefreshAll();
+      setNotice(`Updated key priority order for ${manageProvider.name}.`);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Failed to reorder API keys.');
+    } finally {
+      setReorderingKey(false);
+    }
+  };
 
   useEffect(() => {
     if (!isConnected) return;
@@ -65,7 +103,7 @@ export const ManageProviderModal: React.FC<{
           Manage {manageProvider.name} ({manageProvider.alias}/*)
         </div>
         <div className="text-[11px] font-mono text-[var(--text-muted)]">
-          Extra API keys & custom model IDs
+          API keys, failover priority & custom model IDs
         </div>
       </div>
       <button
@@ -78,6 +116,132 @@ export const ManageProviderModal: React.FC<{
     </div>
 
     <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
+      {/* Connected API Keys & Priority Order */}
+      {(hasPrimaryKey || extraKeys.length > 0) && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <div className="font-semibold text-[var(--text-primary)]">
+              Connected API Keys ({(hasPrimaryKey ? 1 : 0) + extraKeys.length})
+            </div>
+            <span className="text-[10px] font-mono text-[var(--text-muted)]">
+              Tried top-to-bottom on failover
+            </span>
+          </div>
+          <div className="space-y-1.5">
+            {hasPrimaryKey && (
+              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-mono text-[10px] font-semibold shrink-0">
+                    #1
+                  </span>
+                  <KeyRound className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="font-mono text-[var(--text-primary)] truncate">
+                      Primary {liveProvider?.primary_key_hint ? `(${liveProvider.primary_key_hint})` : ''}
+                    </div>
+                    {liveProvider?.cooling && (
+                      <div className="text-[10px] text-amber-400 font-mono">Cooling down</div>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {extraKeys.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={reorderingKey}
+                      onClick={() => handleMoveExtraKey(0, -1)}
+                      title="Swap with #2 key"
+                      aria-label="Move Primary key down"
+                      className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  <span className="text-[10px] font-mono text-emerald-400 px-1.5 py-0.5 rounded bg-emerald-500/10">
+                    Primary
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {extraKeys.map((k, idx) => {
+              const rank = (hasPrimaryKey ? 2 : 1) + idx;
+              const isCooling = Boolean(k.cooling_until && k.cooling_until * 1000 > Date.now());
+              return (
+                <div
+                  key={k.id}
+                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-secondary)] font-mono text-[10px] shrink-0">
+                      #{rank}
+                    </span>
+                    <div className="min-w-0">
+                      <div className={`font-mono truncate ${k.enabled ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)] line-through'}`}>
+                        {k.label || k.id}
+                      </div>
+                      {(isCooling || k.last_error) && (
+                        <div className="text-[10px] font-mono text-amber-400 truncate">
+                          {isCooling ? 'Cooling down' : k.last_error}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {(hasPrimaryKey || idx > 0) && (
+                      <button
+                        type="button"
+                        disabled={reorderingKey}
+                        onClick={() => handleMoveExtraKey(idx, -1)}
+                        title={idx === 0 && hasPrimaryKey ? 'Promote to #1 Primary' : 'Higher priority'}
+                        aria-label={`Move key ${k.label || k.id} up`}
+                        className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {idx < extraKeys.length - 1 && (
+                      <button
+                        type="button"
+                        disabled={reorderingKey}
+                        onClick={() => handleMoveExtraKey(idx, 1)}
+                        title="Lower priority"
+                        aria-label={`Move key ${k.label || k.id} down`}
+                        className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await toggleAccount(config, manageProvider.id, k.id, !k.enabled);
+                        await onRefreshAll();
+                      }}
+                      className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] px-1"
+                    >
+                      {k.enabled ? 'Pause' : 'Resume'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await deleteAccount(config, manageProvider.id, k.id);
+                        await onRefreshAll();
+                        setNotice(`Removed key ${k.label || k.id}.`);
+                      }}
+                      aria-label={`Remove key ${k.label || k.id}`}
+                      className="p-1 text-[var(--text-muted)] hover:text-red-400"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Add Extra Key for Round-Robin / Failover */}
       <div className="space-y-2.5">
         <div className="font-semibold text-[var(--text-primary)]">

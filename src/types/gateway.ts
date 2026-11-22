@@ -121,18 +121,32 @@ export interface GatewayMcpServer {
   env?: Record<string, string>;
 }
 
+export interface GatewayProviderExtraKey {
+  id: string;
+  label?: string | null;
+  enabled: boolean;
+  last_error?: string | null;
+  cooling_until?: number | null;
+}
+
 export interface GatewayProvider {
   id: string;
   alias?: string;
   name?: string;
   connected: boolean;
   enabled: boolean;
+  needs_key?: boolean;
+  has_primary_key?: boolean;
+  primary_key_hint?: string | null;
+  extra_keys?: GatewayProviderExtraKey[];
   base_url?: string;
+  default_base_url?: string;
   models?: string[];
   custom_models?: string[];
   seed_models?: string[];
   synced_count?: number;
   models_synced_at?: number;
+  verified_at?: number;
   cooling?: boolean;
   latency_ms?: number;
   error?: string | null;

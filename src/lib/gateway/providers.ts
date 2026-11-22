@@ -79,6 +79,21 @@ export async function addProviderExtraKey(
   });
 }
 
+export async function promoteProviderKey(
+  config: GatewayConfig,
+  providerId: string,
+  keyId: string
+): Promise<void> {
+  await gwFetch(
+    config,
+    `/gateway/providers/${encodeURIComponent(providerId)}/keys/${encodeURIComponent(keyId)}/promote`,
+    {
+      method: 'POST',
+      body: '{}',
+    }
+  );
+}
+
 export async function getProviderModels(
   config: GatewayConfig,
   providerId: string

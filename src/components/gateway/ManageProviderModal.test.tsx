@@ -70,4 +70,40 @@ describe('ManageProviderModal', () => {
     await userEvent.click(close!);
     expect(closed).toBe(true);
   });
+
+  it('displays connected API keys and promotes an extra key to primary', async () => {
+    const calls = mockGateway({
+      'GET /gateway/providers': {
+        body: {
+          providers: [
+            {
+              id: 'deepseek',
+              alias: 'ds',
+              name: 'DeepSeek',
+              connected: true,
+              enabled: true,
+              has_primary_key: true,
+              primary_key_hint: '…1111',
+              extra_keys: [
+                { id: 'deepseek:k2', label: 'team-b', enabled: true },
+                { id: 'deepseek:k3', label: 'team-c', enabled: true },
+              ],
+            },
+          ],
+        },
+      },
+      'GET /gateway/providers/deepseek/models': { body: { custom_models: [] } },
+      'POST /gateway/providers/deepseek/keys/deepseek%3Ak2/promote': { body: { id: 'deepseek', connected: true } },
+    });
+
+    renderWithGateway(<ManageProviderModal provider={deepseek} onClose={() => {}} onNotice={() => {}} />);
+    expect(await screen.findByText('Primary (…1111)')).toBeTruthy();
+    expect(screen.getByText('team-b')).toBeTruthy();
+    expect(screen.getByText('team-c')).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Move key team-b up' }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === 'POST' && c.path.endsWith('/keys/deepseek%3Ak2/promote'))).toBe(true)
+    );
+  });
 });
