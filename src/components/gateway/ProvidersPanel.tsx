@@ -536,6 +536,27 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ 
                       <LogIn className="w-3.5 h-3.5" />
                       <span>{providerAccounts.length > 0 ? 'Add Account' : 'Sign In'}</span>
                     </button>
+                    {providerAccounts.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await syncProviderModels(config, cat.id);
+                            await onRefreshAll();
+                            setNotice(`Synced models across all ${cat.name} accounts.`);
+                          } catch (err) {
+                            setNotice(
+                              err instanceof Error ? err.message : `Failed to sync ${cat.name} models.`
+                            );
+                          }
+                        }}
+                        title={`Sync live models across all linked ${cat.name} accounts`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors whitespace-nowrap"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>Sync</span>
+                      </button>
+                    )}
                     {cat.supportsImport && (
                       <button
                         type="button"
