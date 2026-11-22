@@ -39,6 +39,39 @@ export type SurfacePattern = 'none' | 'dots' | 'grid' | 'mesh' | 'aurora' | 'sca
 export type FontScale = 'sm' | 'md' | 'lg';
 export type ChatWidth = 'narrow' | 'standard' | 'wide';
 export type MotionPreset = 'fluid' | 'snappy' | 'reduced';
+export type SnapshotLayout = 'popover' | 'rail' | 'inline' | 'top';
+
+export const SNAPSHOT_LAYOUT_OPTIONS: Array<{
+  id: SnapshotLayout;
+  label: string;
+  shortLabel: string;
+  desc: string;
+}> = [
+  {
+    id: 'popover',
+    label: 'Compact Popover',
+    shortLabel: 'Popover',
+    desc: 'Zero extra bar height. Compact History trigger in the utility bar with dropdown timeline.',
+  },
+  {
+    id: 'rail',
+    label: 'Side Timeline Rail',
+    shortLabel: 'Side Rail',
+    desc: 'Slim 30px vertical checkpoint rail pinned to the right edge of the chat area.',
+  },
+  {
+    id: 'inline',
+    label: 'Inline Mini-Scrubber',
+    shortLabel: 'Inline',
+    desc: 'Short slider tucked directly into the top mode bar so everything fits on one row.',
+  },
+  {
+    id: 'top',
+    label: 'Classic Top Bar',
+    shortLabel: 'Top Bar',
+    desc: 'Full-width horizontal snapshot scrubber bar pinned above the message stream.',
+  },
+];
 export type ThemeTransitionPattern =
   | 'random'
   | 'iris-grid'
@@ -73,6 +106,7 @@ export interface AppearancePreferences {
   motionPreset: MotionPreset;
   themeTransition: ThemeTransitionPattern;
   terminalScanlines: boolean;
+  snapshotLayout: SnapshotLayout;
 }
 
 export const DEFAULT_APPEARANCE: AppearancePreferences = {
@@ -88,6 +122,7 @@ export const DEFAULT_APPEARANCE: AppearancePreferences = {
   motionPreset: 'fluid',
   themeTransition: 'random',
   terminalScanlines: true,
+  snapshotLayout: 'popover',
 };
 
 export interface ThemeSyntaxPalette {

@@ -433,6 +433,10 @@ export default function App() {
                   selectProject(projectId);
                   newSession(activeSession?.mode || 'vibe', { projectId });
                 }}
+                onForkSession={(sessionId) => {
+                  const branchId = ws.forkSession(sessionId);
+                  if (branchId) openSession(branchId);
+                }}
                 onRenameSession={ws.renameSession}
                 onDeleteSession={(id) => {
                   const next = ws.deleteSession(id, activeProjectId);
@@ -509,11 +513,28 @@ export default function App() {
                     ) : (
                 <WorkspaceView
                   session={activeSession}
+                  allSessions={ws.sessions}
+                  projectName={activeProject?.name ?? null}
                   appearance={appearance}
+                  onUpdateAppearance={theme.updateAppearance}
                   showCanvas={showCanvas}
                   onToggleCanvas={setShowCanvas}
                   onUpdateSession={updateActiveSession}
                   onUpdateSessionById={ws.updateSessionById}
+                  onSelectSession={(sessionId) => {
+                    const target = ws.sessions.find((s) => s.id === sessionId);
+                    if (target) setActiveProjectId(target.projectId);
+                    selectSession(sessionId);
+                  }}
+                  onForkSession={(opts) => {
+                    const branchId = ws.forkSession(activeSession.id, opts);
+                    if (branchId) openSession(branchId);
+                  }}
+                  onImportJsonSession={(imported) => {
+                    const nextId = ws.importJsonSession(imported);
+                    setActiveProjectId(imported.projectId);
+                    openSession(nextId);
+                  }}
                   chatStream={chatStream}
                   onOpenGatewaySettings={() => setNavSection('gateway')}
                   pendingPrompt={pendingPrompt}

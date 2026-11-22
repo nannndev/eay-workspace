@@ -6,12 +6,16 @@ import {
   ChevronRight,
   Code2,
   Compass,
+  Copy,
   Database,
   Eye,
   EyeOff,
+  FileJson,
+  FileText,
   Folder,
   FolderOpen,
   FolderPlus,
+  GitBranch,
   GripVertical,
   Loader2,
   MessageSquare,
@@ -40,6 +44,13 @@ import {
 } from '../../types/gateway';
 import { EayLogo } from '../EayLogo';
 import { MODE_SHORT } from './modes';
+import { useContextMenu } from '../ui/ContextMenuProvider';
+import {
+  buildExportFilename,
+  downloadTextFile,
+  formatSessionAsJson,
+  formatSessionAsMarkdown,
+} from '../../lib/sessionExport';
 
 interface AppSidebarProps {
   navSection: NavSection;
@@ -61,6 +72,7 @@ interface AppSidebarProps {
   onSelectProject: (id: string | null) => void;
   onSelectSession: (projectId: string | null, sessionId: string) => void;
   onNewSession: (projectId: string | null) => void;
+  onForkSession?: (sessionId: string) => void;
   onRenameSession: (id: string, title: string) => void;
   onDeleteSession: (id: string) => void;
   onOpenGatewaySession: (summary: GatewaySessionSummary) => void;
@@ -210,6 +222,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
     subagentTree = [],
     activeRunsBySession = {},
   } = props;
+  const { openContextMenu } = useContextMenu();
   const [query, setQuery] = useState('');
   const [source, setSource] = useState<'local' | 'gateway'>('local');
   const [filterMode, setFilterMode] = useState<'all' | 'active' | 'hidden'>('all');
@@ -882,10 +895,107 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
                                 SESSION_MODE_META[sess.mode as WorkspaceMode] ||
                                 SESSION_MODE_META.general;
                               const ModeIcon = modeMeta.icon;
+                              const isBranch = Boolean(sess.parentSessionId);
+                              const branchCount = props.sessions.filter(
+                                (child) => child.parentSessionId === sess.id
+                              ).length;
+
+                              const handleSessionContextMenu = (ev: React.MouseEvent) => {
+                                openContextMenu(ev, {
+                                  title: sess.title,
+                                  subtitle: `${MODE_SHORT[sess.mode as WorkspaceMode]} · ${sess.messages.length} msgs`,
+                                  headerIcon: isBranch ? (
+                                    <GitBranch className="w-3.5 h-3.5 text-[var(--accent)]" />
+                                  ) : (
+                                    <ModeIcon
+                                      className="w-3.5 h-3.5"
+                                      style={{ color: modeMeta.color }}
+                                    />
+                                  ),
+                                  items: [
+                                    {
+                                      id: 'sess-open',
+                                      label: 'Open Chat',
+                                      icon: <MessageSquare className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+                                      onSelect: () => props.onSelectSession(group.id, sess.id),
+                                    },
+                                    ...(props.onForkSession
+                                      ? [
+                                          {
+                                            id: 'sess-fork',
+                                            label: 'Branch / Fork Session',
+                                            disabled: sess.messages.length === 0,
+                                            icon: <GitBranch className="w-3.5 h-3.5 text-[var(--accent)]" />,
+                                            onSelect: () => props.onForkSession?.(sess.id),
+                                          },
+                                        ]
+                                      : []),
+                                    { type: 'separator', id: 'sep-sess-export' },
+                                    {
+                                      id: 'sess-export-md',
+                                      label: 'Export as Markdown (.md)',
+                                      disabled: sess.messages.length === 0,
+                                      icon: <FileText className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+                                      onSelect: () => {
+                                        const md = formatSessionAsMarkdown(sess, {
+                                          projectName: group.project?.name,
+                                        });
+                                        downloadTextFile(
+                                          buildExportFilename(sess.title, 'md'),
+                                          md,
+                                          'text/markdown;charset=utf-8'
+                                        );
+                                      },
+                                    },
+                                    {
+                                      id: 'sess-export-json',
+                                      label: 'Export as JSON (.json)',
+                                      disabled: sess.messages.length === 0,
+                                      icon: <FileJson className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+                                      onSelect: () => {
+                                        const json = formatSessionAsJson(sess, {
+                                          projectName: group.project?.name,
+                                        });
+                                        downloadTextFile(
+                                          buildExportFilename(sess.title, 'json'),
+                                          json,
+                                          'application/json;charset=utf-8'
+                                        );
+                                      },
+                                    },
+                                    { type: 'separator', id: 'sep-sess-manage' },
+                                    {
+                                      id: 'sess-rename',
+                                      label: 'Rename Chat',
+                                      icon: <Pencil className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+                                      onSelect: () => setRenaming({ key, value: sess.title }),
+                                    },
+                                    {
+                                      id: 'sess-copy-title',
+                                      label: 'Copy Title',
+                                      icon: <Copy className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+                                      onSelect: () => {
+                                        void navigator.clipboard?.writeText(sess.title).catch(() => {});
+                                      },
+                                    },
+                                    {
+                                      id: 'sess-delete',
+                                      label: 'Delete Chat',
+                                      danger: true,
+                                      icon: <Trash2 className="w-3.5 h-3.5" />,
+                                      onSelect: () => props.onDeleteSession(sess.id),
+                                    },
+                                  ],
+                                });
+                              };
+
                               return (
                                 <div
                                   key={sess.id}
+                                  onContextMenu={handleSessionContextMenu}
                                   className={`group relative flex items-center gap-1.5 px-2 py-1.5 rounded-[var(--radius-sm)] transition-colors ${
+                                    isBranch ? 'ml-2.5' : ''
+                                  } ${
                                     isSelected
                                       ? 'text-[var(--text-primary)]'
                                       : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]/80 hover:text-[var(--text-primary)]'
@@ -910,12 +1020,25 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
                                       type="button"
                                       onClick={() => props.onSelectSession(group.id, sess.id)}
                                       onDoubleClick={() => setRenaming({ key, value: sess.title })}
+                                      title={
+                                        isBranch
+                                          ? `Branched from ${sess.parentSessionTitle || 'parent thread'}${
+                                              typeof sess.forkedAtMessageCount === 'number'
+                                                ? ` at message #${sess.forkedAtMessageCount}`
+                                                : ''
+                                            }`
+                                          : sess.title
+                                      }
                                       className="relative z-10 flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer"
                                     >
-                                      <ModeIcon
-                                        className="w-3 h-3 shrink-0"
-                                        style={{ color: modeMeta.color }}
-                                      />
+                                      {isBranch ? (
+                                        <GitBranch className="w-3 h-3 shrink-0 text-[var(--accent)]" />
+                                      ) : (
+                                        <ModeIcon
+                                          className="w-3 h-3 shrink-0"
+                                          style={{ color: modeMeta.color }}
+                                        />
+                                      )}
                                       <div className="flex-1 min-w-0">
                                         <div
                                           className={`text-[11.5px] truncate leading-tight ${
@@ -924,8 +1047,19 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
                                         >
                                           {sess.title}
                                         </div>
-                                        <div className="text-[9.5px] font-mono text-[var(--text-muted)] truncate leading-tight mt-px">
-                                          {MODE_SHORT[sess.mode as WorkspaceMode]} · {sess.model}
+                                        <div className="text-[9.5px] font-mono text-[var(--text-muted)] truncate leading-tight mt-px flex items-center gap-1">
+                                          <span className="truncate">
+                                            {MODE_SHORT[sess.mode as WorkspaceMode]} · {sess.model}
+                                          </span>
+                                          {branchCount > 0 && (
+                                            <span
+                                              className="inline-flex items-center gap-0.5 text-[var(--accent)] shrink-0"
+                                              title={`${branchCount} child branch${branchCount === 1 ? '' : 'es'}`}
+                                            >
+                                              <GitBranch className="w-2.5 h-2.5" />
+                                              {branchCount}
+                                            </span>
+                                          )}
                                         </div>
                                       </div>
                                       {status.kind !== 'idle' && (

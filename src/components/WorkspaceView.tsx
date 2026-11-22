@@ -8,7 +8,6 @@ import {
   Code2,
   Compass,
   Copy,
-  Download,
   MessageSquare,
   PenLine,
   ShieldAlert,
@@ -32,9 +31,15 @@ import {
 import { approvalRemainingSeconds, isApprovalActive } from '../lib/approvalTimer';
 import { ChatStreamController, useChatStream } from '../hooks/useChatStream';
 import { MessageList } from './workspace/MessageList';
-import { sanitizeAssistantOutput } from '../lib/sanitizeAssistantOutput';
+import { ChatBranchExportControls } from './workspace/ChatBranchExportControls';
 import { Composer } from './workspace/Composer';
-import { SessionScrubberBar } from './SessionScrubberBar';
+import {
+  SessionScrubberBar,
+  SessionSnapshotProps,
+  SessionSnapshotRail,
+  SessionSnapshotStatusBanner,
+  SessionSnapshotUtilityControl,
+} from './SessionScrubberBar';
 import { ProjectWorkspaceFilesController } from '../hooks/useProjectWorkspaceFiles';
 import { detectLanguage } from '../lib/codeHighlighter';
 import { renderFileIcon } from '../lib/fileIcons';
@@ -60,7 +65,10 @@ const IntegratedTerminalDrawer = lazy(() =>
 
 interface WorkspaceViewProps {
   session: WorkspaceSession;
+  allSessions?: WorkspaceSession[];
+  projectName?: string | null;
   appearance: AppearancePreferences;
+  onUpdateAppearance?: (patch: Partial<AppearancePreferences>) => void;
   showCanvas: boolean;
   onToggleCanvas: (open: boolean) => void;
   onUpdateSession: (updater: (prev: WorkspaceSession) => WorkspaceSession) => void;
@@ -68,6 +76,9 @@ interface WorkspaceViewProps {
     sessionId: string,
     updater: (prev: WorkspaceSession) => WorkspaceSession
   ) => void;
+  onSelectSession?: (sessionId: string) => void;
+  onForkSession?: (options?: { upToMessageId?: string | null; upToCount?: number }) => void;
+  onImportJsonSession?: (imported: WorkspaceSession) => void;
   chatStream?: ChatStreamController;
   onOpenGatewaySettings: () => void;
   pendingPrompt?: { id: number; prompt: string } | null;
@@ -79,11 +90,17 @@ interface WorkspaceViewProps {
 
 export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
   session,
+  allSessions = [],
+  projectName,
   appearance,
+  onUpdateAppearance,
   showCanvas,
   onToggleCanvas,
   onUpdateSession,
   onUpdateSessionById,
+  onSelectSession,
+  onForkSession,
+  onImportJsonSession,
   chatStream,
   onOpenGatewaySettings,
   pendingPrompt,
@@ -401,40 +418,17 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
     return { prompt, completion, total };
   }, [session.messages]);
 
-  const handleExportMarkdown = () => {
-    const lines: string[] = [
-      `# ${session.title || 'Eay Workspace Chat'}`,
-      '',
-      `- **Mode**: ${session.mode}`,
-      `- **Model**: \`${session.model}\``,
-      ...(session.skills.length > 0 ? [`- **Skills**: ${session.skills.join(', ')}`] : []),
-      ...(sessionTokenStats.total > 0
-        ? [`- **Tokens**: ${sessionTokenStats.total.toLocaleString()}`]
-        : []),
-      '',
-      '---',
-      '',
-    ];
-    for (const m of session.messages) {
-      const heading =
-        m.role === 'user' ? '## User' : `## Assistant (\`${m.model || session.model}\`)`;
-      const body =
-        m.role === 'assistant' && m.content ? sanitizeAssistantOutput(m.content) : m.content;
-      lines.push(heading, '', body || (m.error ? `> Error: ${m.error}` : ''), '', '---', '');
+  const branchesByMessageId = useMemo(() => {
+    const map = new Map<string, WorkspaceSession[]>();
+    for (const s of allSessions) {
+      if (s.parentSessionId === session.id && s.forkedFromMessageId) {
+        const list = map.get(s.forkedFromMessageId) || [];
+        list.push(s);
+        map.set(s.forkedFromMessageId, list);
+      }
     }
-    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    const slug = (session.title || 'chat')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '')
-      .slice(0, 40);
-    a.download = `${slug || 'chat'}.md`;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
+    return map;
+  }, [allSessions, session.id]);
 
   // Optional local preview demo when gateway is offline so users can evaluate the UI flow
   const handleRunLocalCanvasDemo = () => {
@@ -1004,11 +998,11 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
             })}
           </div>
 
-          <div className="flex items-center gap-2 font-mono text-[10.5px] text-[var(--text-muted)]">
+          <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-[var(--text-muted)]">
             {sessionTokenStats.total > 0 && (
               <span
                 title={`Prompt: ${sessionTokenStats.prompt.toLocaleString()} · Completion: ${sessionTokenStats.completion.toLocaleString()}`}
-                className="px-2 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] tabular-nums"
+                className="px-2 py-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] tabular-nums"
               >
                 {sessionTokenStats.total >= 1000
                   ? `${(sessionTokenStats.total / 1000).toFixed(1)}K`
@@ -1016,62 +1010,140 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
                 tok
               </span>
             )}
-            {session.messages.length > 0 && (
-              <button
-                type="button"
-                onClick={handleExportMarkdown}
-                title="Export conversation transcript as Markdown (.md)"
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
-              >
-                <Download className="w-3 h-3" />
-                <span>Export .md</span>
-              </button>
-            )}
+            {(() => {
+              const snapshotLayout = appearance.snapshotLayout || 'popover';
+              if (snapshotLayout !== 'popover' && snapshotLayout !== 'inline') return null;
+              const sharedProps: SessionSnapshotProps = {
+                messages: session.messages,
+                scrubCount,
+                disabled: isStreaming,
+                isTerminal,
+                canUndoRevert: Boolean(undoBuffer && undoBuffer.sessionId === session.id),
+                undoMessageCount: undoBuffer?.messages.length || 0,
+                layout: snapshotLayout,
+                onLayoutChange: onUpdateAppearance
+                  ? (next) => onUpdateAppearance({ snapshotLayout: next })
+                  : undefined,
+                onScrubChange: setScrubCount,
+                onRevertToSnapshot: handleRevertToSnapshot,
+                onBranchFromSnapshot: onForkSession
+                  ? (targetCount) => {
+                      setScrubCount(null);
+                      onForkSession({ upToCount: targetCount });
+                    }
+                  : undefined,
+                onUndoRevert: handleUndoRevert,
+                onDismissUndo: () => setUndoBuffer(null),
+              };
+              return <SessionSnapshotUtilityControl {...sharedProps} />;
+            })()}
+            <ChatBranchExportControls
+              session={session}
+              allSessions={allSessions}
+              projectName={projectName || workspaceFiles?.displayTitle}
+              disabled={isStreaming}
+              onSelectSession={onSelectSession}
+              onForkSession={onForkSession}
+              onImportJsonSession={onImportJsonSession}
+            />
           </div>
         </div>
 
-        {/* Conversation Snapshot Scrubber Slider */}
-        <SessionScrubberBar
-          messages={session.messages}
-          scrubCount={scrubCount}
-          disabled={isStreaming}
-          isTerminal={isTerminal}
-          canUndoRevert={Boolean(undoBuffer && undoBuffer.sessionId === session.id)}
-          undoMessageCount={undoBuffer?.messages.length || 0}
-          onScrubChange={setScrubCount}
-          onRevertToSnapshot={handleRevertToSnapshot}
-          onUndoRevert={handleUndoRevert}
-          onDismissUndo={() => setUndoBuffer(null)}
-        />
+        {/* Snapshot Top Bar (classic) OR slim active-scrub/undo strip (popover/rail/inline) */}
+        {(() => {
+          const snapshotLayout = appearance.snapshotLayout || 'popover';
+          const sharedProps: SessionSnapshotProps = {
+            messages: session.messages,
+            scrubCount,
+            disabled: isStreaming,
+            isTerminal,
+            canUndoRevert: Boolean(undoBuffer && undoBuffer.sessionId === session.id),
+            undoMessageCount: undoBuffer?.messages.length || 0,
+            layout: snapshotLayout,
+            onLayoutChange: onUpdateAppearance
+              ? (next) => onUpdateAppearance({ snapshotLayout: next })
+              : undefined,
+            onScrubChange: setScrubCount,
+            onRevertToSnapshot: handleRevertToSnapshot,
+            onBranchFromSnapshot: onForkSession
+              ? (targetCount) => {
+                  setScrubCount(null);
+                  onForkSession({ upToCount: targetCount });
+                }
+              : undefined,
+            onUndoRevert: handleUndoRevert,
+            onDismissUndo: () => setUndoBuffer(null),
+          };
+          return snapshotLayout === 'top' ? (
+            <SessionScrubberBar {...sharedProps} />
+          ) : (
+            <SessionSnapshotStatusBanner {...sharedProps} />
+          );
+        })()}
 
-        <MessageList
-          session={session}
-          visibleMessages={visibleMessages}
-          isStreaming={isStreaming}
-          isScrubbing={isScrubbing}
-          isTerminal={isTerminal}
-          containerWidthClass={containerWidthClass}
-          activeRunEvents={activeRunEvents}
-          eventsByRunId={eventsByRunId}
-          subagentsByRunId={subagentsByRunId}
-          activeRunApprovals={activeRunApprovals}
-          activeTeam={activeTeam}
-          onAnswerApproval={handleAnswerApproval}
-          onRetryTurn={handleRetryTurn}
-          onEditUserMessage={(id, next) => void handleEditUserMessage(id, next)}
-          onOpenGatewaySettings={onOpenGatewaySettings}
-          messagesEndRef={messagesEndRef}
-          onPickStarter={(prompt) => {
-            setInput(prompt);
-            textareaRef.current?.focus();
-          }}
-          onOpenArtifact={handleOpenArtifact}
-          onPinMessage={handlePinMessageToCanvas}
-          onReadAloud={(text) => setMediaStudio({ open: true, tab: 'tts', text })}
-          onRunLocalDemo={handleRunLocalCanvasDemo}
-          battleUrl={config.battleUrl}
-          gatewayUrl={config.baseUrl}
-        />
+        <div className="flex-1 flex min-h-0 overflow-hidden">
+          <MessageList
+            session={session}
+            visibleMessages={visibleMessages}
+            isStreaming={isStreaming}
+            isScrubbing={isScrubbing}
+            isTerminal={isTerminal}
+            containerWidthClass={containerWidthClass}
+            activeRunEvents={activeRunEvents}
+            eventsByRunId={eventsByRunId}
+            subagentsByRunId={subagentsByRunId}
+            activeRunApprovals={activeRunApprovals}
+            activeTeam={activeTeam}
+            onAnswerApproval={handleAnswerApproval}
+            onRetryTurn={handleRetryTurn}
+            onEditUserMessage={(id, next) => void handleEditUserMessage(id, next)}
+            onBranchFromMessage={
+              onForkSession ? (messageId) => onForkSession({ upToMessageId: messageId }) : undefined
+            }
+            branchesByMessageId={branchesByMessageId}
+            onSelectBranch={onSelectSession}
+            onOpenGatewaySettings={onOpenGatewaySettings}
+            messagesEndRef={messagesEndRef}
+            onPickStarter={(prompt) => {
+              setInput(prompt);
+              textareaRef.current?.focus();
+            }}
+            onOpenArtifact={handleOpenArtifact}
+            onPinMessage={handlePinMessageToCanvas}
+            onReadAloud={(text) => setMediaStudio({ open: true, tab: 'tts', text })}
+            onRunLocalDemo={handleRunLocalCanvasDemo}
+            battleUrl={config.battleUrl}
+            gatewayUrl={config.baseUrl}
+          />
+          {(appearance.snapshotLayout || 'popover') === 'rail' && (
+            <SessionSnapshotRail
+              messages={session.messages}
+              scrubCount={scrubCount}
+              disabled={isStreaming}
+              isTerminal={isTerminal}
+              canUndoRevert={Boolean(undoBuffer && undoBuffer.sessionId === session.id)}
+              undoMessageCount={undoBuffer?.messages.length || 0}
+              layout="rail"
+              onLayoutChange={
+                onUpdateAppearance
+                  ? (next) => onUpdateAppearance({ snapshotLayout: next })
+                  : undefined
+              }
+              onScrubChange={setScrubCount}
+              onRevertToSnapshot={handleRevertToSnapshot}
+              onBranchFromSnapshot={
+                onForkSession
+                  ? (targetCount) => {
+                      setScrubCount(null);
+                      onForkSession({ upToCount: targetCount });
+                    }
+                  : undefined
+              }
+              onUndoRevert={handleUndoRevert}
+              onDismissUndo={() => setUndoBuffer(null)}
+            />
+          )}
+        </div>
 
         <Composer
           session={session}
@@ -1128,7 +1200,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
             ) : (
               <Suspense
                 fallback={
-                  <div className="h-[260px] shrink-0 border-t border-[var(--border-strong)] bg-[#0c0d10] flex items-center justify-center text-xs font-mono text-zinc-400">
+                  <div className="h-[260px] shrink-0 border-t border-[var(--border-strong)] bg-[var(--bg-code)] flex items-center justify-center text-xs font-mono text-[var(--text-muted)]">
                     Loading Terminal…
                   </div>
                 }

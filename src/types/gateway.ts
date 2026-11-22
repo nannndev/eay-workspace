@@ -477,6 +477,12 @@ export interface WorkspaceSession {
   messages: WorkspaceMessage[];
   artifacts: CanvasArtifact[];
   activeArtifactId: string | null;
+  /** Branching lineage metadata when this thread was forked from another session. */
+  parentSessionId?: string | null;
+  parentSessionTitle?: string | null;
+  forkedFromMessageId?: string | null;
+  forkedAtMessageCount?: number;
+  branchLabel?: string;
   createdAt: number;
   updatedAt: number;
 }

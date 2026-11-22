@@ -10,6 +10,8 @@ import {
   Code2,
   Copy,
   FileCode2,
+  GitBranch,
+  MessageSquare,
   Pencil,
   Pin,
   RotateCcw,
@@ -32,6 +34,7 @@ import { EayLogo } from '../EayLogo';
 import { ProviderIcon } from '../ProviderIcon';
 import { LiveRunActivityPanel } from './LiveRunActivityPanel';
 import { buildBattlePromptUrl } from '../../lib/battleLink';
+import { ContextMenuEntry, useContextMenu } from '../ui/ContextMenuProvider';
 
 
 const MODE_STARTERS: Record<
@@ -179,6 +182,9 @@ interface MessageListProps {
   onAnswerApproval?: (approvalId: string, approve: boolean) => Promise<void> | void;
   onRetryTurn?: (assistantMsgId: string, overrideModel?: string) => void;
   onEditUserMessage?: (userMsgId: string, nextContent: string) => void;
+  onBranchFromMessage?: (messageId: string) => void;
+  branchesByMessageId?: Map<string, WorkspaceSession[]>;
+  onSelectBranch?: (sessionId: string) => void;
   onOpenGatewaySettings?: () => void;
   messagesEndRef: React.RefObject<HTMLDivElement | null>;
   /** Put a starter prompt in the composer. */
@@ -207,6 +213,9 @@ export const MessageList: React.FC<MessageListProps> = ({
   onAnswerApproval,
   onRetryTurn,
   onEditUserMessage,
+  onBranchFromMessage,
+  branchesByMessageId,
+  onSelectBranch,
   onOpenGatewaySettings,
   messagesEndRef,
   onPickStarter,
@@ -217,6 +226,7 @@ export const MessageList: React.FC<MessageListProps> = ({
   battleUrl,
   gatewayUrl,
 }) => {
+  const { openContextMenu } = useContextMenu();
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState('');
@@ -228,6 +238,113 @@ export const MessageList: React.FC<MessageListProps> = ({
     if (!el) return;
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     setShowScrollBottom(distanceFromBottom > 180);
+  };
+
+  const handleMessageContextMenu = (e: React.MouseEvent, msg: WorkspaceMessage, streamingThis: boolean) => {
+    const selectedText = window.getSelection()?.toString() || '';
+    const items: ContextMenuEntry[] = [];
+
+    if (selectedText.trim()) {
+      items.push({
+        id: 'msg-copy-selection',
+        label: 'Copy Selected Text',
+        shortcut: 'Ctrl+C',
+        icon: <Copy className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+        onSelect: () => {
+          void navigator.clipboard?.writeText(selectedText).catch(() => {});
+        },
+      });
+    }
+
+    if (msg.content) {
+      items.push({
+        id: 'msg-copy-full',
+        label: msg.role === 'user' ? 'Copy Prompt' : 'Copy Response',
+        icon: <Copy className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+        onSelect: () => {
+          void navigator.clipboard?.writeText(msg.content).catch(() => {});
+          setCopiedId(msg.id);
+          window.setTimeout(() => setCopiedId((prev) => (prev === msg.id ? null : prev)), 1500);
+        },
+      });
+    }
+
+    if (onBranchFromMessage && !streamingThis) {
+      items.push(
+        { type: 'separator', id: 'sep-msg-branch' },
+        {
+          id: 'msg-branch-here',
+          label: 'Branch Conversation from Here',
+          disabled: isStreaming,
+          icon: <GitBranch className="w-3.5 h-3.5 text-[var(--accent)]" />,
+          onSelect: () => onBranchFromMessage(msg.id),
+        }
+      );
+    }
+
+    if (msg.role === 'user') {
+      if (onEditUserMessage && msg.content) {
+        items.push({
+          id: 'msg-edit-resend',
+          label: 'Edit & Resend',
+          disabled: isStreaming,
+          icon: <Pencil className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+          onSelect: () => {
+            setEditingMsgId(msg.id);
+            setEditingDraft(msg.content);
+          },
+        });
+      }
+    } else if (!streamingThis) {
+      items.push({ type: 'separator', id: 'sep-msg-assistant' });
+      if (onRetryTurn) {
+        items.push({
+          id: 'msg-regenerate',
+          label: 'Regenerate Response',
+          disabled: isStreaming,
+          icon: <RotateCcw className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+          onSelect: () => onRetryTurn(msg.id),
+        });
+      }
+      if (msg.content) {
+        items.push(
+          {
+            id: 'msg-pin-canvas',
+            label: 'Pin Response to Canvas',
+            icon: <Pin className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+            onSelect: () => handlePinMessageToCanvas(msg),
+          },
+          {
+            id: 'msg-speak',
+            label: 'Read Aloud (TTS)',
+            icon: <Volume2 className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+            onSelect: () => onReadAloud(msg.content.slice(0, 4000)),
+          }
+        );
+      }
+    }
+
+    const forkedChildren = branchesByMessageId?.get(msg.id) || [];
+    if (forkedChildren.length > 0 && onSelectBranch) {
+      items.push({ type: 'separator', id: 'sep-msg-children' });
+      forkedChildren.forEach((child) => {
+        items.push({
+          id: `msg-open-branch-${child.id}`,
+          label: `Switch to ${child.branchLabel || child.title}`,
+          icon: <GitBranch className="w-3.5 h-3.5 text-[var(--accent)]" />,
+          onSelect: () => onSelectBranch(child.id),
+        });
+      });
+    }
+
+    openContextMenu(e, {
+      title: msg.role === 'user' ? 'User Message' : msg.model || session.model,
+      subtitle: msg.content
+        ? `${msg.content.replace(/\s+/g, ' ').trim().slice(0, 44)}${msg.content.length > 44 ? '…' : ''}`
+        : undefined,
+      headerIcon: <MessageSquare className="w-3.5 h-3.5 text-[var(--accent)]" />,
+      items,
+    });
   };
 
   return (
@@ -361,6 +478,8 @@ export const MessageList: React.FC<MessageListProps> = ({
               idx === visibleMessages.length - 1;
             const streamingThis = isLastAssistant && isStreaming;
 
+            const msgBranches = branchesByMessageId?.get(msg.id) || [];
+
             if (msg.role === 'user') {
               return (
                 <motion.div
@@ -368,6 +487,7 @@ export const MessageList: React.FC<MessageListProps> = ({
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                  onContextMenu={(ev) => handleMessageContextMenu(ev, msg, false)}
                   className={isTerminal ? 'w-full' : 'flex justify-end'}
                 >
                   <div
@@ -459,7 +579,31 @@ export const MessageList: React.FC<MessageListProps> = ({
                           </div>
                         )}
                         {msg.content && (
-                          <div className="flex items-center justify-end gap-1 pt-0.5">
+                          <div className="flex flex-wrap items-center justify-end gap-1 pt-0.5">
+                            {msgBranches.length > 0 && onSelectBranch && (
+                              <button
+                                type="button"
+                                onClick={() => onSelectBranch(msgBranches[0].id)}
+                                title={`Switch to ${msgBranches[0].title}`}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] text-[10.5px] font-mono border border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors cursor-pointer"
+                              >
+                                <GitBranch className="w-3 h-3 text-[var(--accent)]" />
+                                <span>
+                                  {msgBranches.length} branch{msgBranches.length === 1 ? '' : 'es'}
+                                </span>
+                              </button>
+                            )}
+                            {!isStreaming && onBranchFromMessage && (
+                              <button
+                                type="button"
+                                onClick={() => onBranchFromMessage(msg.id)}
+                                title="Fork a new conversation branch from this message"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] text-[10.5px] font-mono text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                              >
+                                <GitBranch className="w-3 h-3" />
+                                <span>Branch</span>
+                              </button>
+                            )}
                             {!isStreaming && onEditUserMessage && (
                               <button
                                 type="button"
@@ -507,6 +651,7 @@ export const MessageList: React.FC<MessageListProps> = ({
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                onContextMenu={(ev) => handleMessageContextMenu(ev, msg, streamingThis)}
                 className="space-y-2 pb-4 border-b border-[var(--border-subtle)]/70 last:border-b-0"
               >
                 {/* Unboxed quiet metadata header */}
@@ -528,10 +673,34 @@ export const MessageList: React.FC<MessageListProps> = ({
                         <span>{msg.usage.total_tokens.toLocaleString()} tok</span>
                       </>
                     ) : null}
+                    {msgBranches.length > 0 && onSelectBranch && (
+                      <button
+                        type="button"
+                        onClick={() => onSelectBranch(msgBranches[0].id)}
+                        title={`Switch to ${msgBranches[0].title}`}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[var(--radius-sm)] text-[10px] border border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors cursor-pointer"
+                      >
+                        <GitBranch className="w-2.5 h-2.5 text-[var(--accent)]" />
+                        <span>
+                          {msgBranches.length} branch{msgBranches.length === 1 ? '' : 'es'}
+                        </span>
+                      </button>
+                    )}
                   </div>
 
                   {!streamingThis && msg.content && (
                     <div className="flex items-center gap-1 shrink-0">
+                      {!isStreaming && onBranchFromMessage && (
+                        <button
+                          type="button"
+                          onClick={() => onBranchFromMessage(msg.id)}
+                          title="Fork a new conversation branch from this response"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-sm)] text-[11px] font-sans text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                        >
+                          <GitBranch className="w-3 h-3" />
+                          <span>Branch</span>
+                        </button>
+                      )}
                       {!isStreaming && onRetryTurn && (
                         <button
                           type="button"
@@ -547,7 +716,7 @@ export const MessageList: React.FC<MessageListProps> = ({
                         type="button"
                         onClick={() => onReadAloud(msg.content.slice(0, 4000))}
                         title="Read aloud via /v1/audio/speech"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-sm)] text-[11px] font-sans text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-sm)] text-[11px] font-sans text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
                       >
                         <Volume2 className="w-3 h-3" />
                         <span>Speak</span>
@@ -556,7 +725,7 @@ export const MessageList: React.FC<MessageListProps> = ({
                         type="button"
                         onClick={() => handlePinMessageToCanvas(msg)}
                         title="Pin response to Canvas"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-sm)] text-[11px] font-sans text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-sm)] text-[11px] font-sans text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
                       >
                         <Pin className="w-3 h-3" />
                         <span>Pin</span>
@@ -569,7 +738,7 @@ export const MessageList: React.FC<MessageListProps> = ({
                           window.setTimeout(() => setCopiedId(null), 1500);
                         }}
                         title="Copy response"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-sm)] text-[11px] font-sans text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-sm)] text-[11px] font-sans text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
                       >
                         {copiedId === msg.id ? (
                           <Check className="w-3 h-3" />

@@ -9,6 +9,7 @@ import {
 } from '../types/gateway';
 import { getGatewaySession } from '../lib/gatewayClient';
 import { createSession, loadSessions, saveSessions } from '../lib/workspaceStore';
+import { buildBranchSession, ForkSessionOptions } from '../lib/sessionExport';
 
 /**
  * Browser-local chat sessions (persisted to localStorage) plus import of gateway-stored sessions.
@@ -50,6 +51,34 @@ export function useWorkspaceSessions(activeSessionId: string | undefined) {
     },
     []
   );
+
+  /**
+   * Fork/branch an existing session up to a specific message ID or message count without
+   * mutating the source thread. Returns the new branch session ID, or null if not found.
+   */
+  const forkSession = useCallback(
+    (sourceId: string, options: Omit<ForkSessionOptions, 'existingBranchCount'> = {}): string | null => {
+      const source = sessions.find((s) => s.id === sourceId);
+      if (!source) return null;
+      const existingBranchCount = sessions.filter((s) => s.parentSessionId === source.id).length;
+      const branched = buildBranchSession(source, { ...options, existingBranchCount });
+      setSessions((prev) => {
+        const sourceIdx = prev.findIndex((s) => s.id === source.id);
+        if (sourceIdx === -1) return [branched, ...prev];
+        const next = [...prev];
+        next.splice(sourceIdx + 1, 0, branched);
+        return next;
+      });
+      return branched.id;
+    },
+    [sessions]
+  );
+
+  /** Insert an already-parsed imported session into local sessions and return its ID. */
+  const importJsonSession = useCallback((imported: WorkspaceSession): string => {
+    setSessions((prev) => [imported, ...prev]);
+    return imported.id;
+  }, []);
 
   const renameSession = useCallback((id: string, title: string) => {
     setSessions((prev) => prev.map((x) => (x.id === id ? { ...x, title } : x)));
@@ -135,6 +164,8 @@ export function useWorkspaceSessions(activeSessionId: string | undefined) {
     updateActiveSession,
     updateSessionById,
     addSession,
+    forkSession,
+    importJsonSession,
     renameSession,
     deleteSession,
     importGatewaySession,
