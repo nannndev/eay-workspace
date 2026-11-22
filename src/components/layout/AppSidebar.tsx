@@ -798,6 +798,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
                       />
                     )}
                     <span className="truncate">{group.name}</span>
+                    {group.project?.root && (
+                      <span
+                        className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0 opacity-75"
+                        title={`Dual-Store active: auto-syncs .eay/ footprint in ${group.project.root}`}
+                      />
+                    )}
                     {groupStatus.kind !== 'idle' && (
                       <StatusIndicator status={groupStatus} compact />
                     )}

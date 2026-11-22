@@ -103,6 +103,25 @@ export interface GatewayTeam {
   project?: string | null;
 }
 
+export interface DiskSessionSummary {
+  id: string;
+  title?: string | null;
+  message_count: number;
+  markdown_file: string;
+  json_file: string;
+  updated_at: number;
+}
+
+export interface GatewayProjectFootprint {
+  exists: boolean;
+  path: string;
+  has_rules: boolean;
+  rules_bytes: number;
+  sessions_count: number;
+  sessions: DiskSessionSummary[];
+  gitignore_configured: boolean;
+}
+
 export interface GatewayProject {
   id: string;
   name: string;
@@ -111,6 +130,7 @@ export interface GatewayProject {
   /** Absolute folder the project works in; agents get file tools confined to it. */
   root?: string;
   created_at?: number;
+  footprint?: GatewayProjectFootprint | null;
 }
 
 export interface GatewayMcpServer {

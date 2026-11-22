@@ -128,6 +128,12 @@ export function getFileIconMeta(path: string): FileIconMeta {
   if (base === 'dockerfile' || base.startsWith('dockerfile.') || base.startsWith('docker-compose')) {
     return { id: 'docker', label: 'Docker', colorClass: 'text-[#2496ED]' };
   }
+  if (base === 'rules.md' || base === '.cursorrules' || base === 'claude.md') {
+    return { id: 'rules', label: 'Project Rules', colorClass: 'text-[var(--accent)]' };
+  }
+  if (base.endsWith('.eay') || path.includes('/.eay/') || path.startsWith('.eay/')) {
+    return { id: 'eay', label: 'Eay Footprint', colorClass: 'text-[var(--accent)]' };
+  }
   if (base === '.gitignore' || base === '.gitattributes' || base === '.gitmodules') {
     return { id: 'git', label: 'Git', colorClass: 'text-[#F05032]' };
   }
@@ -693,6 +699,22 @@ export function renderFileIcon(path: string, className = 'w-3.5 h-3.5 shrink-0')
         </svg>
       );
     }
+
+    case 'rules':
+      return (
+        <svg viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true">
+          <rect x="1.5" y="1.5" width="13" height="13" rx="2.4" fill="var(--accent)" fillOpacity="0.16" stroke="var(--accent)" strokeWidth="1.2" />
+          <path d="M5 5.5h6M5 8h6M5 10.5h4" stroke="var(--accent)" strokeWidth="1.2" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'eay':
+      return (
+        <svg viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true">
+          <circle cx="8" cy="8" r="6" stroke="var(--accent)" strokeWidth="1.2" />
+          <path d="M5.5 6.5h5M5.5 8h4M5.5 9.5h5" stroke="var(--accent)" strokeWidth="1.1" strokeLinecap="round" />
+        </svg>
+      );
 
     case 'xml':
       return (

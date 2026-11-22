@@ -779,7 +779,7 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const origin = dragOriginRef.current;
-    if (!isDragging || !origin) return;
+    if (!isDragging || !origin || typeof origin.camX !== 'number') return;
     const nextX = origin.camX + (e.clientX - origin.x);
     const nextY = origin.camY + (e.clientY - origin.y);
     if (!Number.isFinite(nextX) || !Number.isFinite(nextY)) return;

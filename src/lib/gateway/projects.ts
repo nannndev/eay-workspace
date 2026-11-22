@@ -560,3 +560,19 @@ export async function linkTeamToProject(
     body: JSON.stringify({ project: projectId }),
   });
 }
+
+export async function getProjectFootprint(
+  config: GatewayConfig,
+  projectId: string
+): Promise<import('../../types/gateway').GatewayProjectFootprint> {
+  return gwFetch(config, `/gateway/projects/${encodeURIComponent(projectId)}/footprint`);
+}
+
+export async function syncProjectFootprint(
+  config: GatewayConfig,
+  projectId: string
+): Promise<{ status: string; synced_sessions: number; footprint: import('../../types/gateway').GatewayProjectFootprint }> {
+  return gwFetch(config, `/gateway/projects/${encodeURIComponent(projectId)}/footprint/sync`, {
+    method: 'POST',
+  });
+}

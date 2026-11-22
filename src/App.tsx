@@ -627,6 +627,7 @@ export default function App() {
           <ProjectModal
             isOpen={projectModal.open}
             editingProject={projectModal.editing}
+            config={config}
             onClose={() => setProjectModal({ open: false, editing: null })}
             onSave={saveProject}
             listDirs={(path) => listGatewayDirs(config, path)}
