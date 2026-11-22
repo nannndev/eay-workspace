@@ -4,10 +4,18 @@ import { useRoutingSettings, useCombos } from '../../hooks/gatewayQueries';
 import {
   ArrowDown,
   ArrowUp,
+  BookOpen,
   Check,
+  ChevronDown,
+  ChevronUp,
+  Code2,
   Copy,
+  HelpCircle,
   Plug,
   RefreshCw,
+  Scale,
+  ShieldCheck,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import {
@@ -40,6 +48,63 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
   // Gemini OAuth client form
   const [geminiClientId, setGeminiClientId] = useState('');
   const [geminiClientSecret, setGeminiClientSecret] = useState('');
+
+  // Routing Presets & Educational Explainer state
+  const [showDocs, setShowDocs] = useState(false);
+  const [activeDocTab, setActiveDocTab] = useState<'auto' | 'strategy' | 'fallback' | 'combos'>('auto');
+  const [applyingPreset, setApplyingPreset] = useState<string | null>(null);
+
+  const ROUTING_PRESETS = useMemo(
+    () => [
+      {
+        id: 'vision-first',
+        name: 'Vision & Multimodal First',
+        badge: 'Disarankan untuk Gambar/File',
+        description:
+          'Tempatkan Antigravity (Gemini) di prioritas #1. Paling tangguh untuk membaca gambar, diagram & PDF lampiran dengan kuota besar.',
+        icon: Sparkles,
+        strategy: 'priority' as const,
+        fallback: 'model_first' as const,
+        preferredProviderFirst: 'antigravity',
+        cooldownSecs: 60,
+      },
+      {
+        id: 'coding-first',
+        name: 'Deep Coding & Reasoning',
+        badge: 'Prioritas ChatGPT Codex',
+        description:
+          'Tempatkan Codex (ChatGPT) di prioritas #1 untuk eksekusi kode & turn cepat, lalu otomatis failover ke Gemini saat limit.',
+        icon: Code2,
+        strategy: 'priority' as const,
+        fallback: 'model_first' as const,
+        preferredProviderFirst: 'codex',
+        cooldownSecs: 60,
+      },
+      {
+        id: 'round-robin',
+        name: 'Multi-Account Load Balancer',
+        badge: 'Rotasi Beban Akun',
+        description:
+          'Bagi rata request turn secara bergiliran (round-robin) ke seluruh akun aktif untuk mencegah penumpukan limit di satu akun.',
+        icon: Scale,
+        strategy: 'round_robin' as const,
+        fallback: 'model_first' as const,
+        cooldownSecs: 60,
+      },
+      {
+        id: 'high-availability',
+        name: 'Aggressive Failover (Anti-429)',
+        badge: 'Resiliensi Maksimal',
+        description:
+          'Coba seluruh model di akun saat ini (account_first) sebelum beralih provider, dengan karantina cooldown 120 detik.',
+        icon: ShieldCheck,
+        strategy: 'fill_first' as const,
+        fallback: 'account_first' as const,
+        cooldownSecs: 120,
+      },
+    ],
+    []
+  );
 
   useEffect(() => {
     if (routingSettings?.gemini_oauth_client_id !== undefined) {
@@ -80,6 +145,53 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
     }
     return [];
   }, [routingSettings]);
+
+  const activePresetId = useMemo(() => {
+    if (!routingSettings) return null;
+    const strat = routingSettings.routing_strategy || 'priority';
+    const fb = routingSettings.fallback_order || 'model_first';
+    const firstProv = priorityList[0];
+
+    if (firstProv === 'antigravity' && strat === 'priority' && fb === 'model_first') {
+      return 'vision-first';
+    }
+    if (firstProv === 'codex' && strat === 'priority' && fb === 'model_first') {
+      return 'coding-first';
+    }
+    if (strat === 'round_robin') {
+      return 'round-robin';
+    }
+    if (strat === 'fill_first' && fb === 'account_first') {
+      return 'high-availability';
+    }
+    return null;
+  }, [routingSettings, priorityList]);
+
+  const handleApplyPreset = async (presetId: string) => {
+    const target = ROUTING_PRESETS.find((p) => p.id === presetId);
+    if (!target) return;
+    setApplyingPreset(presetId);
+    try {
+      let reordered = [...priorityList];
+      if (target.preferredProviderFirst && reordered.includes(target.preferredProviderFirst)) {
+        reordered = [
+          target.preferredProviderFirst,
+          ...reordered.filter((p) => p !== target.preferredProviderFirst),
+        ];
+      }
+      await handleUpdateRouting({
+        routing_strategy: target.strategy,
+        fallback_order: target.fallback,
+        cooldown_secs: target.cooldownSecs,
+        ...(reordered.length > 0 ? { provider_priority: reordered } : {}),
+      });
+      setNotice(`Preset "${target.name}" berhasil diterapkan!`);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal menerapkan preset.');
+    } finally {
+      setApplyingPreset(null);
+    }
+  };
   const handleMovePriority = async (index: number, delta: -1 | 1) => {
     const target = index + delta;
     if (target < 0 || target >= priorityList.length) return;
@@ -107,6 +219,217 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
   };
 
   return (
+    <div className="space-y-6">
+      {/* 1-CLICK ROUTING PRESETS & GUIDE */}
+      <div className="p-5 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[var(--accent)]" />
+              <span>Routing Presets &amp; Optimizer</span>
+            </div>
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+              Pilih profil penggunaan Anda dengan 1 klik. Gateway akan otomatis menyetel strategi akun, urutan fallback, dan prioritas provider.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowDocs(!showDocs)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors cursor-pointer self-start sm:self-auto shrink-0"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-[var(--accent)]" />
+            <span>{showDocs ? 'Tutup Panduan' : 'Panduan Routing'}</span>
+            {showDocs ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+
+        {/* 4 PRESET CARDS */}
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+          {ROUTING_PRESETS.map((preset) => {
+            const Icon = preset.icon;
+            const isActive = activePresetId === preset.id;
+            const isApplying = applyingPreset === preset.id;
+
+            return (
+              <div
+                key={preset.id}
+                className={`flex flex-col justify-between p-3.5 rounded-[var(--radius-sm)] border transition-all ${
+                  isActive
+                    ? 'border-[var(--accent)] bg-[var(--accent)]/5 shadow-sm'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]'
+                }`}
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="p-1.5 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] text-[var(--accent)] border border-[var(--border-subtle)]">
+                      <Icon className="w-4 h-4" />
+                    </span>
+                    <span
+                      className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${
+                        isActive
+                          ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-semibold'
+                          : 'bg-[var(--bg-surface)] text-[var(--text-muted)] border border-[var(--border-subtle)]'
+                      }`}
+                    >
+                      {isActive ? 'Aktif' : preset.badge}
+                    </span>
+                  </div>
+
+                  <div>
+                    <div className="text-xs font-semibold text-[var(--text-primary)]">
+                      {preset.name}
+                    </div>
+                    <p className="text-[11px] text-[var(--text-secondary)] mt-1 leading-relaxed">
+                      {preset.description}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="pt-3 mt-3 border-t border-[var(--border-subtle)]/70 flex items-center justify-between gap-2">
+                  <div className="text-[10px] font-mono text-[var(--text-muted)]">
+                    {preset.strategy} · {preset.fallback}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!isConnected || isApplying || isActive}
+                    onClick={() => handleApplyPreset(preset.id)}
+                    className={`px-2.5 py-1 text-xs font-medium rounded-[var(--radius-sm)] transition-all cursor-pointer ${
+                      isActive
+                        ? 'text-emerald-400 font-semibold cursor-default'
+                        : 'bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-40'
+                    }`}
+                  >
+                    {isApplying ? 'Menerapkan...' : isActive ? '✓ Aktif' : 'Terapkan'}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* COLLAPSIBLE INTERACTIVE CHEAT SHEET / DOCS */}
+        {showDocs && (
+          <div className="pt-4 border-t border-[var(--border-subtle)] space-y-3.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
+                <HelpCircle className="w-3.5 h-3.5 text-[var(--accent)]" />
+                <span>Cheat Sheet &amp; Penjelasan Routing</span>
+              </div>
+              <div className="flex items-center gap-1 flex-wrap">
+                {(
+                  [
+                    { id: 'auto', label: '1. Mode Auto & Vision' },
+                    { id: 'strategy', label: '2. Strategi Akun' },
+                    { id: 'fallback', label: '3. Fallback Order' },
+                    { id: 'combos', label: '4. Combos & Cooldown' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveDocTab(tab.id)}
+                    className={`px-2.5 py-1 text-xs rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
+                      activeDocTab === tab.id
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-canvas)]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] leading-relaxed space-y-2">
+              {activeDocTab === 'auto' && (
+                <>
+                  <div className="font-semibold text-[var(--text-primary)]">
+                    Bagaimana Mode <code className="font-mono text-[var(--accent)]">auto</code> Bekerja?
+                  </div>
+                  <ul className="list-disc pl-4 space-y-1">
+                    <li>
+                      <strong>Prioritas Provider:</strong> Saat memilih model <code className="font-mono">auto</code>, gateway akan mencoba provider teratas pada tabel <em>Auto-Routing Provider Priority</em>.
+                    </li>
+                    <li>
+                      <strong>Filter Multimodal Otomatis:</strong> Jika chat Anda melampirkan file gambar (PNG/JPG) atau PDF, gateway otomatis memfilter target hanya ke model yang memiliki kapabilitas vision (seperti Gemini 2.5/3, Claude Sonnet, atau GPT-4o). Provider teks-murni otomatis dilewati.
+                    </li>
+                    <li>
+                      <strong>Failover Saat Limit:</strong> Jika provider pertama mengembalikan error HTTP 429 (Too Many Requests), gateway otomatis memindahkan request ke provider berikutnya pada daftar prioritas Anda tanpa memutuskan sesi.
+                    </li>
+                  </ul>
+                </>
+              )}
+
+              {activeDocTab === 'strategy' && (
+                <>
+                  <div className="font-semibold text-[var(--text-primary)]">
+                    Perbedaan Pilihan Account Strategy
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-1">
+                    <div className="p-2.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                      <div className="font-mono font-semibold text-[var(--accent)]">priority</div>
+                      <p className="text-[11px] mt-1 text-[var(--text-muted)]">
+                        Menggunakan akun pertama terus-menerus. Hanya berpindah ke akun ke-2 jika akun pertama terkena rate limit (429) atau error.
+                      </p>
+                    </div>
+                    <div className="p-2.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                      <div className="font-mono font-semibold text-[var(--accent)]">round_robin</div>
+                      <p className="text-[11px] mt-1 text-[var(--text-muted)]">
+                        Membagi beban permintaan secara bergiliran (Akun 1 → Akun 2 → Akun 3 → Akun 1). Mencegah penumpukan kuota habis di satu akun.
+                      </p>
+                    </div>
+                    <div className="p-2.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                      <div className="font-mono font-semibold text-[var(--accent)]">fill_first</div>
+                      <p className="text-[11px] mt-1 text-[var(--text-muted)]">
+                        Memaksimalkan pemakaian kuota akun utama sampai benar-benar habis (exhausted), baru mengaktifkan akun cadangan berikutnya.
+                      </p>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {activeDocTab === 'fallback' && (
+                <>
+                  <div className="font-semibold text-[var(--text-primary)]">
+                    Perbedaan Pilihan Fallback Order
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1">
+                    <div className="p-2.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                      <div className="font-mono font-semibold text-[var(--accent)]">model_first (Disarankan)</div>
+                      <p className="text-[11px] mt-1 text-[var(--text-muted)]">
+                        Mencoba model utama (misal <code className="font-mono">gpt-5.6</code>) di <strong>semua akun</strong> yang tersedia terlebih dahulu. Jika semua akun untuk model tersebut limit, baru turun mencoba model alternatif berikutnya.
+                      </p>
+                    </div>
+                    <div className="p-2.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                      <div className="font-mono font-semibold text-[var(--accent)]">account_first</div>
+                      <p className="text-[11px] mt-1 text-[var(--text-muted)]">
+                        Mencoba <strong>seluruh varian model</strong> yang ada pada Akun 1 terlebih dahulu (misal: flash → pro → thinking), sebelum beralih memanggil Akun 2.
+                      </p>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {activeDocTab === 'combos' && (
+                <>
+                  <div className="font-semibold text-[var(--text-primary)]">
+                    Model Combos &amp; Cooldown Karantina
+                  </div>
+                  <ul className="list-disc pl-4 space-y-1">
+                    <li>
+                      <strong>Cooldown (seconds):</strong> Saat sebuah akun mengembalikan 429 atau kuota limit, gateway mengkarantinanya selama durasi ini (default: 60 detik) agar chat berikutnya langsung diarahkan ke akun/provider cadangan tanpa jeda.
+                    </li>
+                    <li>
+                      <strong>Model Combos (<code className="font-mono">auto/&lt;name&gt;</code>):</strong> Buat alias jalur fallback khusus. Contoh combo nama <code className="font-mono">coding</code> dengan isi <code className="font-mono">cx/auto, ag/auto, ds/auto</code>. Saat Anda memilih model <code className="font-mono">auto/coding</code>, request akan memprioritaskan ChatGPT → Antigravity → DeepSeek.
+                    </li>
+                  </ul>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <form
           onSubmit={handleSaveAndTest}
@@ -236,6 +559,13 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
                     { value: 'fill_first', label: 'fill_first' },
                   ]}
                 />
+                <p className="text-[10px] text-[var(--text-muted)] mt-1.5 leading-tight">
+                  {routingSettings?.routing_strategy === 'round_robin'
+                    ? 'Bagi rata setiap turn chat ke seluruh akun bergantian.'
+                    : routingSettings?.routing_strategy === 'fill_first'
+                    ? 'Habiskan kuota akun pertama hingga 0 sebelum beralih.'
+                    : 'Pakai akun utama terus menerus sampai limit/429.'}
+                </p>
               </div>
 
               <div>
@@ -256,6 +586,11 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
                     { value: 'account_first', label: 'account_first' },
                   ]}
                 />
+                <p className="text-[10px] text-[var(--text-muted)] mt-1.5 leading-tight">
+                  {routingSettings?.fallback_order === 'account_first'
+                    ? 'Coba semua model di akun saat ini dulu sebelum pindah akun.'
+                    : 'Coba model yang sama di seluruh akun dulu sebelum turun model.'}
+                </p>
               </div>
             </div>
 
@@ -362,10 +697,16 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
           {/* Provider Priority Order (auto routing) */}
           <div className="p-5 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <div className="text-sm font-semibold text-[var(--text-primary)]">
-                Auto-Routing Provider Priority
+              <div>
+                <div className="text-sm font-semibold text-[var(--text-primary)]">
+                  Auto-Routing Provider Priority
+                </div>
+                <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
+                  Target utama mode <code className="font-mono text-[var(--accent)]">auto</code>:{' '}
+                  <strong className="text-[var(--text-primary)]">{priorityList[0] || 'none'}</strong>
+                </div>
               </div>
-              <span className="text-[11px] font-mono text-[var(--text-muted)]">
+              <span className="text-[11px] font-mono text-[var(--text-muted)] shrink-0">
                 provider_priority
               </span>
             </div>
@@ -470,5 +811,6 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
           </div>
         </div>
       </div>
+    </div>
   );
 };
