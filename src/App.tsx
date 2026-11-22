@@ -55,6 +55,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useThemeState } from './hooks/useThemeState';
 import { useWorkspaceSessions } from './hooks/useWorkspaceSessions';
 import { useProjectWorkspaceFiles } from './hooks/useProjectWorkspaceFiles';
+import { useChatStream } from './hooks/useChatStream';
 import { useResizablePanel } from './hooks/useResizablePanel';
 import { ResizeHandle } from './components/ui/ResizeHandle';
 import { AppSidebar } from './components/layout/AppSidebar';
@@ -202,6 +203,9 @@ export default function App() {
     onChangesCountChange: setProjectChangesCount,
     onActivateFileTab: handleActivateFileTab,
   });
+
+  // Lifted above <Routes> so switching to Agent Tree / Gateway / Agents never unmounts active streams.
+  const chatStream = useChatStream(config, ws.updateActiveSession, ws.updateSessionById);
 
   // Keyboard shortcuts
   const { toggleTerminalMode } = theme;
@@ -509,6 +513,7 @@ export default function App() {
                   onToggleCanvas={setShowCanvas}
                   onUpdateSession={updateActiveSession}
                   onUpdateSessionById={ws.updateSessionById}
+                  chatStream={chatStream}
                   onOpenGatewaySettings={() => setNavSection('gateway')}
                   pendingPrompt={pendingPrompt}
                   onConsumePendingPrompt={consumePendingPrompt}

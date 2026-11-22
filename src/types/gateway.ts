@@ -435,6 +435,13 @@ export interface CanvasArtifact {
   updatedAt: number;
 }
 
+export type ExecutionMode =
+  | 'full_auto'
+  | 'ask_writes'
+  | 'manual'
+  | 'read_only'
+  | 'no_tools';
+
 export interface WorkspaceSession {
   id: string;
   title: string;
@@ -445,6 +452,7 @@ export interface WorkspaceSession {
   skills: string[];
   mcpServers: string[];
   reasoningEffort: ReasoningEffort;
+  executionMode?: ExecutionMode;
   redactSecrets: boolean;
   maxContextChars: number;
   temperature: number;

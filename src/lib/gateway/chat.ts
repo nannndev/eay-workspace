@@ -1,4 +1,5 @@
 import {
+  ExecutionMode,
   GatewayConfig,
   InferenceProtocol,
   MessageAttachment,
@@ -23,6 +24,7 @@ export interface StreamChatOptions {
   skills?: string[];
   mcpServers?: string[];
   reasoningEffort?: ReasoningEffort;
+  executionMode?: ExecutionMode;
   redactSecrets?: boolean;
   maxContextChars?: number;
   temperature?: number;
@@ -45,6 +47,18 @@ export function buildChatRequestSpec(opts: Omit<StreamChatOptions, 'onToken' | '
   if (opts.skills && opts.skills.length > 0) headers['x-eay-skills'] = opts.skills.join(',');
   if (opts.mcpServers && opts.mcpServers.length > 0) headers['x-eay-mcp'] = opts.mcpServers.join(',');
   if (opts.redactSecrets) headers['x-eay-redact'] = 'true';
+  if (opts.executionMode === 'ask_writes') {
+    headers['x-eay-tool-mode'] = 'all';
+    headers['x-eay-approval'] = 'manual_for_writes';
+  } else if (opts.executionMode === 'manual') {
+    headers['x-eay-tool-mode'] = 'all';
+    headers['x-eay-approval'] = 'manual';
+  } else if (opts.executionMode === 'read_only') {
+    headers['x-eay-tool-mode'] = 'read_only';
+    headers['x-eay-approval'] = 'auto';
+  } else if (opts.executionMode === 'no_tools') {
+    headers['x-eay-tool-mode'] = 'none';
+  }
   if (opts.maxContextChars && opts.maxContextChars > 0) {
     headers['x-eay-max-context-chars'] = String(opts.maxContextChars);
   }

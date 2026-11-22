@@ -158,6 +158,7 @@ export function useChatStream(
           skills: session.skills,
           mcpServers: session.mcpServers,
           reasoningEffort: session.reasoningEffort,
+          executionMode: session.executionMode,
           redactSecrets: session.redactSecrets,
           maxContextChars: session.maxContextChars,
           temperature: session.temperature,
@@ -221,3 +222,5 @@ export function useChatStream(
     stop,
   };
 }
+
+export type ChatStreamController = ReturnType<typeof useChatStream>;

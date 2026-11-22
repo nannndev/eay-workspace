@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ExecutionMode,
   GatewayConfig,
   InferenceProtocol,
   MessageAttachment,
@@ -650,6 +651,47 @@ export const Composer: React.FC<ComposerProps> = ({
                 { value: 'low', label: 'Think: Low' },
                 { value: 'medium', label: 'Think: Medium' },
                 { value: 'high', label: 'Think: High' },
+              ]}
+            />
+
+            {/* Execution / Tool Approval Mode selector (works for auto, single models, and agents) */}
+            <CustomSelect
+              direction="up"
+              value={session.executionMode || 'full_auto'}
+              onChange={(val) =>
+                onUpdateSession((prev) => ({
+                  ...prev,
+                  executionMode: val as ExecutionMode,
+                }))
+              }
+              ariaLabel="Execution mode"
+              title="Tool & approval policy for this chat (x-eay-tool-mode / x-eay-approval)"
+              options={[
+                {
+                  value: 'full_auto',
+                  label: 'Mode: Full Auto',
+                  sublabel: 'All tools run automatically',
+                },
+                {
+                  value: 'ask_writes',
+                  label: 'Mode: Ask on Writes',
+                  sublabel: 'Approve edits, deletes & shell commands',
+                },
+                {
+                  value: 'manual',
+                  label: 'Mode: Manual',
+                  sublabel: 'Approve every tool call',
+                },
+                {
+                  value: 'read_only',
+                  label: 'Mode: Read-Only',
+                  sublabel: 'Inspect files & git without editing',
+                },
+                {
+                  value: 'no_tools',
+                  label: 'Mode: Chat Only',
+                  sublabel: 'Disable all workspace tools',
+                },
               ]}
             />
 

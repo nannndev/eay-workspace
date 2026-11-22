@@ -22,9 +22,10 @@ import { AppearancePreferences } from '../types/theme';
 import {
   answerApproval,
   buildChatRequestSpec,
+  cancelSubagent,
 } from '../lib/gatewayClient';
 import { approvalRemainingSeconds, isApprovalActive } from '../lib/approvalTimer';
-import { useChatStream } from '../hooks/useChatStream';
+import { ChatStreamController, useChatStream } from '../hooks/useChatStream';
 import { MessageList } from './workspace/MessageList';
 import { Composer } from './workspace/Composer';
 import { SessionScrubberBar } from './SessionScrubberBar';
@@ -61,6 +62,7 @@ interface WorkspaceViewProps {
     sessionId: string,
     updater: (prev: WorkspaceSession) => WorkspaceSession
   ) => void;
+  chatStream?: ChatStreamController;
   onOpenGatewaySettings: () => void;
   pendingPrompt?: { id: number; prompt: string } | null;
   onConsumePendingPrompt?: () => void;
@@ -76,6 +78,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
   onToggleCanvas,
   onUpdateSession,
   onUpdateSessionById,
+  chatStream,
   onOpenGatewaySettings,
   pendingPrompt,
   onConsumePendingPrompt,
@@ -88,9 +91,31 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
   const { data: subagentTree = [] } = useSubagentTree();
   const { data: teams = [] } = useTeams();
   const onRefreshApprovals = () => void refetchApprovals();
-  const chat = useChatStream(config, onUpdateSession, onUpdateSessionById);
-  const isStreaming = chat.isSessionStreaming(session.id);
-  const activeRunId = chat.getActiveRunId(session.id);
+  const localChat = useChatStream(config, onUpdateSession, onUpdateSessionById);
+  const chat = chatStream || localChat;
+  const localStreaming = chat.isSessionStreaming(session.id);
+  const localRunId = chat.getActiveRunId(session.id);
+
+  // Also detect an active remote run on eay-gateway (e.g. after full page reload) so Stop stays live
+  const remoteActiveRunId = useMemo(() => {
+    const last = session.messages[session.messages.length - 1];
+    if (!last || last.role !== 'assistant' || !last.runId || last.durationMs !== undefined || last.error) {
+      return null;
+    }
+    const evs = liveEvents.filter((e) => e.run_id === last.runId);
+    if (evs.length === 0) return null;
+    const latestPhase = (evs[evs.length - 1].phase || '').toLowerCase();
+    const isTerminal =
+      latestPhase === 'completed' ||
+      latestPhase === 'done' ||
+      latestPhase === 'error' ||
+      latestPhase === 'cancelled' ||
+      latestPhase === 'failed';
+    return isTerminal ? null : last.runId;
+  }, [session.messages, liveEvents]);
+
+  const isStreaming = localStreaming || Boolean(remoteActiveRunId);
+  const activeRunId = localRunId || remoteActiveRunId;
   const [input, setInput] = useState('');
   const [attachments, setAttachments] = useState<MessageAttachment[]>([]);
   const [inspectOpen, setInspectOpen] = useState(false);
@@ -230,7 +255,12 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
     textareaRef.current?.focus();
   };
 
-  const handleStop = () => chat.stop(session.id);
+  const handleStop = () => {
+    chat.stop(session.id);
+    if (remoteActiveRunId) {
+      void cancelSubagent(config, remoteActiveRunId).catch(() => {});
+    }
+  };
 
   const handleRevertToSnapshot = (targetCount: number, prefillPrompt?: string) => {
     if (isStreaming) return;
