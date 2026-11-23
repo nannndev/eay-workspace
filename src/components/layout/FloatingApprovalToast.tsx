@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Check, ShieldAlert, Volume2, VolumeX, X } from 'lucide-react';
 import { GatewayApproval } from '../../types/gateway';
 import { approvalRemainingSeconds } from '../../lib/agents/approvalTimer';
+import { AgentCharacterAvatar } from '../agents/AgentCharacterAvatar';
 
 interface FloatingApprovalToastProps {
   visible: boolean;
@@ -78,9 +79,16 @@ export function FloatingApprovalToast({
               </button>
             </div>
           </div>
-          <div className="font-mono text-[11px] text-[var(--text-primary)] truncate">
-            {current.tool}
-            {current.agent ? ` · ${current.agent}` : ''}
+          <div className="flex items-center gap-2 font-mono text-[11px] text-[var(--text-primary)] min-w-0">
+            <AgentCharacterAvatar
+              agentName={current.agent || 'eay'}
+              mood="approval"
+              variant="compact"
+            />
+            <span className="truncate">
+              {current.tool}
+              {current.agent ? ` · ${current.agent}` : ''}
+            </span>
           </div>
           <div className="flex items-center gap-2">
             <button

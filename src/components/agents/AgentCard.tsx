@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Bot,
   Copy,
   MessageSquarePlus,
   Package,
@@ -27,6 +26,8 @@ import { deleteAgent, spawnSubagent, toggleAgent } from '../../lib/gateway';
 import { buildBattleAgentUrl } from '../../lib/workspace/battleLink';
 import { ProviderIcon } from '../gateway/ProviderIcon';
 import { GatewayAgentStats } from '../gateway/GatewayAgentStats';
+import { AgentCharacterAvatar } from './AgentCharacterAvatar';
+import { CharacterMood } from '../../lib/agents/agentCharacters';
 
 interface AgentCardProps {
   agent: GatewayAgent;
@@ -75,6 +76,19 @@ export const AgentCard: React.FC<AgentCardProps> = ({
 
   const isAgentEnabled = ag.enabled ?? true;
 
+  const agentRuns = subagentTree.filter(
+    (r) => r.agent === ag.name || r.agent === `agent/${ag.name}`
+  );
+  const liveMood: CharacterMood = agentRuns.some((r) => r.status === 'running')
+    ? 'working'
+    : agentRuns.some((r) => r.status === 'failed')
+    ? 'error'
+    : !isAgentEnabled
+    ? 'idle'
+    : agentRuns.some((r) => r.status === 'completed')
+    ? 'done'
+    : 'idle';
+
   const handleDispatchWorker = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!runPrompt.trim() || !isConnected) return;
@@ -113,9 +127,12 @@ export const AgentCard: React.FC<AgentCardProps> = ({
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-[var(--radius-sm)] bg-[var(--accent-soft)] border border-[var(--accent)]/25 flex items-center justify-center shrink-0 mt-0.5">
-            <Bot className="w-4 h-4 text-[var(--accent)]" />
-          </div>
+          <AgentCharacterAvatar
+            agentName={ag.name}
+            mood={liveMood}
+            variant="stage"
+            className="mt-0.5"
+          />
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <div className="text-sm font-semibold text-[var(--text-primary)] font-mono truncate">

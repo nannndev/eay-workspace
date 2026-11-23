@@ -35,6 +35,7 @@ import { ProviderIcon } from '../gateway/ProviderIcon';
 import { LiveRunActivityPanel } from './LiveRunActivityPanel';
 import { buildBattlePromptUrl } from '../../lib/workspace/battleLink';
 import { ContextMenuEntry, useContextMenu } from '../ui/ContextMenuProvider';
+import { AgentCharacterAvatar } from '../agents/AgentCharacterAvatar';
 
 
 const MODE_STARTERS: Record<
@@ -364,7 +365,24 @@ export const MessageList: React.FC<MessageListProps> = ({
         >
           <div className="space-y-3">
             <div className="flex items-center gap-3">
-              <EayLogo size={36} terminal={isTerminal} />
+              {session.model.toLowerCase().startsWith('agent/') ? (
+                <AgentCharacterAvatar
+                  agentName={session.model}
+                  mood="idle"
+                  variant="stage"
+                  isTerminal={isTerminal}
+                />
+              ) : (
+                <div className="flex items-center gap-2.5">
+                  <EayLogo size={36} terminal={isTerminal} />
+                  <AgentCharacterAvatar
+                    characterId="eay"
+                    mood="idle"
+                    variant="stage"
+                    isTerminal={isTerminal}
+                  />
+                </div>
+              )}
               <div className="text-xs font-mono text-[var(--text-muted)]">
                 {isTerminal
                   ? `eay-shell · ${session.mode} · ${session.model}`
@@ -657,7 +675,24 @@ export const MessageList: React.FC<MessageListProps> = ({
                 {/* Unboxed quiet metadata header */}
                 <div className="flex items-center justify-between gap-3 text-xs text-[var(--text-muted)] font-mono tabular-nums">
                   <div className="flex items-center gap-2 min-w-0 truncate">
-                    <ProviderIcon value={msg.model || session.model} size={13} />
+                    {(msg.model || session.model).toLowerCase().startsWith('agent/') ? (
+                      <AgentCharacterAvatar
+                        agentName={msg.model || session.model}
+                        mood={
+                          msg.error
+                            ? 'error'
+                            : streamingThis
+                            ? msg.reasoning && !msg.content
+                              ? 'thinking'
+                              : 'working'
+                            : 'idle'
+                        }
+                        variant="inline"
+                        isTerminal={isTerminal}
+                      />
+                    ) : (
+                      <ProviderIcon value={msg.model || session.model} size={13} />
+                    )}
                     <span className="text-[var(--text-secondary)] font-medium">
                       {msg.model || session.model}
                     </span>

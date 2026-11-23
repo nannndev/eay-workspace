@@ -15,6 +15,12 @@ import { CustomSelect } from '../ui/CustomSelect';
 import { GatewayModelCombobox } from './GatewayModelCombobox';
 import { AGENT_ROLE_PRESETS, AgentRolePreset } from './agentConstants';
 import { AgentToolPolicyEditor } from './AgentToolPolicyEditor';
+import { AgentCharacterPicker } from './AgentCharacterAvatar';
+import {
+  CharacterId,
+  getSavedAgentCharacterId,
+  saveAgentCharacter,
+} from '../../lib/agents/agentCharacters';
 
 export interface AgentFormSession {
   key: number;
@@ -57,6 +63,7 @@ export const AgentProfileForm: React.FC<AgentProfileFormProps> = ({
 
   const [busy, setBusy] = useState(false);
   const [agentName, setAgentName] = useState('');
+  const [agentCharacter, setAgentCharacter] = useState<CharacterId | null>(null);
   const [agentDesc, setAgentDesc] = useState('');
   const [agentModel, setAgentModel] = useState('auto');
   const [agentPersonality, setAgentPersonality] = useState('');
@@ -82,6 +89,7 @@ export const AgentProfileForm: React.FC<AgentProfileFormProps> = ({
   useEffect(() => {
     if (sourceAgent) {
       setAgentName(asDuplicate ? `${sourceAgent.name}-copy` : sourceAgent.name);
+      setAgentCharacter(getSavedAgentCharacterId(sourceAgent.name));
       setAgentDesc(sourceAgent.description || '');
       setAgentModel(sourceAgent.model || 'auto');
       setAgentPersonality(sourceAgent.personality || '');
@@ -105,6 +113,7 @@ export const AgentProfileForm: React.FC<AgentProfileFormProps> = ({
 
     if (templatePreset) {
       setAgentName(templatePreset.name);
+      setAgentCharacter(null);
       setAgentDesc(templatePreset.description);
       setAgentModel(templatePreset.model);
       setAgentPersonality(templatePreset.personality);
@@ -125,6 +134,7 @@ export const AgentProfileForm: React.FC<AgentProfileFormProps> = ({
     }
 
     setAgentName('');
+    setAgentCharacter(null);
     setAgentDesc('');
     setAgentModel('auto');
     setAgentPersonality('');
@@ -212,6 +222,7 @@ export const AgentProfileForm: React.FC<AgentProfileFormProps> = ({
           ...(denyList.length > 0 ? { deny: denyList } : {}),
         },
       });
+      saveAgentCharacter(agentName.trim(), agentCharacter);
       const savedName = editingAgentName;
       onClose();
       await onRefresh();
@@ -297,6 +308,21 @@ export const AgentProfileForm: React.FC<AgentProfileFormProps> = ({
             );
           })}
         </div>
+      </div>
+
+      {/* Character Avatar Picker */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="text-[var(--text-secondary)] font-medium">Character Avatar</span>
+          <span className="text-[10px] text-[var(--text-muted)]">
+            Reacts live to thinking, tool runs &amp; approvals
+          </span>
+        </div>
+        <AgentCharacterPicker
+          agentName={agentName || editingAgentName || 'eay'}
+          value={agentCharacter}
+          onChange={setAgentCharacter}
+        />
       </div>
 
       {/* Section 1: Identity & Routing */}

@@ -9,7 +9,8 @@ import {
 import { LatencySignal } from '../../lib/agentTree/signals';
 import { LatencyHeartbeat } from '../gateway/LatencyHeartbeat';
 import { ProviderIcon } from '../gateway/ProviderIcon';
-import { NodeGlyph } from './NodeGlyph';
+import { AgentCharacterAvatar } from '../agents/AgentCharacterAvatar';
+import { moodFromTreeNodeState } from '../../lib/agents/agentCharacters';
 
 interface TreeNodeCardProps {
   pos: PositionedNode;
@@ -110,19 +111,12 @@ export const TreeNodeCard: React.FC<TreeNodeCardProps> = ({
       <div className="h-full px-3.5 py-3 flex flex-col justify-between gap-2 overflow-hidden">
         <div className="flex items-start justify-between gap-2.5 min-w-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div
-              className={`w-7 h-7 rounded-[var(--radius-sm)] flex items-center justify-center shrink-0 border ${
-                isApproval
-                  ? 'bg-amber-500/10 border-amber-500/35'
-                  : isRoot || isWorking
-                  ? 'bg-[var(--accent-soft)] border-[var(--accent)]/30'
-                  : node.state === 'completed'
-                  ? 'bg-emerald-500/10 border-emerald-500/30'
-                  : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)]'
-              }`}
-            >
-              <NodeGlyph state={node.state} phase={node.phase} />
-            </div>
+            <AgentCharacterAvatar
+              agentName={isRoot ? 'eay' : node.name}
+              characterId={isRoot ? 'eay' : undefined}
+              mood={moodFromTreeNodeState(node.state, node.phase)}
+              variant="compact"
+            />
             <div className="min-w-0">
               <div className="text-xs font-semibold font-mono text-[var(--text-primary)] truncate leading-snug">
                 {node.name}
