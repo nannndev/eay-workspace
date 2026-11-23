@@ -8,9 +8,12 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Circle,
   Crown,
+  ExternalLink,
   GitBranch,
   Loader2,
+  MinusCircle,
   RefreshCw,
   ShieldAlert,
   Sparkles,
@@ -26,6 +29,7 @@ import {
   GatewayTeam,
 } from '../../types/gateway';
 import { approvalRemainingSeconds, isApprovalActive } from '../../lib/agents/approvalTimer';
+import { extractLatestPlanSteps } from '../../lib/workspace/turnFileChanges';
 import { ProviderIcon } from '../gateway/ProviderIcon';
 
 interface LiveRunActivityPanelProps {
@@ -39,6 +43,7 @@ interface LiveRunActivityPanelProps {
   approvals: GatewayApproval[];
   team?: GatewayTeam | null;
   onAnswerApproval?: (approvalId: string, approve: boolean) => Promise<void> | void;
+  onOpenFile?: (path: string, preferDiff?: boolean) => void;
 }
 
 function summarizeMessage(ev: GatewayEvent): string {
@@ -151,10 +156,14 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
   approvals,
   team,
   onAnswerApproval,
+  onOpenFile,
 }) => {
   const [userToggled, setUserToggled] = useState<boolean | null>(null);
+  const [expandedEventKey, setExpandedEventKey] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [answeringId, setAnsweringId] = useState<string | null>(null);
+
+  const planSteps = useMemo(() => extractLatestPlanSteps(events), [events]);
 
   // Live ticking elapsed & approval countdown timer
   useEffect(() => {
@@ -469,6 +478,56 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
                 </div>
               )}
 
+              {/* Live Plan Checklist (Antigravity-style step progress card) */}
+              {planSteps.length > 0 && (
+                <div className="mb-2.5 p-2.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/80 space-y-1.5">
+                  <div className="space-y-1">
+                    {planSteps.map((step, sIdx) => {
+                      const isDone = step.status === 'done';
+                      const isActive = step.status === 'in_progress';
+                      const isFailed = step.status === 'failed';
+                      const isSkipped = step.status === 'skipped';
+                      return (
+                        <div
+                          key={`${step.title}-${sIdx}`}
+                          className="flex items-center gap-2 text-xs leading-snug"
+                        >
+                          {isDone ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                          ) : isActive ? (
+                            <Loader2 className="w-3.5 h-3.5 text-[var(--accent)] animate-spin shrink-0" />
+                          ) : isFailed ? (
+                            <XCircle className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                          ) : isSkipped ? (
+                            <MinusCircle className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                          ) : (
+                            <Circle className="w-3.5 h-3.5 text-[var(--text-muted)]/60 shrink-0" />
+                          )}
+                          <span
+                            className={`truncate ${
+                              isActive
+                                ? 'text-[var(--text-primary)] font-medium'
+                                : isDone || isSkipped
+                                  ? 'text-[var(--text-muted)]'
+                                  : isFailed
+                                    ? 'text-red-400'
+                                    : 'text-[var(--text-secondary)]'
+                            }`}
+                          >
+                            {step.title}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {isStreaming && (
+                    <div className="pt-1 text-[11px] font-medium text-[var(--text-muted)] animate-pulse">
+                      Working…
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Step-by-Step Gateway Execution Timeline */}
               {events.length === 0 ? (
                 <div className="flex items-center gap-2 text-[11px] font-mono text-[var(--text-muted)]">
@@ -476,57 +535,145 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
                   <span>Waiting for gateway events from {model}…</span>
                 </div>
               ) : (
-                <div className="space-y-1 max-h-44 overflow-y-auto pr-1">
-                  {events.slice(-14).map((ev, idx) => {
-                    const isFailover = ev.phase === 'failover';
-                    const isTool = ev.phase === 'calling_tool';
-                    return (
-                      <div
-                        key={`${ev.id || 'ev'}-${ev.ts || idx}-${idx}`}
-                        className="flex items-start justify-between gap-2 text-[11px] font-mono leading-snug"
-                      >
-                        <div className="flex items-start gap-2 min-w-0">
-                          <span className="mt-0.5">
-                            <PhaseIcon
-                              phase={ev.phase}
-                              spinning={isStreaming && idx === events.slice(-14).length - 1}
-                            />
-                          </span>
-                          <div className="min-w-0">
-                            <span
-                              className={
-                                isFailover
-                                  ? 'text-amber-300/90 break-words'
-                                  : isTool
-                                    ? 'text-[var(--text-primary)] break-words'
-                                    : 'text-[var(--text-secondary)] break-words'
-                              }
-                            >
-                              {ev.agent && (
-                                <span className="text-[var(--accent)] mr-1.5">[{ev.agent}]</span>
+                <div className="space-y-1 max-h-60 overflow-y-auto pr-1">
+                  {events
+                    .filter((ev) => ev.phase !== 'plan_steps')
+                    .slice(-18)
+                    .map((ev, idx, arr) => {
+                      const isFailover = ev.phase === 'failover';
+                      const isTool = ev.phase === 'calling_tool';
+                      const rowKey = `${ev.id || 'ev'}-${ev.ts || idx}-${idx}`;
+                      const hasDetails = Boolean(
+                        ev.meta?.diff || ev.meta?.output_preview || ev.meta?.command
+                      );
+                      const isExpanded = expandedEventKey === rowKey;
+                      const filePath = ev.meta?.path || ev.meta?.file;
+                      const actionLower = (ev.meta?.action || '').toLowerCase();
+                      const canOpenFile = Boolean(
+                        onOpenFile && filePath && actionLower !== 'deleted'
+                      );
+                      const preferDiff = actionLower === 'edited' || actionLower === 'modified';
+
+                      return (
+                        <div key={rowKey} className="space-y-1">
+                          <div className="flex items-start justify-between gap-2 text-[11px] font-mono leading-snug">
+                            <div className="flex items-start gap-1.5 min-w-0">
+                              {hasDetails ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedEventKey(isExpanded ? null : rowKey)
+                                  }
+                                  className="mt-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
+                                  title="Toggle tool details"
+                                >
+                                  {isExpanded ? (
+                                    <ChevronDown className="w-3 h-3" />
+                                  ) : (
+                                    <ChevronRight className="w-3 h-3" />
+                                  )}
+                                </button>
+                              ) : (
+                                <span className="mt-0.5">
+                                  <PhaseIcon
+                                    phase={ev.phase}
+                                    spinning={isStreaming && idx === arr.length - 1}
+                                  />
+                                </span>
                               )}
-                              {summarizeMessage(ev)}
-                            </span>
-                            {(ev.meta?.added !== undefined || ev.meta?.removed !== undefined) && (
-                              <span className="ml-1.5 text-[10px] tabular-nums">
-                                {ev.meta.added ? (
-                                  <span className="text-emerald-400">+{ev.meta.added}</span>
-                                ) : null}{' '}
-                                {ev.meta.removed ? (
-                                  <span className="text-red-400">-{ev.meta.removed}</span>
-                                ) : null}
-                              </span>
-                            )}
+                              <div className="min-w-0">
+                                <span
+                                  onClick={() =>
+                                    hasDetails
+                                      ? setExpandedEventKey(isExpanded ? null : rowKey)
+                                      : undefined
+                                  }
+                                  className={`${hasDetails ? 'cursor-pointer hover:underline' : ''} ${
+                                    isFailover
+                                      ? 'text-amber-300/90 break-words'
+                                      : isTool
+                                        ? 'text-[var(--text-primary)] break-words'
+                                        : 'text-[var(--text-secondary)] break-words'
+                                  }`}
+                                >
+                                  {ev.agent && (
+                                    <span className="text-[var(--accent)] mr-1.5">
+                                      [{ev.agent}]
+                                    </span>
+                                  )}
+                                  {summarizeMessage(ev)}
+                                </span>
+                                {(ev.meta?.added !== undefined ||
+                                  ev.meta?.removed !== undefined) && (
+                                  <span className="ml-1.5 text-[10px] tabular-nums">
+                                    {ev.meta.added ? (
+                                      <span className="text-emerald-400">
+                                        +{ev.meta.added}
+                                      </span>
+                                    ) : null}{' '}
+                                    {ev.meta.removed ? (
+                                      <span className="text-red-400">
+                                        -{ev.meta.removed}
+                                      </span>
+                                    ) : null}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {canOpenFile && filePath && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenFile?.(filePath, preferDiff)}
+                                  className="inline-flex items-center gap-0.5 text-[10px] text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer"
+                                  title={preferDiff ? `View diff for ${filePath}` : `Open ${filePath}`}
+                                >
+                                  <ExternalLink className="w-2.5 h-2.5" />
+                                </button>
+                              )}
+                              {ev.meta?.duration_ms ? (
+                                <span className="text-[10px] text-[var(--text-muted)] tabular-nums">
+                                  {ev.meta.duration_ms}ms
+                                </span>
+                              ) : null}
+                            </div>
                           </div>
+
+                          {isExpanded && hasDetails && (
+                            <div className="ml-5 p-2 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[10.5px] font-mono space-y-1.5 overflow-x-auto max-h-44 overflow-y-auto">
+                              {ev.meta?.command && (
+                                <div className="text-[var(--text-secondary)]">
+                                  $ {ev.meta.command}
+                                </div>
+                              )}
+                              {ev.meta?.diff && (
+                                <pre className="m-0 leading-relaxed">
+                                  {ev.meta.diff.split('\n').map((line, li) => (
+                                    <div
+                                      key={li}
+                                      className={
+                                        line.startsWith('+ ')
+                                          ? 'text-emerald-400 bg-emerald-500/10 px-1'
+                                          : line.startsWith('- ')
+                                            ? 'text-red-400 bg-red-500/10 px-1'
+                                            : 'text-[var(--text-muted)] px-1'
+                                      }
+                                    >
+                                      {line}
+                                    </div>
+                                  ))}
+                                </pre>
+                              )}
+                              {ev.meta?.output_preview && !ev.meta?.diff && (
+                                <pre className="m-0 text-[var(--text-secondary)] whitespace-pre-wrap break-words leading-relaxed">
+                                  {ev.meta.output_preview}
+                                </pre>
+                              )}
+                            </div>
+                          )}
                         </div>
-                        {ev.meta?.duration_ms ? (
-                          <span className="text-[10px] text-[var(--text-muted)] tabular-nums shrink-0">
-                            {ev.meta.duration_ms}ms
-                          </span>
-                        ) : null}
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
                 </div>
               )}
             </div>

@@ -186,7 +186,8 @@ export async function streamChatCompletion(opts: StreamChatOptions): Promise<voi
   if (!contentType.includes('text/event-stream') || !res.body) {
     const json = await res.json();
     const choice = json?.choices?.[0]?.message;
-    if (choice?.reasoning_content) opts.onToken({ reasoning: choice.reasoning_content, model: json.model });
+    const nonStreamReasoning = choice?.reasoning_content || choice?.reasoning;
+    if (nonStreamReasoning) opts.onToken({ reasoning: nonStreamReasoning, model: json.model });
     if (choice?.content) opts.onToken({ content: choice.content, model: json.model });
     // Responses API non-stream fallback
     if (typeof json?.output_text === 'string') {
@@ -237,6 +238,8 @@ export async function streamChatCompletion(opts: StreamChatOptions): Promise<voi
           const reasoning =
             typeof delta.reasoning_content === 'string'
               ? delta.reasoning_content
+              : typeof delta.reasoning === 'string'
+              ? delta.reasoning
               : typeof delta.thinking === 'string'
               ? delta.thinking
               : undefined;

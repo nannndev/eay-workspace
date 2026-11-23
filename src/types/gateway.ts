@@ -156,6 +156,7 @@ export interface GatewayProvider {
   id: string;
   alias?: string;
   name?: string;
+  family?: string;
   connected: boolean;
   enabled: boolean;
   needs_key?: boolean;
@@ -326,6 +327,11 @@ export interface GatewayMcpCallResult {
   duration_ms?: number;
 }
 
+export interface PlanStepItem {
+  title: string;
+  status: 'pending' | 'in_progress' | 'done' | 'skipped' | 'failed';
+}
+
 export interface GatewayEvent {
   id?: string;
   run_id?: string;
@@ -341,11 +347,16 @@ export interface GatewayEvent {
   meta?: {
     action?: string;
     file?: string;
-    lines?: number;
+    path?: string;
+    from_path?: string;
+    lines?: number | string;
     added?: number;
     removed?: number;
     command?: string;
     cwd?: string;
+    diff?: string;
+    output_preview?: string;
+    steps?: PlanStepItem[];
     stdout?: string;
     stderr?: string;
     output?: string;

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Check, Copy } from 'lucide-react';
 import { useGateway } from '../../hooks/gateway/useGatewayConnection';
 import { useAccounts, useAccountUsage, useProviders } from '../../hooks/gateway/gatewayQueries';
@@ -11,6 +11,7 @@ import {
   completeAccountLogin,
   connectProvider,
   importProviderLogin,
+  listAccounts,
   pollAccountLogin,
   promoteProviderKey,
   reorderAccounts,
@@ -19,7 +20,9 @@ import {
 import {
   API_PROVIDER_CATALOG,
   ApiProviderCatalogItem,
+  OAUTH_PROVIDER_CATALOG,
   OAuthProviderCatalogItem,
+  ProviderCategory,
 } from '../../lib/gateway/providerCatalog';
 import { ManageProviderModal } from './ManageProviderModal';
 import { OAuthProvidersSection } from './OAuthProvidersSection';
@@ -41,6 +44,7 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
   // Providers & Accounts filters and modals
   const [providerSearch, setProviderSearch] = useState('');
   const [providerFilter, setProviderFilter] = useState<'all' | 'connected' | 'available'>('all');
+  const [providerCategory, setProviderCategory] = useState<'all' | ProviderCategory>('all');
   const [connectModalProvider, setConnectModalProvider] =
     useState<ApiProviderCatalogItem | null>(null);
   const [connectKey, setConnectKey] = useState('');
@@ -52,29 +56,34 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
 
   // OAuth Login Modal state
   const [oauthModal, setOauthModal] = useState<OAuthModalState | null>(null);
+  const oauthBaselineIdsRef = useRef<Set<string>>(new Set());
 
-  // Device login polling effect
+  // Device login polling effect — auto-closes modal when done
   useEffect(() => {
     if (!oauthModal?.session || oauthModal.session.kind !== 'device') return;
     if (oauthModal.pollStatus === 'done' || oauthModal.pollStatus === 'expired') return;
 
+    const providerId = oauthModal.provider.id;
+    const providerName = oauthModal.provider.name;
+    const sessionId = oauthModal.session.session_id;
     const intervalMs = Math.max(2000, (oauthModal.session.interval || 4) * 1000);
+    let cancelled = false;
+
     const timer = window.setInterval(async () => {
       try {
-        const res = await pollAccountLogin(
-          config,
-          oauthModal.provider.id,
-          oauthModal.session!.session_id
-        );
+        const res = await pollAccountLogin(config, providerId, sessionId);
+        if (cancelled) return;
         if (res.status === 'done') {
-          setOauthModal((prev) => (prev ? { ...prev, pollStatus: 'done' } : null));
+          setOauthModal(null);
           await onRefreshAll();
+          setNotice(`Connected ${providerName} subscription account.`);
         } else if (res.status === 'expired') {
           setOauthModal((prev) =>
             prev ? { ...prev, pollStatus: 'expired', error: 'Login session expired.' } : null
           );
         }
       } catch (err) {
+        if (cancelled) return;
         setOauthModal((prev) =>
           prev
             ? {
@@ -86,8 +95,52 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
       }
     }, intervalMs);
 
-    return () => window.clearInterval(timer);
-  }, [oauthModal, config, onRefreshAll]);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [oauthModal, config, onRefreshAll, setNotice]);
+
+  // Redirect login watcher — detects local callback completion & auto-closes modal
+  useEffect(() => {
+    if (!oauthModal?.session || oauthModal.session.kind !== 'redirect') return;
+    const providerId = oauthModal.provider.id;
+    const providerName = oauthModal.provider.name;
+    let cancelled = false;
+
+    const checkConnected = async () => {
+      try {
+        const latest = await listAccounts(config);
+        if (cancelled) return;
+        const baseline = oauthBaselineIdsRef.current;
+        const added = (latest.accounts || []).some(
+          (a) => a.provider === providerId && !baseline.has(a.id)
+        );
+        if (added) {
+          setOauthModal(null);
+          await onRefreshAll();
+          setNotice(`Connected ${providerName} subscription account.`);
+        }
+      } catch {
+        // Ignore transient polling errors while user is completing browser login
+      }
+    };
+
+    const timer = window.setInterval(() => void checkConnected(), 1500);
+    const onFocus = () => void checkConnected();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void checkConnected();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [oauthModal?.session?.session_id, oauthModal?.session?.kind, oauthModal?.provider.id, oauthModal?.provider.name, config, onRefreshAll, setNotice]);
 
   // Merge backend providers with built-in catalog so all 52 providers always display cleanly
   const mergedApiProviders = useMemo<MergedApiProvider[]>(() => {
@@ -121,8 +174,15 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
     for (const live of providers) {
       if (!API_PROVIDER_CATALOG.some((c) => c.id === live.id)) {
         const extraKeys: GatewayProviderExtraKey[] = live.extra_keys || [];
+        const inferredCat: ProviderCategory =
+          live.family === 'media' ? 'media' : live.family === 'search' ? 'search' : 'chat';
         list.push({
-          catalog: { id: live.id, alias: live.alias || live.id, name: live.name || live.id },
+          catalog: {
+            id: live.id,
+            alias: live.alias || live.id,
+            name: live.name || live.id,
+            category: inferredCat,
+          },
           connected: live.connected,
           enabled: live.enabled,
           needs_key: live.needs_key ?? true,
@@ -143,15 +203,18 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
       .filter((item) => {
         if (providerFilter === 'connected' && !item.connected) return false;
         if (providerFilter === 'available' && item.connected) return false;
+        const cat = item.catalog.category || 'chat';
+        if (providerCategory !== 'all' && cat !== providerCategory) return false;
         if (!q) return true;
         return (
           item.catalog.id.toLowerCase().includes(q) ||
           item.catalog.name.toLowerCase().includes(q) ||
-          item.catalog.alias.toLowerCase().includes(q)
+          item.catalog.alias.toLowerCase().includes(q) ||
+          (item.catalog.notes?.toLowerCase().includes(q) ?? false)
         );
       })
       .sort((a, b) => Number(b.connected) - Number(a.connected));
-  }, [providers, providerSearch, providerFilter]);
+  }, [providers, providerSearch, providerFilter, providerCategory]);
 
   const connectedApiProviders = useMemo(
     () => mergedApiProviders.filter((p) => p.connected),
@@ -213,6 +276,9 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
       );
       return;
     }
+    oauthBaselineIdsRef.current = new Set(
+      accounts.filter((a) => a.provider === provider.id).map((a) => a.id)
+    );
     setOauthModal({
       provider,
       session: null,
@@ -308,7 +374,7 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
                   Backend eay-gateway is offline ({config.baseUrl})
                 </div>
                 <div className="text-[var(--text-secondary)]">
-                  Showing the built-in eay-gateway catalog (14 subscription OAuth providers + 52 API-key providers). Start your local gateway daemon to sync live accounts, quotas, and API keys.
+                  Showing the built-in eay-gateway catalog ({OAUTH_PROVIDER_CATALOG.length} subscription OAuth providers + {API_PROVIDER_CATALOG.length} API-key, media &amp; search providers). Start your local gateway daemon to sync live accounts, quotas, and API keys.
                 </div>
               </div>
             </div>
@@ -347,10 +413,12 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
           connectedCount={providers.filter((p) => p.connected).length}
           providerSearch={providerSearch}
           providerFilter={providerFilter}
+          providerCategory={providerCategory}
           mergedApiProviders={mergedApiProviders}
           connectedApiProviders={connectedApiProviders}
           onProviderSearchChange={setProviderSearch}
           onProviderFilterChange={setProviderFilter}
+          onProviderCategoryChange={setProviderCategory}
           onOpenManageProvider={(cat) => setManageProvider(cat)}
           onOpenConnectModal={(cat, baseUrl) => {
             setConnectModalProvider(cat);

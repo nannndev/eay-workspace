@@ -17,7 +17,11 @@ import {
   toggleAccount,
   toggleProvider,
 } from '../../lib/gateway';
-import { API_PROVIDER_CATALOG, ApiProviderCatalogItem } from '../../lib/gateway/providerCatalog';
+import {
+  API_PROVIDER_CATALOG,
+  ApiProviderCatalogItem,
+  ProviderCategory,
+} from '../../lib/gateway/providerCatalog';
 import { ProviderIcon } from './ProviderIcon';
 
 export interface MergedApiProvider {
@@ -40,10 +44,12 @@ interface ApiProvidersSectionProps {
   connectedCount: number;
   providerSearch: string;
   providerFilter: 'all' | 'connected' | 'available';
+  providerCategory: 'all' | ProviderCategory;
   mergedApiProviders: MergedApiProvider[];
   connectedApiProviders: MergedApiProvider[];
   onProviderSearchChange: (val: string) => void;
   onProviderFilterChange: (filter: 'all' | 'connected' | 'available') => void;
+  onProviderCategoryChange: (cat: 'all' | ProviderCategory) => void;
   onOpenManageProvider: (cat: ApiProviderCatalogItem) => void;
   onOpenConnectModal: (cat: ApiProviderCatalogItem, baseUrl?: string) => void;
   onMoveApiKey: (
@@ -64,10 +70,12 @@ export const ApiProvidersSection: React.FC<ApiProvidersSectionProps> = ({
   connectedCount,
   providerSearch,
   providerFilter,
+  providerCategory,
   mergedApiProviders,
   connectedApiProviders,
   onProviderSearchChange,
   onProviderFilterChange,
+  onProviderCategoryChange,
   onOpenManageProvider,
   onOpenConnectModal,
   onMoveApiKey,
@@ -75,15 +83,22 @@ export const ApiProvidersSection: React.FC<ApiProvidersSectionProps> = ({
   onRefreshAll,
   onNotice,
 }) => {
+  const categoryCounts = {
+    all: API_PROVIDER_CATALOG.length,
+    chat: API_PROVIDER_CATALOG.filter((p) => (p.category || 'chat') === 'chat').length,
+    media: API_PROVIDER_CATALOG.filter((p) => p.category === 'media').length,
+    search: API_PROVIDER_CATALOG.filter((p) => p.category === 'search').length,
+  };
+
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold text-[var(--text-primary)] m-0">
-            API-Key Providers ({connectedCount} connected / {API_PROVIDER_CATALOG.length} supported)
+            API-Key, Media &amp; Search Providers ({connectedCount} connected / {API_PROVIDER_CATALOG.length} supported)
           </h2>
           <p className="text-xs text-[var(--text-muted)] mt-0.5 m-0">
-            AES-256-GCM encrypted keys with multi-key failover & priority ordering (same rotation engine as OAuth).
+            AES-256-GCM encrypted keys with multi-key failover &amp; priority ordering. Media &amp; Search providers serve `/v1/audio/*`, `/v1/images/*`, `/v1/embeddings`, `/v1/search`, and `/v1/fetch`.
           </p>
         </div>
 
@@ -115,6 +130,34 @@ export const ApiProvidersSection: React.FC<ApiProvidersSectionProps> = ({
             ))}
           </div>
         </div>
+      </div>
+
+      {/* Category Filter Tabs */}
+      <div className="flex items-center gap-1.5 flex-wrap">
+        {(
+          [
+            { id: 'all', label: 'All' },
+            { id: 'chat', label: 'Chat & LLM' },
+            { id: 'media', label: 'Media, Audio & Embeddings' },
+            { id: 'search', label: 'Web Search & Fetch' },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => onProviderCategoryChange(tab.id)}
+            className={`px-2.5 py-1 text-xs rounded-[var(--radius-sm)] border transition-colors ${
+              providerCategory === tab.id
+                ? 'bg-[var(--bg-elevated)] border-[var(--border-strong)] text-[var(--text-primary)] font-medium'
+                : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            {tab.label}{' '}
+            <span className="font-mono text-[10px] opacity-70 tabular-nums">
+              {categoryCounts[tab.id]}
+            </span>
+          </button>
+        ))}
       </div>
 
       {/* Connected API-Key Provider Cards (with live keys & priority ordering) */}
@@ -395,8 +438,18 @@ export const ApiProvidersSection: React.FC<ApiProvidersSectionProps> = ({
                             <ProviderIcon value={item.catalog.id} size={13} />
                           </div>
                           <div>
-                            <div className="font-medium text-[var(--text-primary)]">
-                              {item.catalog.name}
+                            <div className="font-medium text-[var(--text-primary)] flex items-center gap-1.5">
+                              <span>{item.catalog.name}</span>
+                              {item.catalog.category === 'media' && (
+                                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-violet-500/15 text-violet-400">
+                                  media
+                                </span>
+                              )}
+                              {item.catalog.category === 'search' && (
+                                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-sky-500/15 text-sky-400">
+                                  search
+                                </span>
+                              )}
                             </div>
                             {item.catalog.notes && (
                               <div className="text-[11px] text-[var(--text-muted)]">

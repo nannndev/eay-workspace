@@ -699,6 +699,13 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
                 branchesByMessageId={branchesByMessageId}
                 onSelectBranch={onSelectSession}
                 onOpenGatewaySettings={onOpenGatewaySettings}
+                onOpenFile={
+                  workspaceFiles
+                    ? (path, preferDiff) => {
+                        void workspaceFiles.openFile(path, { preferDiff, activateTab: true });
+                      }
+                    : undefined
+                }
                 messagesEndRef={messagesEndRef}
                 onPickStarter={(prompt) => {
                   setInput(prompt);

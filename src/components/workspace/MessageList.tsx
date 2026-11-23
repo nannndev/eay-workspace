@@ -33,6 +33,7 @@ import { sanitizeAssistantOutput } from '../../lib/workspace/sanitizeAssistantOu
 import { EayLogo } from '../ui/EayLogo';
 import { ProviderIcon } from '../gateway/ProviderIcon';
 import { LiveRunActivityPanel } from './LiveRunActivityPanel';
+import { TurnFileChangesCard } from './TurnFileChangesCard';
 import { buildBattlePromptUrl } from '../../lib/workspace/battleLink';
 import { ContextMenuEntry, useContextMenu } from '../ui/ContextMenuProvider';
 import { AgentCharacterAvatar } from '../agents/AgentCharacterAvatar';
@@ -127,11 +128,13 @@ const MODE_STARTERS: Record<
 function ReasoningAccordion({
   reasoning,
   isStreaming,
+  defaultOpen,
 }: {
   reasoning: string;
   isStreaming?: boolean;
+  defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(Boolean(isStreaming));
+  const [open, setOpen] = useState(Boolean(isStreaming || defaultOpen));
 
   return (
     <div className="mb-3 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
@@ -187,6 +190,7 @@ interface MessageListProps {
   branchesByMessageId?: Map<string, WorkspaceSession[]>;
   onSelectBranch?: (sessionId: string) => void;
   onOpenGatewaySettings?: () => void;
+  onOpenFile?: (path: string, preferDiff?: boolean) => void;
   messagesEndRef: React.RefObject<HTMLDivElement | null>;
   /** Put a starter prompt in the composer. */
   onPickStarter: (prompt: string) => void;
@@ -218,6 +222,7 @@ export const MessageList: React.FC<MessageListProps> = ({
   branchesByMessageId,
   onSelectBranch,
   onOpenGatewaySettings,
+  onOpenFile,
   messagesEndRef,
   onPickStarter,
   onOpenArtifact: handleOpenArtifact,
@@ -805,6 +810,7 @@ export const MessageList: React.FC<MessageListProps> = ({
                       approvals={runApprovals}
                       team={activeTeam}
                       onAnswerApproval={onAnswerApproval}
+                      onOpenFile={onOpenFile}
                     />
                   );
                 })()}
@@ -814,6 +820,7 @@ export const MessageList: React.FC<MessageListProps> = ({
                   <ReasoningAccordion
                     reasoning={msg.reasoning}
                     isStreaming={streamingThis && !msg.content}
+                    defaultOpen={!msg.content}
                   />
                 )}
 
@@ -858,7 +865,7 @@ export const MessageList: React.FC<MessageListProps> = ({
                       </div>
                     )}
                   </div>
-                ) : msg.content ? (
+                ) : msg.content && sanitizeAssistantOutput(msg.content) ? (
                   <MarkdownRenderer
                     content={sanitizeAssistantOutput(msg.content)}
                     onOpenArtifact={handleOpenArtifact}
@@ -866,21 +873,55 @@ export const MessageList: React.FC<MessageListProps> = ({
                 ) : !streamingThis ? (
                   <div className="p-3 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/60 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="font-mono text-[var(--text-muted)]">
-                      Tool loop finished before final summary text was generated.
+                      {msg.reasoning
+                        ? 'Model spent its output budget in reasoning trace above without writing a final answer.'
+                        : (msg.toolEvents?.some((e) => e.phase === 'calling_tool') ?? false)
+                          ? 'Tool loop finished before final summary text was generated.'
+                          : 'Model returned an empty response.'}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onPickStarter(
-                          'Based on the files and tool calls you just ran above, please provide your complete findings and answer now.'
-                        )
-                      }
-                      className="px-2.5 py-1 rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] font-medium hover:opacity-90 transition-opacity cursor-pointer"
-                    >
-                      Ask for Final Summary
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {onRetryTurn && (
+                        <button
+                          type="button"
+                          onClick={() => onRetryTurn(msg.id)}
+                          className="px-2.5 py-1 rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:border-[var(--accent)] font-medium transition-colors cursor-pointer"
+                        >
+                          Retry
+                        </button>
+                      )}
+                      {onRetryTurn && session.model !== 'auto' && (
+                        <button
+                          type="button"
+                          onClick={() => onRetryTurn(msg.id, 'auto')}
+                          className="px-2.5 py-1 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-mono text-[11px] transition-colors cursor-pointer"
+                        >
+                          Switch to auto
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onPickStarter(
+                            'Based on your reasoning and tool calls above, please provide your concise final answer now.'
+                          )
+                        }
+                        className="px-2.5 py-1 rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] font-medium hover:opacity-90 transition-opacity cursor-pointer"
+                      >
+                        Ask for Final Summary
+                      </button>
+                    </div>
                   </div>
                 ) : null}
+
+                {/* Per-turn File Changes Summary (Created / Modified / Deleted / Renamed) */}
+                {(() => {
+                  const turnEvents =
+                    (msg.runId && eventsByRunId?.get(msg.runId)) ||
+                    (streamingThis ? activeRunEvents : msg.toolEvents || []);
+                  return turnEvents.length > 0 ? (
+                    <TurnFileChangesCard events={turnEvents} onOpenFile={onOpenFile} />
+                  ) : null;
+                })()}
               </motion.article>
             );
           })}

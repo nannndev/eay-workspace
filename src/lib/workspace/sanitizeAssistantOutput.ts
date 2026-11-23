@@ -112,11 +112,24 @@ function stripLeakedToolJsonFromProse(segment: string): string {
 }
 
 export function sanitizeAssistantOutput(content: string): string {
-  if (!content || !content.includes('{')) return content;
+  if (!content) return content;
+  const hasJson = content.includes('{');
+  const hasXmlToolCall = content.includes('<tool_call>');
+  if (!hasJson && !hasXmlToolCall) return content;
 
   // Split by fenced code blocks (```...```) so code examples are never modified
   const parts = content.split(/(```[\s\S]*?```)/g);
   return parts
-    .map((part, idx) => (idx % 2 === 1 ? part : stripLeakedToolJsonFromProse(part)))
-    .join('');
+    .map((part, idx) => {
+      if (idx % 2 === 1) return part;
+      let cleaned = hasXmlToolCall
+        ? part.replace(/<tool_call>[\s\S]*?(?:<\/tool_call>|$)/g, '')
+        : part;
+      if (hasJson && cleaned.includes('{')) {
+        cleaned = stripLeakedToolJsonFromProse(cleaned);
+      }
+      return cleaned;
+    })
+    .join('')
+    .trim();
 }
