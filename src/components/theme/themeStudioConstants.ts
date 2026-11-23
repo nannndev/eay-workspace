@@ -23,12 +23,12 @@ export const QUICK_HARMONY_SEEDS: Array<{
   secondary?: string;
   tertiary?: string;
 }> = [
-  { label: 'Aurora Synth', canvas: '#090D1A', accent: '#22D3EE', secondary: '#A78BFA', tertiary: '#FB7185' },
-  { label: 'Tokyo Prism', canvas: '#0D0E1C', accent: '#F472B6', secondary: '#38BDF8', tertiary: '#FBBF24' },
-  { label: 'Ember Sunset', canvas: '#140B13', accent: '#FB923C', secondary: '#F43F5E', tertiary: '#FACC15' },
-  { label: 'Solaris Prism', canvas: '#F4F5FF', accent: '#4F46E5', secondary: '#0891B2', tertiary: '#E11D48' },
-  { label: 'Citrus Breeze', canvas: '#F1F9FD', accent: '#0284C7', secondary: '#EA580C', tertiary: '#059669' },
-  { label: 'Blossom Studio', canvas: '#FDF3F7', accent: '#DB2777', secondary: '#7C3AED', tertiary: '#D97706' },
+  { label: 'Obsidian Mono', canvas: '#070709', accent: '#E4E4E9' },
+  { label: 'Cobalt Dual', canvas: '#090D16', accent: '#60A5FA', secondary: '#81A1C1' },
+  { label: 'Cozy Espresso', canvas: '#0C0B09', accent: '#E2A579' },
+  { label: 'Paper Light', canvas: '#F6F6F4', accent: '#18181B' },
+  { label: 'Aurora Custom', canvas: '#090D1A', accent: '#22D3EE', secondary: '#A78BFA', tertiary: '#FB7185' },
+  { label: 'Solaris Custom', canvas: '#F4F5FF', accent: '#4F46E5', secondary: '#0891B2', tertiary: '#E11D48' },
 ];
 
 export const TRANSITION_OPTIONS: Array<{

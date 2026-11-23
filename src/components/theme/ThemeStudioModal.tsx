@@ -36,7 +36,13 @@ interface ThemeStudioModalProps {
   ) => void;
   onPreviewTransition: (
     pattern: ThemeTransitionPattern,
-    origin?: { x: number; y: number }
+    origin?: { x: number; y: number },
+    overrides?: Partial<
+      Pick<
+        AppearancePreferences,
+        'transitionDurationMs' | 'transitionCurve' | 'customTransitionBezier'
+      >
+    >
   ) => void;
   onSaveCustomTheme: (theme: WorkspaceTheme) => void;
   onDeleteCustomTheme: (id: string) => void;
@@ -135,7 +141,7 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
     );
   };
 
-  const updateStyleField = <K extends 'density' | 'radius' | 'fontUI' | 'fontMono'>(
+  const updateStyleField = <K extends 'density' | 'radius' | 'fontUI' | 'fontMono' | 'glass'>(
     key: K,
     value: WorkspaceTheme[K]
   ) => {

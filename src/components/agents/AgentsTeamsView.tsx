@@ -24,6 +24,7 @@ import { AgentTemplatesGallery } from './TemplatesGallery';
 import { AgentCard } from './AgentCard';
 import { AgentFormSession, AgentProfileForm } from './AgentProfileForm';
 import { AgentRolePreset, EMPTY_AGENT_STARTER_PRESETS } from './agentConstants';
+import { AgentPersonalityLibrary } from './AgentPersonalityLibrary';
 import { TeamsTabPanel } from './TeamsTabPanel';
 
 const AgentPackModal = lazy(() =>
@@ -59,7 +60,7 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
   const { data: combos = {} } = useCombos();
   const { data: providers = [] } = useProviders();
 
-  const [tab, setTab] = useState<'agents' | 'teams' | 'skills'>('agents');
+  const [tab, setTab] = useState<'agents' | 'personality' | 'teams' | 'skills'>('agents');
   const [agentSearch, setAgentSearch] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [packModal, setPackModal] = useState<{
@@ -151,10 +152,11 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-1 p-1 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+          <div className="flex flex-wrap items-center gap-1 p-1 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
             {(
               [
                 { id: 'agents', label: `Agents (${agents.length})` },
+                { id: 'personality', label: 'Agent Personality' },
                 { id: 'teams', label: `Teams (${teams.length})` },
                 { id: 'skills', label: `Skills (${skills.length})` },
               ] as const
@@ -163,7 +165,7 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] transition-colors whitespace-nowrap shrink-0 ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   tab === item.id
                     ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -373,6 +375,31 @@ export const AgentsTeamsView: React.FC<AgentsTeamsViewProps> = ({
               </AnimatePresence>
             </div>
           </div>
+        )}
+
+        {/* AGENT PERSONALITY LIBRARY TAB */}
+        {tab === 'personality' && (
+          <AgentPersonalityLibrary
+            config={config}
+            isConnected={isConnected}
+            agents={agents}
+            onRefresh={onRefresh}
+            onStatus={setStatusMsg}
+            onCreateAgentWithPreset={(seed) => {
+              setTab('agents');
+              openAgentFromTemplate({
+                name: seed.name,
+                model: 'auto',
+                description: seed.description,
+                personality: seed.personality,
+                mode: 'all',
+                approval: 'manual_for_writes',
+                maxSubagents: 2,
+                temperature: seed.temperature,
+                characterId: seed.characterId,
+              });
+            }}
+          />
         )}
 
         {/* TEAMS TAB */}

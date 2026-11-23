@@ -17,6 +17,7 @@ import {
 } from '../../lib/gateway';
 import { isApprovalActive } from '../../lib/agents/approvalTimer';
 import { ChatStreamController, useChatStream } from '../../hooks/workspace/useChatStream';
+import { useChatSoundEffects } from '../../hooks/workspace/useChatSoundEffects';
 import { MessageList } from './MessageList';
 import { Composer } from './Composer';
 import {
@@ -107,6 +108,13 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
   const chat = chatStream || localChat;
   const localStreaming = chat.isSessionStreaming(session.id);
   const localRunId = chat.getActiveRunId(session.id);
+
+  useChatSoundEffects({
+    sessionId: session.id,
+    messages: session.messages,
+    enabled: appearance.agentSoundOn ?? true,
+    soundStyle: appearance.agentSoundStyle ?? 'ping',
+  });
 
   // Also detect an active remote run on eay-gateway (e.g. after full page reload) so Stop stays live
   const remoteActiveRunId = useMemo(() => {
@@ -650,6 +658,16 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
               onSelectSession={onSelectSession}
               onForkSession={onForkSession}
               onImportJsonSession={onImportJsonSession}
+              agentSoundOn={appearance.agentSoundOn ?? true}
+              agentSoundStyle={appearance.agentSoundStyle ?? 'ping'}
+              onToggleAgentSound={
+                onUpdateAppearance
+                  ? () =>
+                      onUpdateAppearance({
+                        agentSoundOn: !(appearance.agentSoundOn ?? true),
+                      })
+                  : undefined
+              }
             />
 
             {/* Snapshot Top Bar (classic) OR slim active-scrub/undo strip (popover/rail/inline) */}

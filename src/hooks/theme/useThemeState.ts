@@ -39,6 +39,9 @@ export function useThemeState() {
       runWholeUiThemeTransition({
         pattern: skipPattern ? 'none' : nextAppearance.themeTransition,
         motionPreset: nextAppearance.motionPreset,
+        durationMs: nextAppearance.transitionDurationMs,
+        transitionCurve: nextAppearance.transitionCurve,
+        customTransitionBezier: nextAppearance.customTransitionBezier,
         origin,
         accentColor: nextTheme.palette.accent,
         onCommit: () => {
@@ -57,6 +60,9 @@ export function useThemeState() {
       runWholeUiThemeTransition({
         pattern: triggerPattern ? nextAppearance.themeTransition : 'none',
         motionPreset: nextAppearance.motionPreset,
+        durationMs: nextAppearance.transitionDurationMs,
+        transitionCurve: nextAppearance.transitionCurve,
+        customTransitionBezier: nextAppearance.customTransitionBezier,
         origin,
         accentColor: activeTheme.palette.accent,
         onCommit: () => {
@@ -69,13 +75,26 @@ export function useThemeState() {
   );
 
   const previewTransition = useCallback(
-    (pattern: ThemeTransitionPattern, origin?: Origin) => {
+    (
+      pattern: ThemeTransitionPattern,
+      origin?: Origin,
+      overrides?: Partial<
+        Pick<
+          AppearancePreferences,
+          'transitionDurationMs' | 'transitionCurve' | 'customTransitionBezier'
+        >
+      >
+    ) => {
+      const merged = overrides ? { ...appearance, ...overrides } : appearance;
       runWholeUiThemeTransition({
         pattern,
-        motionPreset: appearance.motionPreset === 'reduced' ? 'fluid' : appearance.motionPreset,
+        motionPreset: merged.motionPreset === 'reduced' ? 'fluid' : merged.motionPreset,
+        durationMs: merged.transitionDurationMs,
+        transitionCurve: merged.transitionCurve,
+        customTransitionBezier: merged.customTransitionBezier,
         origin,
         accentColor: activeTheme.palette.accent,
-        onCommit: () => applyThemeToDocument(activeTheme, appearance),
+        onCommit: () => applyThemeToDocument(activeTheme, merged),
       });
     },
     [activeTheme, appearance]

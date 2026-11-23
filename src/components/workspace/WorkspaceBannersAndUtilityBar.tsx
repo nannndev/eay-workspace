@@ -8,6 +8,8 @@ import {
   MessageSquare,
   PenLine,
   ShieldAlert,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   GatewayApproval,
@@ -16,8 +18,9 @@ import {
   WorkspaceMode,
   WorkspaceSession,
 } from '../../types/gateway';
-import { SnapshotLayout } from '../../types/theme';
+import { AgentSoundStyle, SnapshotLayout } from '../../types/theme';
 import { approvalRemainingSeconds } from '../../lib/agents/approvalTimer';
+import { playAgentSound } from '../../lib/audio/soundEffects';
 import { ChatBranchExportControls } from './ChatBranchExportControls';
 import {
   SessionSnapshotProps,
@@ -44,6 +47,9 @@ interface WorkspaceBannersAndUtilityBarProps {
   onSelectSession?: (sessionId: string) => void;
   onForkSession?: (options?: { upToMessageId?: string | null; upToCount?: number }) => void;
   onImportJsonSession?: (imported: WorkspaceSession) => void;
+  agentSoundOn?: boolean;
+  agentSoundStyle?: AgentSoundStyle;
+  onToggleAgentSound?: () => void;
 }
 
 const MODE_OPTIONS: Array<{
@@ -77,6 +83,9 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
   onSelectSession,
   onForkSession,
   onImportJsonSession,
+  agentSoundOn = true,
+  agentSoundStyle = 'ping',
+  onToggleAgentSound,
 }) => {
   return (
     <>
@@ -208,6 +217,39 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
           )}
           {(snapshotLayout === 'popover' || snapshotLayout === 'inline') && (
             <SessionSnapshotUtilityControl {...snapshotProps} />
+          )}
+          {onToggleAgentSound && (
+            <button
+              type="button"
+              onClick={() => {
+                const nextOn = !agentSoundOn;
+                onToggleAgentSound();
+                if (nextOn) {
+                  playAgentSound(agentSoundStyle);
+                }
+              }}
+              aria-pressed={agentSoundOn}
+              aria-label={
+                agentSoundOn ? 'Mute agent action sounds' : 'Enable agent action sounds'
+              }
+              title={
+                agentSoundOn
+                  ? `Agent sound effects (${agentSoundStyle}): On`
+                  : 'Agent sound effects: Off'
+              }
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
+                agentSoundOn
+                  ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {agentSoundOn ? (
+                <Volume2 className="w-3 h-3 text-[var(--accent)]" />
+              ) : (
+                <VolumeX className="w-3 h-3" />
+              )}
+              <span className="hidden sm:inline">{agentSoundOn ? 'Sound' : 'Muted'}</span>
+            </button>
           )}
           <ChatBranchExportControls
             session={session}

@@ -113,7 +113,7 @@ export const AgentProfileForm: React.FC<AgentProfileFormProps> = ({
 
     if (templatePreset) {
       setAgentName(templatePreset.name);
-      setAgentCharacter(null);
+      setAgentCharacter(templatePreset.characterId ?? null);
       setAgentDesc(templatePreset.description);
       setAgentModel(templatePreset.model);
       setAgentPersonality(templatePreset.personality);

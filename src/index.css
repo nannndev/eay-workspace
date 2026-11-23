@@ -91,8 +91,8 @@ html.theme-transitioning *,
 html.theme-transitioning *::before,
 html.theme-transitioning *::after {
   transition-property: background-color, border-color, color, fill, stroke !important;
-  transition-duration: 680ms !important;
-  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  transition-duration: var(--vt-duration, 1250ms) !important;
+  transition-timing-function: var(--vt-easing, cubic-bezier(0.42, 0, 0.18, 1)) !important;
 }
 
 /* Canvas surface patterns (adapt automatically to active theme tokens) */
@@ -202,6 +202,98 @@ html[data-theme-colorful="true"] .code-block-header {
     transparent 45%,
     var(--accent-secondary-soft) 100%
   );
+}
+
+/* Apple-style Liquid Glass optical frost, specular rim catchlights & refractive depth */
+html[data-theme-glass="true"] #root {
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(ellipse 72% 58% at 14% 6%, var(--accent-glow), transparent 62%),
+    radial-gradient(ellipse 64% 56% at 88% 14%, var(--accent-secondary-soft), transparent 64%),
+    radial-gradient(ellipse 70% 54% at 52% 94%, var(--accent-tertiary-soft), transparent 68%),
+    radial-gradient(ellipse 46% 42% at 38% 48%, var(--accent-soft), transparent 72%);
+  background-attachment: fixed;
+}
+
+html[data-theme-glass="true"] .workspace-app-shell,
+html[data-theme-glass="true"] .workspace-canvas-surface {
+  background-color: transparent;
+}
+
+html[data-theme-glass="true"] .workspace-composer-wrap {
+  background-color: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html[data-theme-glass="true"] header,
+html[data-theme-glass="true"] aside {
+  -webkit-backdrop-filter: blur(28px) saturate(210%) brightness(1.06);
+  backdrop-filter: blur(28px) saturate(210%) brightness(1.06);
+  background-image: var(--glass-tint-sheen);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight-top, rgba(255, 255, 255, 0.36)),
+    inset 0 -1px 0 var(--glass-highlight-bottom, rgba(255, 255, 255, 0.08));
+}
+
+html[data-theme-glass="true"] .code-block-frame,
+html[data-theme-glass="true"] [class*="bg-[var(--bg-surface)]"][class*="border"],
+html[data-theme-glass="true"] [class*="bg-[var(--bg-elevated)]"][class*="border"] {
+  -webkit-backdrop-filter: blur(24px) saturate(200%) brightness(1.05);
+  backdrop-filter: blur(24px) saturate(200%) brightness(1.05);
+  background-image: var(--glass-tint-sheen);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight-top, rgba(255, 255, 255, 0.34)),
+    inset 1px 0 0 var(--glass-highlight-bottom, rgba(255, 255, 255, 0.08)),
+    inset 0 -1px 0 var(--glass-highlight-bottom, rgba(255, 255, 255, 0.08)),
+    var(--glass-shadow, 0 10px 28px -10px rgba(0, 0, 0, 0.3));
+}
+
+html:not(.dark)[data-theme-glass="true"] header,
+html:not(.dark)[data-theme-glass="true"] aside,
+html:not(.dark)[data-theme-glass="true"] .code-block-frame,
+html:not(.dark)[data-theme-glass="true"] [class*="bg-[var(--bg-surface)]"][class*="border"],
+html:not(.dark)[data-theme-glass="true"] [class*="bg-[var(--bg-elevated)]"][class*="border"] {
+  -webkit-backdrop-filter: blur(26px) saturate(215%) brightness(1.03);
+  backdrop-filter: blur(26px) saturate(215%) brightness(1.03);
+}
+
+html[data-theme-glass="true"] button[class*="border"][class*="bg-[var(--bg-"],
+html[data-theme-glass="true"] button[class*="border"][class*="bg-[var(--accent-soft"] {
+  -webkit-backdrop-filter: blur(18px) saturate(185%);
+  backdrop-filter: blur(18px) saturate(185%);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight-top, rgba(255, 255, 255, 0.28)),
+    0 2px 8px -2px rgba(0, 0, 0, 0.14);
+}
+
+html[data-theme-glass="true"] [role="menu"],
+html[data-theme-glass="true"] [role="dialog"],
+html[data-theme-glass="true"] .custom-context-menu {
+  background-color: var(--bg-popover, var(--bg-surface)) !important;
+  background-image: var(--glass-tint-sheen);
+  -webkit-backdrop-filter: blur(42px) saturate(225%) brightness(1.06);
+  backdrop-filter: blur(42px) saturate(225%) brightness(1.06);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight-top, rgba(255, 255, 255, 0.4)),
+    inset 1px 0 0 var(--glass-highlight-bottom, rgba(255, 255, 255, 0.1)),
+    inset 0 -1px 0 var(--glass-highlight-bottom, rgba(255, 255, 255, 0.08)),
+    0 22px 54px -12px rgba(0, 0, 0, 0.48);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  html[data-theme-glass="true"] header,
+  html[data-theme-glass="true"] aside,
+  html[data-theme-glass="true"] .code-block-frame,
+  html[data-theme-glass="true"] [class*="bg-[var(--bg-surface)]"][class*="border"],
+  html[data-theme-glass="true"] [class*="bg-[var(--bg-elevated)]"][class*="border"],
+  html[data-theme-glass="true"] button[class*="border"],
+  html[data-theme-glass="true"] .custom-context-menu,
+  html[data-theme-glass="true"] [role="dialog"],
+  html[data-theme-glass="true"] [role="menu"] {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 /* Terminal interface mode refinements */

@@ -23,6 +23,8 @@ import {
   Terminal,
   Type,
   Users,
+  Volume2,
+  VolumeX,
   Wand2,
   Zap,
 } from 'lucide-react';
@@ -493,6 +495,23 @@ export function buildCommandCatalog({
       isActive: appearance.terminalScanlines,
       onSelect: () =>
         onUpdateAppearance({ terminalScanlines: !appearance.terminalScanlines }),
+    },
+    {
+      id: 'setting:agent-sound',
+      title: 'Toggle Agent Action & Chat Sounds',
+      subtitle: `Subtle ${appearance.agentSoundStyle || 'ping'} cue when messages or responses appear`,
+      category: 'Quick Settings',
+      scope: 'settings',
+      keywords: ['sound', 'audio', 'mute', 'unmute', 'ping', 'click', 'agent', 'chime'],
+      icon: (appearance.agentSoundOn ?? true) ? (
+        <Volume2 className="w-4 h-4" />
+      ) : (
+        <VolumeX className="w-4 h-4" />
+      ),
+      rightText: (appearance.agentSoundOn ?? true) ? 'On' : 'Off',
+      isActive: appearance.agentSoundOn ?? true,
+      onSelect: () =>
+        onUpdateAppearance({ agentSoundOn: !(appearance.agentSoundOn ?? true) }),
     },
     {
       id: 'setting:redact-secrets',

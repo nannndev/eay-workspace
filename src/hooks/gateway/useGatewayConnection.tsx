@@ -36,6 +36,10 @@ export function useGateway(): GatewayConnection {
   return ctx;
 }
 
+export function useOptionalGateway(): GatewayConnection | null {
+  return useContext(GatewayContext);
+}
+
 export function GatewayProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const [config, setConfig] = useState<GatewayConfig>(() => loadGatewayConfig());

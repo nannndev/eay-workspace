@@ -150,7 +150,7 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
   return (
     <header
       onContextMenu={handleHeaderContextMenu}
-      className="h-13 px-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between gap-6 shrink-0"
+      className="relative z-40 h-13 px-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between gap-6 shrink-0"
     >
       {/* Breadcrumb */}
       <div className="flex items-center gap-2.5 min-w-0">

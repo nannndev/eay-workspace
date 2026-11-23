@@ -1,4 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
+import { RefreshCw, RotateCcw, Shuffle, Terminal } from 'lucide-react';
 import {
   AGENT_CHARACTERS,
   AGENT_CHARACTER_EVENT,
@@ -7,11 +9,29 @@ import {
   CharacterId,
   CharacterMood,
   MOOD_FRAME_INTERVAL_MS,
+  extractAgentName,
   getCharacterCompactFrames,
   getCharacterFrames,
   getCharacterInlineFrames,
   resolveAgentCharacter,
+  saveAgentCharacter,
 } from '../../lib/agents/agentCharacters';
+import {
+  AGENT_PERSONALITY_EVENT,
+  ANIMATION_STYLE_BY_ID,
+  AsciiAnimationStyleId,
+  resolveAgentPersonalityPrefs,
+  saveAgentPersonalityPrefs,
+} from '../../lib/agents/agentPersonalities';
+import { GatewayAgent, GatewayEvent, GatewaySubagentRun } from '../../types/gateway';
+import { cancelSubagent, toggleAgent, upsertAgent } from '../../lib/gateway';
+import { gwKey } from '../../hooks/gateway/gatewayQueries';
+import { useOptionalGateway } from '../../hooks/gateway/useGatewayConnection';
+import { useContextMenu } from '../ui/ContextMenuProvider';
+import {
+  CharacterModalMode,
+  CharacterQuickActionsPortal,
+} from './CharacterQuickActionsPortal';
 
 export type AgentAvatarVariant = 'auto' | 'inline' | 'compact' | 'stage';
 
@@ -26,8 +46,18 @@ export interface AgentCharacterAvatarProps {
   size?: number;
   /** Explicit ASCII display tier */
   variant?: AgentAvatarVariant;
+  /** Optional explicit ASCII animation cadence override */
+  animationStyle?: AsciiAnimationStyleId;
   /** Adapt palette contrast for Terminal UI mode */
   isTerminal?: boolean;
+  /** Disable right-click quick actions menu (e.g. inside swap previews) */
+  disableContextMenu?: boolean;
+  /** Optional custom handler for Restart Agent action */
+  onRestartAgent?: () => void | Promise<void>;
+  /** Optional custom handler for View Logs action */
+  onViewLogs?: () => void;
+  /** Optional custom handler for Reset Personality action */
+  onResetPersonality?: () => void | Promise<void>;
   /** Optional accessible label */
   ariaLabel?: string;
   className?: string;
@@ -37,6 +67,12 @@ const MOOD_ACCENT_COLOR: Partial<Record<CharacterMood, string>> = {
   approval: '#fbbf24',
   done: '#34d399',
   error: '#f87171',
+};
+
+const LIGHT_MOOD_COLOR: Partial<Record<CharacterMood, string>> = {
+  approval: '#d97706',
+  done: '#059669',
+  error: '#dc2626',
 };
 
 const MOOD_LABELS: Record<CharacterMood, string> = {
@@ -92,25 +128,33 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-function resolveVariant(variant: AgentAvatarVariant, size: number): Exclude<AgentAvatarVariant, 'auto'> {
+function resolveVariant(
+  variant: AgentAvatarVariant,
+  size: number
+): Exclude<AgentAvatarVariant, 'auto'> {
   if (variant !== 'auto') return variant;
   if (size <= 20) return 'inline';
   if (size <= 30) return 'compact';
   return 'stage';
 }
 
-function useAnimatedFrameIndex(mood: CharacterMood, frameCount: number): number {
+function useAnimatedFrameIndex(
+  mood: CharacterMood,
+  frameCount: number,
+  intervalMultiplier = 1
+): number {
   const [frameIndex, setFrameIndex] = useState(0);
 
   useEffect(() => {
     setFrameIndex(0);
-    if (frameCount <= 1 || prefersReducedMotion()) return;
-    const intervalMs = MOOD_FRAME_INTERVAL_MS[mood] ?? 500;
+    if (frameCount <= 1 || intervalMultiplier <= 0 || prefersReducedMotion()) return;
+    const baseMs = MOOD_FRAME_INTERVAL_MS[mood] ?? 500;
+    const intervalMs = Math.max(80, Math.round(baseMs * intervalMultiplier));
     const timer = window.setInterval(() => {
       setFrameIndex((prev) => (prev + 1) % frameCount);
     }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [mood, frameCount]);
+  }, [mood, frameCount, intervalMultiplier]);
 
   return frameCount > 0 ? frameIndex % frameCount : 0;
 }
@@ -134,12 +178,6 @@ function splitLineRuns(line: string): ColorRun[] {
   }
   return runs;
 }
-
-const LIGHT_MOOD_COLOR: Partial<Record<CharacterMood, string>> = {
-  approval: '#d97706',
-  done: '#059669',
-  error: '#dc2626',
-};
 
 function AsciiBlock({
   frame,
@@ -172,12 +210,13 @@ function AsciiBlock({
     <pre
       aria-hidden="true"
       style={{
-        filter: darkMode && !terminalActive ? `drop-shadow(0 0 6px ${character.palette.accent}2e)` : undefined,
+        filter:
+          darkMode && !terminalActive
+            ? `drop-shadow(0 0 6px ${character.palette.accent}2e)`
+            : undefined,
       }}
       className={`m-0 font-mono whitespace-pre select-none tabular-nums tracking-normal bg-transparent ${
-        tier === 'stage'
-          ? 'text-[11px] leading-[1.15]'
-          : 'text-[9.5px] leading-[1.12]'
+        tier === 'stage' ? 'text-[11px] leading-[1.15]' : 'text-[9.5px] leading-[1.12]'
       }`}
     >
       {frame.map((line, rowIdx) => (
@@ -200,7 +239,8 @@ function AsciiBlock({
 
 /**
  * Renders an agent's multi-frame animated ASCII character with a clean
- * transparent background (no box or border) across stage, compact, and inline slots.
+ * transparent background (no box or border) and a right-click quick actions
+ * context menu across stage, compact, and inline slots.
  */
 export const AgentCharacterAvatar: React.FC<AgentCharacterAvatarProps> = ({
   agentName,
@@ -208,27 +248,82 @@ export const AgentCharacterAvatar: React.FC<AgentCharacterAvatarProps> = ({
   mood = 'idle',
   size = 28,
   variant = 'auto',
+  animationStyle,
   isTerminal,
+  disableContextMenu = false,
+  onRestartAgent,
+  onViewLogs,
+  onResetPersonality,
   ariaLabel,
   className = '',
 }) => {
   const [, setVersion] = useState(0);
+  const [modalMode, setModalMode] = useState<CharacterModalMode>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [overrideMood, setOverrideMood] = useState<CharacterMood | null>(null);
+
+  const noticeTimerRef = useRef<number | null>(null);
+  const moodTimersRef = useRef<number[]>([]);
+
+  const { openContextMenu } = useContextMenu();
+  const gw = useOptionalGateway();
+  const queryClient = useContext(QueryClientContext);
 
   useEffect(() => {
     const onChange = () => setVersion((v) => v + 1);
     window.addEventListener(AGENT_CHARACTER_EVENT, onChange);
-    return () => window.removeEventListener(AGENT_CHARACTER_EVENT, onChange);
+    window.addEventListener(AGENT_PERSONALITY_EVENT, onChange);
+    return () => {
+      window.removeEventListener(AGENT_CHARACTER_EVENT, onChange);
+      window.removeEventListener(AGENT_PERSONALITY_EVENT, onChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+      moodTimersRef.current.forEach((id) => window.clearTimeout(id));
+    };
+  }, []);
+
+  const showNotice = useCallback((message: string) => {
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    setNotice(message);
+    noticeTimerRef.current = window.setTimeout(() => {
+      setNotice(null);
+      noticeTimerRef.current = null;
+    }, 2800);
+  }, []);
+
+  const triggerRestartAnimation = useCallback(() => {
+    moodTimersRef.current.forEach((id) => window.clearTimeout(id));
+    moodTimersRef.current = [];
+    setOverrideMood('working');
+    moodTimersRef.current.push(
+      window.setTimeout(() => setOverrideMood('done'), 700),
+      window.setTimeout(() => setOverrideMood(null), 1600)
+    );
   }, []);
 
   const character = resolveAgentCharacter(agentName, characterId);
+  const resolvedPersonality = resolveAgentPersonalityPrefs(agentName);
+  const activeAnimationStyle =
+    ANIMATION_STYLE_BY_ID[animationStyle ?? resolvedPersonality.animationStyle] ||
+    ANIMATION_STYLE_BY_ID.expressive;
+  const effectiveMood = overrideMood ?? mood;
   const terminalActive = isTerminal ?? detectTerminalMode();
   const darkMode = detectDarkMode();
   const tier = resolveVariant(variant, size);
-  const title = `${character.name} (${character.archetype}) · ${MOOD_LABELS[mood]}`;
+  const cleanAgentKey = extractAgentName(agentName) || 'eay';
+  const title = `${character.name} (${character.archetype}) · ${MOOD_LABELS[effectiveMood]}`;
 
-  const inlineList = getCharacterInlineFrames(character, mood);
-  const compactList = getCharacterCompactFrames(character, mood);
-  const stageList = getCharacterFrames(character, mood);
+  const inlineList = getCharacterInlineFrames(character, effectiveMood);
+  const compactList = getCharacterCompactFrames(character, effectiveMood);
+  const stageList = getCharacterFrames(character, effectiveMood);
 
   const frameCount =
     tier === 'inline'
@@ -237,50 +332,247 @@ export const AgentCharacterAvatar: React.FC<AgentCharacterAvatarProps> = ({
         ? compactList.length
         : stageList.length;
 
-  const activeIdx = useAnimatedFrameIndex(mood, frameCount);
+  const activeIdx = useAnimatedFrameIndex(
+    effectiveMood,
+    frameCount,
+    activeAnimationStyle.intervalMultiplier
+  );
+
+  const cachedAgents =
+    gw && queryClient
+      ? queryClient.getQueryData<GatewayAgent[]>(gwKey(gw.config, 'agents')) || []
+      : [];
+  const cachedRuns =
+    gw && queryClient
+      ? queryClient.getQueryData<GatewaySubagentRun[]>(gwKey(gw.config, 'subagentTree')) || []
+      : [];
+  const liveEvents: readonly GatewayEvent[] = gw?.liveEvents || [];
+
+  const handleRestart = async () => {
+    triggerRestartAnimation();
+    if (onRestartAgent) {
+      await onRestartAgent();
+      showNotice(`Restarted ${cleanAgentKey === 'eay' ? character.name : `agent/${cleanAgentKey}`}`);
+      return;
+    }
+    if (gw?.isConnected) {
+      try {
+        const runningRuns = cachedRuns.filter(
+          (r) =>
+            (r.agent === cleanAgentKey ||
+              r.agent === `agent/${cleanAgentKey}` ||
+              r.role === cleanAgentKey) &&
+            (r.status === 'running' || r.phase === 'awaiting_approval')
+        );
+        await Promise.all(
+          runningRuns.map((r) => cancelSubagent(gw.config, r.id).catch(() => {}))
+        );
+
+        const matchedAgent = cachedAgents.find(
+          (ag) => ag.name.toLowerCase() === cleanAgentKey.toLowerCase()
+        );
+        if (matchedAgent) {
+          if (matchedAgent.enabled === false) {
+            await toggleAgent(gw.config, matchedAgent.name);
+          } else {
+            await toggleAgent(gw.config, matchedAgent.name);
+            await toggleAgent(gw.config, matchedAgent.name);
+          }
+        }
+        await gw.refresh();
+        showNotice(`Restarted agent/${cleanAgentKey}`);
+      } catch (err) {
+        showNotice(err instanceof Error ? err.message : `Failed to restart agent/${cleanAgentKey}`);
+      }
+      return;
+    }
+    showNotice(`Restarted ${character.name}`);
+  };
+
+  const handleResetPersonality = async () => {
+    if (onResetPersonality) {
+      await onResetPersonality();
+      showNotice(`Reset personality for ${cleanAgentKey}`);
+      return;
+    }
+
+    saveAgentCharacter(cleanAgentKey, null);
+    saveAgentPersonalityPrefs(cleanAgentKey, null);
+
+    if (gw?.isConnected) {
+      const matchedAgent = cachedAgents.find(
+        (ag) => ag.name.toLowerCase() === cleanAgentKey.toLowerCase()
+      );
+      if (matchedAgent) {
+        try {
+          await upsertAgent(gw.config, {
+            ...matchedAgent,
+            personality: undefined,
+          });
+          await queryClient?.invalidateQueries({ queryKey: gwKey(gw.config, 'agents') });
+          showNotice(`Reset personality for agent/${matchedAgent.name}`);
+          return;
+        } catch (err) {
+          showNotice(
+            err instanceof Error ? err.message : `Failed to reset personality for ${cleanAgentKey}`
+          );
+          return;
+        }
+      }
+    }
+
+    showNotice(`Reset character & personality preset for ${cleanAgentKey}`);
+  };
+
+  const handleContextMenu = (e: React.MouseEvent<HTMLSpanElement>) => {
+    if (disableContextMenu) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const headerColor = terminalActive
+      ? 'var(--accent)'
+      : darkMode
+        ? character.palette.accent
+        : character.palette.body;
+
+    openContextMenu(e, {
+      title: character.name,
+      subtitle:
+        extractAgentName(agentName) ? `agent/${cleanAgentKey}` : character.archetype,
+      headerIcon: (
+        <span
+          className="font-mono text-[11px] font-semibold leading-none whitespace-pre"
+          style={{ color: headerColor }}
+        >
+          {inlineList[0]}
+        </span>
+      ),
+      items: [
+        {
+          id: 'char-restart-agent',
+          label: 'Restart Agent',
+          icon: <RefreshCw className="w-3.5 h-3.5 text-[var(--accent)]" />,
+          onSelect: handleRestart,
+        },
+        {
+          id: 'char-view-logs',
+          label: 'View Logs',
+          icon: <Terminal className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+          onSelect: () => {
+            if (onViewLogs) {
+              onViewLogs();
+            } else {
+              setModalMode('logs');
+            }
+          },
+        },
+        {
+          id: 'char-reset-personality',
+          label: 'Reset Personality',
+          icon: <RotateCcw className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+          onSelect: handleResetPersonality,
+        },
+        { type: 'separator', id: 'char-sep-swap' },
+        {
+          id: 'char-swap-character',
+          label: 'Swap Character',
+          icon: <Shuffle className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+          onSelect: () => setModalMode('swap'),
+        },
+      ],
+    });
+  };
+
+  const handleSwapCharacter = (nextId: CharacterId | null) => {
+    saveAgentCharacter(cleanAgentKey, nextId);
+    setModalMode(null);
+    const chosenName = nextId
+      ? AGENT_CHARACTERS.find((c) => c.id === nextId)?.name || nextId
+      : 'Auto';
+    showNotice(`Swapped ${cleanAgentKey} to ${chosenName}`);
+  };
+
+  const portal = !disableContextMenu ? (
+    <CharacterQuickActionsPortal
+      modalMode={modalMode}
+      targetAgentKey={cleanAgentKey}
+      displayName={character.name}
+      notice={notice}
+      events={liveEvents}
+      subagentRuns={cachedRuns}
+      isConnected={Boolean(gw?.isConnected)}
+      onRefreshLogs={gw?.refresh}
+      onSwapCharacter={handleSwapCharacter}
+      onCloseModal={() => setModalMode(null)}
+      renderCharacterPreview={(id) => (
+        <AgentCharacterAvatar
+          characterId={id}
+          mood="idle"
+          variant="stage"
+          isTerminal={terminalActive}
+          disableContextMenu
+        />
+      )}
+    />
+  ) : null;
 
   if (tier === 'inline') {
     const face = inlineList[activeIdx] || inlineList[0];
     const inlineColor = terminalActive
-      ? MOOD_ACCENT_COLOR[mood] || 'var(--accent)'
+      ? MOOD_ACCENT_COLOR[effectiveMood] || 'var(--accent)'
       : darkMode
-        ? MOOD_ACCENT_COLOR[mood] || character.palette.accent
-        : LIGHT_MOOD_COLOR[mood] || character.palette.body;
+        ? MOOD_ACCENT_COLOR[effectiveMood] || character.palette.accent
+        : LIGHT_MOOD_COLOR[effectiveMood] || character.palette.body;
     return (
-      <span
-        role="img"
-        aria-label={ariaLabel || title}
-        title={title}
-        style={{ color: inlineColor }}
-        className={`inline-flex items-center justify-center font-mono text-[11px] font-semibold whitespace-pre leading-none select-none shrink-0 bg-transparent ${className}`}
-      >
-        {face}
-      </span>
+      <>
+        <span
+          role="img"
+          aria-label={ariaLabel || title}
+          title={title}
+          onContextMenu={handleContextMenu}
+          style={{ color: inlineColor }}
+          className={`inline-flex items-center justify-center font-mono text-[11px] font-semibold whitespace-pre leading-none select-none shrink-0 bg-transparent ${
+            disableContextMenu ? '' : 'cursor-context-menu'
+          } ${className}`}
+        >
+          {face}
+        </span>
+        {portal}
+      </>
     );
   }
 
   const activeFrame = tier === 'compact' ? compactList[activeIdx] : stageList[activeIdx];
   const subtleBob =
-    !prefersReducedMotion() && (mood === 'working' || mood === 'approval') && activeIdx % 2 === 1
+    activeAnimationStyle.allowMotionBob &&
+    !prefersReducedMotion() &&
+    (effectiveMood === 'working' || effectiveMood === 'approval') &&
+    activeIdx % 2 === 1
       ? '-translate-y-[1px]'
       : 'translate-y-0';
 
   return (
-    <span
-      role="img"
-      aria-label={ariaLabel || title}
-      title={title}
-      className={`inline-flex items-center justify-center shrink-0 select-none bg-transparent transition-transform duration-150 ${subtleBob} ${className}`}
-    >
-      <AsciiBlock
-        frame={activeFrame}
-        character={character}
-        mood={mood}
-        tier={tier}
-        terminalActive={terminalActive}
-        darkMode={darkMode}
-      />
-    </span>
+    <>
+      <span
+        role="img"
+        aria-label={ariaLabel || title}
+        title={title}
+        onContextMenu={handleContextMenu}
+        className={`inline-flex items-center justify-center shrink-0 select-none bg-transparent transition-transform duration-150 ${subtleBob} ${
+          disableContextMenu ? '' : 'cursor-context-menu'
+        } ${className}`}
+      >
+        <AsciiBlock
+          frame={activeFrame}
+          character={character}
+          mood={effectiveMood}
+          tier={tier}
+          terminalActive={terminalActive}
+          darkMode={darkMode}
+        />
+      </span>
+      {portal}
+    </>
   );
 };
 
@@ -380,6 +672,7 @@ export const AgentCharacterPicker: React.FC<AgentCharacterPickerProps> = ({
                 characterId={ch.id}
                 mood={previewMood}
                 variant="stage"
+                disableContextMenu
               />
               <span className="truncate max-w-full leading-tight font-mono text-[10.5px]">
                 {ch.name}

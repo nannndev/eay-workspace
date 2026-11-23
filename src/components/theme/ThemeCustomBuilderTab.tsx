@@ -27,7 +27,7 @@ interface ThemeCustomBuilderTabProps {
   customName: string;
   onCustomNameChange: (next: string) => void;
   copiedJson: boolean;
-  onUpdateStyleField: <K extends 'density' | 'radius' | 'fontUI' | 'fontMono'>(
+  onUpdateStyleField: <K extends 'density' | 'radius' | 'fontUI' | 'fontMono' | 'glass'>(
     key: K,
     value: WorkspaceTheme[K]
   ) => void;
@@ -212,6 +212,43 @@ export const ThemeCustomBuilderTab: React.FC<ThemeCustomBuilderTabProps> = ({
         </div>
       </div>
 
+      {/* Surface Material (Solid vs Liquid Glass) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
+        <div className="min-w-0">
+          <div className="text-xs font-medium text-[var(--text-primary)]">
+            Liquid Glass Material
+          </div>
+          <div className="text-[11px] text-[var(--text-muted)]">
+            Enables translucent frosted glass panels, backdrop blur, and specular rim highlights
+          </div>
+        </div>
+        <div className="flex items-center gap-1 p-1 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] shrink-0">
+          {(
+            [
+              { glass: false, label: 'Solid' },
+              { glass: true, label: 'Liquid Glass' },
+            ] as const
+          ).map((opt) => {
+            const active = Boolean(draft.glass) === opt.glass;
+            return (
+              <button
+                key={opt.label}
+                type="button"
+                onClick={() => onUpdateStyleField('glass', opt.glass)}
+                aria-pressed={active}
+                className={`px-3 py-1 text-xs font-medium rounded-[var(--radius-sm)] transition-colors cursor-pointer whitespace-nowrap ${
+                  active
+                    ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Palette tokens */}
       <div>
         <div className="flex items-center justify-between mb-2.5">
@@ -223,14 +260,14 @@ export const ThemeCustomBuilderTab: React.FC<ThemeCustomBuilderTabProps> = ({
             type="button"
             onClick={(e) =>
               onSelectPreset(
-                BUILTIN_THEMES.find((t) => t.id === 'aurora-synth') || BUILTIN_THEMES[0],
+                BUILTIN_THEMES.find((t) => t.id === 'deep-obsidian') || BUILTIN_THEMES[0],
                 e
               )
             }
             className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
           >
             <RotateCcw className="w-3 h-3" />
-            <span>Reset to Aurora Synth</span>
+            <span>Reset to Deep Obsidian</span>
           </button>
         </div>
 

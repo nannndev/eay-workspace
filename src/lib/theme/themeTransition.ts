@@ -1,7 +1,18 @@
 import { flushSync } from 'react-dom';
-import { MotionPreset, ThemeTransitionPattern } from '../../types/theme';
+import {
+  CubicBezierTuple,
+  DEFAULT_APPEARANCE,
+  MotionPreset,
+  ThemeTransitionCurvePreset,
+  ThemeTransitionPattern,
+  TRANSITION_CURVE_PRESETS,
+} from '../../types/theme';
 
 export type ConcreteTransitionPattern = Exclude<ThemeTransitionPattern, 'random' | 'none'>;
+
+export const MIN_TRANSITION_DURATION_MS = 400;
+export const MAX_TRANSITION_DURATION_MS = 2500;
+export const DEFAULT_TRANSITION_DURATION_MS = DEFAULT_APPEARANCE.transitionDurationMs;
 
 export const RANDOM_TRANSITION_POOL: ConcreteTransitionPattern[] = [
   'diamond-burst',
@@ -32,9 +43,91 @@ export const TRANSITION_PATTERN_LABELS: Record<ThemeTransitionPattern, string> =
 export interface WholeUiTransitionOptions {
   pattern: ThemeTransitionPattern;
   motionPreset: MotionPreset;
+  durationMs?: number;
+  transitionCurve?: ThemeTransitionCurvePreset;
+  customTransitionBezier?: CubicBezierTuple;
   origin?: { x: number; y: number };
   accentColor?: string;
   onCommit: () => void;
+}
+
+function clamp(n: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, n));
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+export function clampTransitionDuration(ms?: number): number {
+  if (typeof ms !== 'number' || !Number.isFinite(ms)) {
+    return DEFAULT_TRANSITION_DURATION_MS;
+  }
+  return Math.round(clamp(ms, MIN_TRANSITION_DURATION_MS, MAX_TRANSITION_DURATION_MS));
+}
+
+export function sanitizeBezierTuple(tuple?: readonly number[]): CubicBezierTuple {
+  if (!Array.isArray(tuple) || tuple.length < 4) {
+    return [...DEFAULT_APPEARANCE.customTransitionBezier];
+  }
+  const [rawX1, rawY1, rawX2, rawY2] = tuple;
+  if (![rawX1, rawY1, rawX2, rawY2].every((v) => typeof v === 'number' && Number.isFinite(v))) {
+    return [...DEFAULT_APPEARANCE.customTransitionBezier];
+  }
+  return [
+    round2(clamp(rawX1, 0, 1)),
+    round2(clamp(rawY1, -0.6, 1.6)),
+    round2(clamp(rawX2, 0, 1)),
+    round2(clamp(rawY2, -0.6, 1.6)),
+  ];
+}
+
+export function formatCubicBezier(tuple: CubicBezierTuple): string {
+  const [x1, y1, x2, y2] = sanitizeBezierTuple(tuple);
+  return `cubic-bezier(${x1}, ${y1}, ${x2}, ${y2})`;
+}
+
+export function parseCubicBezierInput(raw: string): CubicBezierTuple | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const wrapped = trimmed.match(/^cubic-bezier\s*\(([^)]+)\)$/i);
+  const inner = wrapped ? wrapped[1] : trimmed;
+  const parts = inner
+    .split(/[\s,]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (parts.length !== 4) return null;
+  const nums = parts.map((p) => Number(p));
+  if (nums.some((n) => !Number.isFinite(n))) return null;
+  return sanitizeBezierTuple(nums);
+}
+
+export function resolveTransitionBezierTuple(
+  curve: ThemeTransitionCurvePreset = DEFAULT_APPEARANCE.transitionCurve,
+  customBezier?: CubicBezierTuple
+): CubicBezierTuple {
+  if (curve === 'custom') {
+    return sanitizeBezierTuple(customBezier);
+  }
+  const found = TRANSITION_CURVE_PRESETS.find((preset) => preset.id === curve);
+  return found ? [...found.bezier] : [...TRANSITION_CURVE_PRESETS[0].bezier];
+}
+
+export function resolveTransitionEasing(
+  curve: ThemeTransitionCurvePreset = DEFAULT_APPEARANCE.transitionCurve,
+  customBezier?: CubicBezierTuple
+): string {
+  return formatCubicBezier(resolveTransitionBezierTuple(curve, customBezier));
+}
+
+export function resolveTransitionDuration(
+  _pattern: ConcreteTransitionPattern,
+  motionPreset: MotionPreset,
+  configuredDurationMs?: number
+): number {
+  const base = clampTransitionDuration(configuredDurationMs);
+  const speedFactor = motionPreset === 'snappy' ? 0.78 : 1;
+  return Math.max(320, Math.round(base * speedFactor));
 }
 
 type DocumentWithViewTransition = Document & {
@@ -101,10 +194,13 @@ function buildSteppedPolygon(edges: [number, number, number, number, number]): s
 function applyFallbackTransition(
   onCommit: () => void,
   durationMs: number,
+  easing: string,
   skipMotion: boolean
 ) {
   const root = document.documentElement;
   if (!skipMotion) {
+    root.style.setProperty('--vt-duration', `${durationMs}ms`);
+    root.style.setProperty('--vt-easing', easing);
     root.classList.add('theme-transitioning');
     if (activeFallbackTimer) {
       window.clearTimeout(activeFallbackTimer);
@@ -126,8 +222,8 @@ function applyFallbackTransition(
           { transform: 'scale(1)', opacity: 1 },
         ],
         {
-          duration: Math.round(durationMs * 0.88),
-          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          duration: Math.round(durationMs * 0.9),
+          easing,
         }
       );
     }
@@ -137,11 +233,14 @@ function applyFallbackTransition(
 /**
  * Animates the entire workspace UI from old theme snapshot -> live new theme
  * using native View Transitions API + GPU clip-path geometry & depth motion.
- * Supports non-repeating random geometric patterns across all theme switches.
+ * Supports non-repeating random geometric patterns, configurable durations, and easing curves.
  */
 export function runWholeUiThemeTransition({
   pattern,
   motionPreset,
+  durationMs,
+  transitionCurve,
+  customTransitionBezier,
   origin,
   accentColor,
   onCommit,
@@ -159,18 +258,12 @@ export function runWholeUiThemeTransition({
   const resolvedPattern: ConcreteTransitionPattern =
     pattern === 'random' ? pickRandomPattern() : pattern;
 
-  const speedFactor = motionPreset === 'snappy' ? 0.72 : 1;
-  const baseDuration =
-    resolvedPattern === 'star-burst' || resolvedPattern === 'radial-ripple'
-      ? 940
-      : resolvedPattern === 'stepped-cascade' || resolvedPattern === 'hex-portal'
-      ? 910
-      : 870;
-  const duration = Math.round(baseDuration * speedFactor);
+  const duration = resolveTransitionDuration(resolvedPattern, motionPreset, durationMs);
+  const easing = resolveTransitionEasing(transitionCurve, customTransitionBezier);
 
   const doc = document as DocumentWithViewTransition;
   if (typeof doc.startViewTransition !== 'function') {
-    applyFallbackTransition(onCommit, 700, false);
+    applyFallbackTransition(onCommit, duration, easing, false);
     return resolvedPattern;
   }
 
@@ -198,8 +291,6 @@ export function runWholeUiThemeTransition({
 
     transition.ready
       .then(() => {
-        const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
-
         if (resolvedPattern === 'diamond-burst') {
           const dMax = Math.ceil(Math.max(x, vw - x) + Math.max(y, vh - y) + 60);
           root.animate(
@@ -465,7 +556,7 @@ export function runWholeUiThemeTransition({
             ],
             {
               duration,
-              easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+              easing,
               fill: 'both',
               pseudoElement: '::view-transition-new(root)',
             }
@@ -478,7 +569,7 @@ export function runWholeUiThemeTransition({
             ],
             {
               duration,
-              easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+              easing,
               fill: 'both',
               pseudoElement: '::view-transition-old(root)',
             }
@@ -499,7 +590,7 @@ export function runWholeUiThemeTransition({
             ],
             {
               duration,
-              easing: 'cubic-bezier(0.19, 1, 0.22, 1)',
+              easing,
               fill: 'both',
               pseudoElement: '::view-transition-new(root)',
             }
@@ -512,7 +603,7 @@ export function runWholeUiThemeTransition({
             ],
             {
               duration,
-              easing: 'cubic-bezier(0.19, 1, 0.22, 1)',
+              easing,
               fill: 'both',
               pseudoElement: '::view-transition-old(root)',
             }
@@ -565,7 +656,7 @@ export function runWholeUiThemeTransition({
       });
   } catch {
     root.removeAttribute('data-vt-active');
-    applyFallbackTransition(onCommit, 700, false);
+    applyFallbackTransition(onCommit, duration, easing, false);
   }
 
   return resolvedPattern;

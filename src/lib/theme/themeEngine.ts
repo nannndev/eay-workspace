@@ -4,8 +4,14 @@ import {
   DEFAULT_APPEARANCE,
   ThemePalette,
   ThemeRadius,
+  ThemeTransitionCurvePreset,
+  TRANSITION_CURVE_PRESETS,
   WorkspaceTheme,
 } from '../../types/theme';
+import {
+  clampTransitionDuration,
+  sanitizeBezierTuple,
+} from './themeTransition';
 
 const ACTIVE_THEME_KEY = 'eay_workspace_active_theme_v1';
 const CUSTOM_THEMES_KEY = 'eay_workspace_custom_themes_v1';
@@ -176,23 +182,25 @@ export function applyThemeToDocument(
 ): void {
   const root = document.documentElement;
   const p = theme.palette;
-  const secondary = p.accentSecondary || shiftHexHue(p.accent, 48);
-  const tertiary = p.accentTertiary || shiftHexHue(p.accent, -54);
+  const hasSecondary = Boolean(p.accentSecondary && p.accentSecondary !== p.accent);
+  const secondary = p.accentSecondary || p.accent;
+  const tertiary = p.accentTertiary || secondary;
   const [ar, ag, ab] = hexToRgb(p.accent);
   const [sr, sg, sb] = hexToRgb(secondary);
   const [tr, tg, tb] = hexToRgb(tertiary);
   const isTerminal = appearance.interfaceMode === 'terminal';
-  const isColorful = Boolean(
-    theme.colorful ||
-      theme.category === 'colorful-dark' ||
-      theme.category === 'colorful-light' ||
-      (p.accentSecondary && p.accentSecondary !== p.accent)
+  const isGlass = Boolean(
+    !isTerminal && (theme.glass || theme.category === 'liquid-glass')
   );
-  const rad = getRadiusPx(theme.radius, isTerminal);
+  const isColorful = Boolean(theme.colorful || hasSecondary);
+  const rad = isGlass
+    ? { base: '14px', sm: '10px', lg: '20px' }
+    : getRadiusPx(theme.radius, isTerminal);
 
   root.classList.toggle('dark', theme.isDark);
   root.dataset.theme = theme.id;
   root.dataset.themeColorful = isColorful ? 'true' : 'false';
+  root.dataset.themeGlass = isGlass ? 'true' : 'false';
   root.dataset.iconStyle = appearance.iconStyle || 'colorful';
   root.dataset.density = theme.density;
   root.dataset.interfaceMode = appearance.interfaceMode;
@@ -204,12 +212,79 @@ export function applyThemeToDocument(
   root.style.fontSize = fontSizeMap[appearance.fontScale] || '16px';
 
   root.style.setProperty('--bg-canvas', p.bgCanvas);
-  root.style.setProperty('--bg-surface', p.bgSurface);
-  root.style.setProperty('--bg-elevated', p.bgElevated);
-  root.style.setProperty('--bg-hover', p.bgHover);
-  root.style.setProperty('--bg-code', p.bgCode);
-  root.style.setProperty('--border-subtle', p.borderSubtle);
-  root.style.setProperty('--border-strong', p.borderStrong);
+
+  if (isGlass) {
+    const [surfR, surfG, surfB] = hexToRgb(p.bgSurface);
+    const [elevR, elevG, elevB] = hexToRgb(p.bgElevated);
+    const [hovR, hovG, hovB] = hexToRgb(p.bgHover);
+    const [codeR, codeG, codeB] = hexToRgb(p.bgCode);
+    root.style.setProperty(
+      '--bg-surface',
+      `rgba(${surfR}, ${surfG}, ${surfB}, ${theme.isDark ? 0.44 : 0.56})`
+    );
+    root.style.setProperty(
+      '--bg-elevated',
+      `rgba(${elevR}, ${elevG}, ${elevB}, ${theme.isDark ? 0.58 : 0.68})`
+    );
+    root.style.setProperty(
+      '--bg-popover',
+      `rgba(${surfR}, ${surfG}, ${surfB}, ${theme.isDark ? 0.8 : 0.86})`
+    );
+    root.style.setProperty(
+      '--bg-hover',
+      `rgba(${hovR}, ${hovG}, ${hovB}, ${theme.isDark ? 0.68 : 0.78})`
+    );
+    root.style.setProperty(
+      '--bg-code',
+      `rgba(${codeR}, ${codeG}, ${codeB}, ${theme.isDark ? 0.54 : 0.62})`
+    );
+    root.style.setProperty(
+      '--border-subtle',
+      theme.isDark ? 'rgba(255, 255, 255, 0.17)' : 'rgba(255, 255, 255, 0.74)'
+    );
+    root.style.setProperty(
+      '--border-strong',
+      theme.isDark ? 'rgba(255, 255, 255, 0.30)' : 'rgba(255, 255, 255, 0.92)'
+    );
+    root.style.setProperty(
+      '--glass-highlight-top',
+      theme.isDark ? 'rgba(255, 255, 255, 0.36)' : 'rgba(255, 255, 255, 0.98)'
+    );
+    root.style.setProperty(
+      '--glass-highlight-bottom',
+      theme.isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.07)'
+    );
+    root.style.setProperty(
+      '--glass-specular',
+      theme.isDark ? 'rgba(255, 255, 255, 0.36)' : 'rgba(255, 255, 255, 0.98)'
+    );
+    root.style.setProperty(
+      '--glass-tint-sheen',
+      theme.isDark
+        ? 'linear-gradient(138deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 34%, transparent 60%, rgba(255, 255, 255, 0.05) 100%)'
+        : 'linear-gradient(138deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.22) 38%, rgba(255, 255, 255, 0.06) 64%, rgba(255, 255, 255, 0.38) 100%)'
+    );
+    root.style.setProperty(
+      '--glass-shadow',
+      theme.isDark
+        ? '0 14px 36px -10px rgba(0, 0, 0, 0.56)'
+        : '0 12px 32px -10px rgba(15, 23, 42, 0.14)'
+    );
+  } else {
+    root.style.setProperty('--bg-surface', p.bgSurface);
+    root.style.setProperty('--bg-elevated', p.bgElevated);
+    root.style.removeProperty('--bg-popover');
+    root.style.setProperty('--bg-hover', p.bgHover);
+    root.style.setProperty('--bg-code', p.bgCode);
+    root.style.setProperty('--border-subtle', p.borderSubtle);
+    root.style.setProperty('--border-strong', p.borderStrong);
+    root.style.removeProperty('--glass-highlight-top');
+    root.style.removeProperty('--glass-highlight-bottom');
+    root.style.removeProperty('--glass-specular');
+    root.style.removeProperty('--glass-tint-sheen');
+    root.style.removeProperty('--glass-shadow');
+  }
+
   root.style.setProperty('--text-primary', p.textPrimary);
   root.style.setProperty('--text-secondary', p.textSecondary);
   root.style.setProperty('--text-muted', p.textMuted);
@@ -217,15 +292,69 @@ export function applyThemeToDocument(
   root.style.setProperty('--accent-fg', p.accentFg || getContrastForeground(p.accent));
   root.style.setProperty('--accent-secondary', secondary);
   root.style.setProperty('--accent-tertiary', tertiary);
-  root.style.setProperty('--accent-soft', `rgba(${ar}, ${ag}, ${ab}, ${theme.isDark ? 0.16 : 0.11})`);
-  root.style.setProperty('--accent-glow', `rgba(${ar}, ${ag}, ${ab}, ${theme.isDark ? 0.28 : 0.18})`);
+  root.style.setProperty(
+    '--accent-soft',
+    `rgba(${ar}, ${ag}, ${ab}, ${
+      isGlass
+        ? isColorful
+          ? theme.isDark
+            ? 0.24
+            : 0.16
+          : theme.isDark
+          ? 0.13
+          : 0.1
+        : theme.isDark
+        ? 0.16
+        : 0.11
+    })`
+  );
+  root.style.setProperty(
+    '--accent-glow',
+    `rgba(${ar}, ${ag}, ${ab}, ${
+      isGlass
+        ? isColorful
+          ? theme.isDark
+            ? 0.42
+            : 0.28
+          : theme.isDark
+          ? 0.2
+          : 0.16
+        : theme.isDark
+        ? 0.28
+        : 0.18
+    })`
+  );
   root.style.setProperty(
     '--accent-secondary-soft',
-    `rgba(${sr}, ${sg}, ${sb}, ${theme.isDark ? 0.15 : 0.11})`
+    `rgba(${sr}, ${sg}, ${sb}, ${
+      isGlass
+        ? isColorful
+          ? theme.isDark
+            ? 0.28
+            : 0.22
+          : theme.isDark
+          ? 0.11
+          : 0.08
+        : theme.isDark
+        ? 0.15
+        : 0.11
+    })`
   );
   root.style.setProperty(
     '--accent-tertiary-soft',
-    `rgba(${tr}, ${tg}, ${tb}, ${theme.isDark ? 0.13 : 0.09})`
+    `rgba(${tr}, ${tg}, ${tb}, ${
+      isGlass
+        ? isColorful
+          ? theme.isDark
+            ? 0.24
+            : 0.18
+          : theme.isDark
+          ? 0.09
+          : 0.07
+        : theme.isDark
+        ? 0.13
+        : 0.09
+    })`
   );
   root.style.setProperty(
     '--accent-gradient',
@@ -306,23 +435,43 @@ export function saveActiveThemeId(themeId: string): void {
 const APPEARANCE_KEY = 'eay_workspace_appearance_v2';
 const LEGACY_APPEARANCE_KEY = 'eay_workspace_appearance_v1';
 
+function normalizeAppearance(raw: Partial<AppearancePreferences>): AppearancePreferences {
+  const validCurve = TRANSITION_CURVE_PRESETS.some((p) => p.id === raw.transitionCurve)
+    ? (raw.transitionCurve as ThemeTransitionCurvePreset)
+    : DEFAULT_APPEARANCE.transitionCurve;
+  return {
+    ...DEFAULT_APPEARANCE,
+    ...raw,
+    transitionDurationMs: clampTransitionDuration(raw.transitionDurationMs),
+    transitionCurve: validCurve,
+    customTransitionBezier: sanitizeBezierTuple(raw.customTransitionBezier),
+    agentSoundOn:
+      typeof raw.agentSoundOn === 'boolean'
+        ? raw.agentSoundOn
+        : DEFAULT_APPEARANCE.agentSoundOn,
+    agentSoundStyle:
+      raw.agentSoundStyle === 'click' || raw.agentSoundStyle === 'ping'
+        ? raw.agentSoundStyle
+        : DEFAULT_APPEARANCE.agentSoundStyle,
+  };
+}
+
 export function loadAppearance(): AppearancePreferences {
   try {
     const raw = localStorage.getItem(APPEARANCE_KEY);
     if (raw) {
-      return { ...DEFAULT_APPEARANCE, ...JSON.parse(raw) };
+      return normalizeAppearance(JSON.parse(raw) as Partial<AppearancePreferences>);
     }
     const legacy = localStorage.getItem(LEGACY_APPEARANCE_KEY);
     if (legacy) {
       const parsed = JSON.parse(legacy) as Partial<AppearancePreferences>;
-      const migrated: AppearancePreferences = {
-        ...DEFAULT_APPEARANCE,
+      const migrated = normalizeAppearance({
         ...parsed,
         themeTransition:
           !parsed.themeTransition || parsed.themeTransition === 'iris-grid'
             ? 'random'
             : parsed.themeTransition,
-      };
+      });
       localStorage.setItem(APPEARANCE_KEY, JSON.stringify(migrated));
       return migrated;
     }

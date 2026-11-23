@@ -411,7 +411,7 @@ export const Composer: React.FC<ComposerProps> = ({
   const allSkillsActive = session.skills.includes('*');
 
   return (
-    <div className="px-5 pb-4 pt-2 bg-[var(--bg-canvas)]/90 backdrop-blur-[2px]">
+    <div className="px-5 pb-4 pt-2 bg-[var(--bg-canvas)]/90 backdrop-blur-[2px] workspace-composer-wrap">
       <div className={containerWidthClass}>
         {isScrubbing && (
           <div className="mb-2 px-3 py-1.5 rounded-[var(--radius-sm)] border border-[var(--accent)]/40 bg-[var(--accent-soft)] flex items-center justify-between gap-2 text-[11px] font-mono text-[var(--text-primary)]">

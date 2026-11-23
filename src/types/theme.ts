@@ -40,6 +40,7 @@ export type FontScale = 'sm' | 'md' | 'lg';
 export type ChatWidth = 'narrow' | 'standard' | 'wide';
 export type MotionPreset = 'fluid' | 'snappy' | 'reduced';
 export type SnapshotLayout = 'popover' | 'rail' | 'inline' | 'top';
+export type AgentSoundStyle = 'ping' | 'click';
 
 export const SNAPSHOT_LAYOUT_OPTIONS: Array<{
   id: SnapshotLayout;
@@ -85,9 +86,62 @@ export type ThemeTransitionPattern =
   | 'radial-ripple'
   | 'none';
 
+export type CubicBezierTuple = [number, number, number, number];
+
+export type ThemeTransitionCurvePreset =
+  | 'smooth-glide'
+  | 'apple-silk'
+  | 'ultra-ease-out'
+  | 'spring-bounce'
+  | 'linear'
+  | 'custom';
+
+export const TRANSITION_CURVE_PRESETS: Array<{
+  id: ThemeTransitionCurvePreset;
+  label: string;
+  desc: string;
+  bezier: CubicBezierTuple;
+}> = [
+  {
+    id: 'smooth-glide',
+    label: 'Smooth Glide',
+    desc: 'Unrushed S-curve with calm launch and silk settle',
+    bezier: [0.42, 0, 0.18, 1],
+  },
+  {
+    id: 'apple-silk',
+    label: 'Apple Silk',
+    desc: 'Refined iOS-style asymmetric fluid deceleration',
+    bezier: [0.25, 0.9, 0.25, 1],
+  },
+  {
+    id: 'ultra-ease-out',
+    label: 'Ultra Ease-Out',
+    desc: 'Crisp fast opening with a long gentle tail',
+    bezier: [0.22, 1, 0.36, 1],
+  },
+  {
+    id: 'spring-bounce',
+    label: 'Spring Elastic',
+    desc: 'Lively overshoot curve that settles back cleanly',
+    bezier: [0.34, 1.35, 0.42, 1],
+  },
+  {
+    id: 'linear',
+    label: 'Linear Sweep',
+    desc: 'Even constant velocity from start to finish',
+    bezier: [0, 0, 1, 1],
+  },
+  {
+    id: 'custom',
+    label: 'Custom Bezier',
+    desc: 'Dial your own control points or cubic-bezier() curve',
+    bezier: [0.32, 0.72, 0.18, 1],
+  },
+];
+
 export type ThemeCategory =
-  | 'colorful-dark'
-  | 'colorful-light'
+  | 'liquid-glass'
   | 'studio'
   | 'pastel-dark'
   | 'light'
@@ -105,8 +159,13 @@ export interface AppearancePreferences {
   chatWidth: ChatWidth;
   motionPreset: MotionPreset;
   themeTransition: ThemeTransitionPattern;
+  transitionDurationMs: number;
+  transitionCurve: ThemeTransitionCurvePreset;
+  customTransitionBezier: CubicBezierTuple;
   terminalScanlines: boolean;
   snapshotLayout: SnapshotLayout;
+  agentSoundOn: boolean;
+  agentSoundStyle: AgentSoundStyle;
 }
 
 export const DEFAULT_APPEARANCE: AppearancePreferences = {
@@ -121,8 +180,13 @@ export const DEFAULT_APPEARANCE: AppearancePreferences = {
   chatWidth: 'standard',
   motionPreset: 'fluid',
   themeTransition: 'random',
+  transitionDurationMs: 1250,
+  transitionCurve: 'smooth-glide',
+  customTransitionBezier: [0.32, 0.72, 0.18, 1],
   terminalScanlines: true,
   snapshotLayout: 'popover',
+  agentSoundOn: true,
+  agentSoundStyle: 'ping',
 };
 
 export interface ThemeSyntaxPalette {
@@ -162,6 +226,7 @@ export interface WorkspaceTheme {
   isDark: boolean;
   isCustom?: boolean;
   colorful?: boolean;
+  glass?: boolean;
   category?: ThemeCategory;
   palette: ThemePalette;
   syntax?: ThemeSyntaxPalette;

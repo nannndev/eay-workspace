@@ -12,9 +12,12 @@ import {
   RotateCcw,
   Terminal,
   Type,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { CustomSelect } from '../ui/CustomSelect';
 import {
+  AgentSoundStyle,
   AppearancePreferences,
   ChatWidth,
   FontScale,
@@ -27,7 +30,9 @@ import {
   UI_FONT_OPTIONS,
   WorkspaceTheme,
 } from '../../types/theme';
+import { playAgentSound, playApprovalChime } from '../../lib/audio/soundEffects';
 import { SURFACE_PATTERNS, TRANSITION_OPTIONS } from './themeStudioConstants';
+import { TransitionCurveEditor } from './TransitionCurveEditor';
 
 interface ThemeAppearanceTabProps {
   activeTheme: WorkspaceTheme;
@@ -39,7 +44,13 @@ interface ThemeAppearanceTabProps {
   ) => void;
   onPreviewTransition: (
     pattern: ThemeTransitionPattern,
-    origin?: { x: number; y: number }
+    origin?: { x: number; y: number },
+    overrides?: Partial<
+      Pick<
+        AppearancePreferences,
+        'transitionDurationMs' | 'transitionCurve' | 'customTransitionBezier'
+      >
+    >
   ) => void;
 }
 
@@ -199,6 +210,12 @@ export const ThemeAppearanceTab: React.FC<ThemeAppearanceTabProps> = ({
             );
           })}
         </div>
+
+        <TransitionCurveEditor
+          appearance={appearance}
+          onUpdateAppearance={onUpdateAppearance}
+          onPreviewTransition={onPreviewTransition}
+        />
       </section>
 
       {/* Canvas Surface Pattern */}
@@ -619,6 +636,127 @@ export const ThemeAppearanceTab: React.FC<ThemeAppearanceTabProps> = ({
               </button>
             );
           })}
+        </div>
+      </section>
+
+      {/* Agent Action & Chat Sound Effects */}
+      <section className="pt-5 border-t border-[var(--border-subtle)] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
+              {(appearance.agentSoundOn ?? true) ? (
+                <Volume2 className="w-3.5 h-3.5 text-[var(--accent)]" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+              )}
+              <span>Agent Action & Chat Sound Effects</span>
+            </div>
+            <div className="text-xs text-[var(--text-muted)]">
+              Play a subtle tactile audio cue when messages are sent or agent responses appear, matching approval chimes.
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => playAgentSound(appearance.agentSoundStyle ?? 'ping')}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:border-[var(--accent)]"
+            >
+              <Play className="w-3 h-3" />
+              <span>Test Cue</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => playApprovalChime()}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+            >
+              <Play className="w-3 h-3" />
+              <span>Approval Chime</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="p-3 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] flex items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-semibold text-[var(--text-primary)]">
+                Chat & Response Cues
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)]">
+                Toggle subtle sound feedback On or Off.
+              </div>
+            </div>
+            <div className="flex items-center gap-1 p-1 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] shrink-0">
+              {(
+                [
+                  { value: true, label: 'On' },
+                  { value: false, label: 'Off' },
+                ] as const
+              ).map((opt) => {
+                const active = (appearance.agentSoundOn ?? true) === opt.value;
+                return (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      onUpdateAppearance({ agentSoundOn: opt.value });
+                      if (opt.value) {
+                        playAgentSound(appearance.agentSoundStyle ?? 'ping');
+                      }
+                    }}
+                    className={`px-3 py-1 text-xs font-medium rounded-[var(--radius-sm)] transition-colors ${
+                      active
+                        ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="p-3 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] flex items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-semibold text-[var(--text-primary)]">
+                Response Cue Style
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)]">
+                Soft harmonic ping or crisp tactile click.
+              </div>
+            </div>
+            <div className="flex items-center gap-1 p-1 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] shrink-0">
+              {(
+                [
+                  { id: 'ping' as AgentSoundStyle, label: 'Ping' },
+                  { id: 'click' as AgentSoundStyle, label: 'Click' },
+                ] as const
+              ).map((style) => {
+                const active = (appearance.agentSoundStyle ?? 'ping') === style.id;
+                return (
+                  <button
+                    key={style.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      onUpdateAppearance({ agentSoundStyle: style.id });
+                      if (appearance.agentSoundOn ?? true) {
+                        playAgentSound(style.id);
+                      }
+                    }}
+                    className={`px-3 py-1 text-xs font-medium rounded-[var(--radius-sm)] transition-colors ${
+                      active
+                        ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {style.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </section>
     </motion.div>

@@ -326,7 +326,7 @@ export default function App() {
 
   return (
     <ContextMenuProvider getDefaultPayload={getDefaultContextMenuPayload}>
-    <div className="h-screen w-screen flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+    <div className="workspace-app-shell h-screen w-screen flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <AnimatePresence initial={false}>
         {sidebarOpen && (
           <motion.aside

@@ -1,3 +1,4 @@
+import { CharacterId } from '../../lib/agents/agentCharacters';
 import { ToolPolicy } from '../../types/gateway';
 
 export interface BuiltinProjectToolSpec {
@@ -96,9 +97,12 @@ export interface AgentRolePreset {
   approval: NonNullable<ToolPolicy['approval']>;
   maxSubagents: number;
   temperature?: number;
+  characterId?: CharacterId | null;
 }
 
-export const AGENT_ROLE_PRESETS: Array<Required<AgentRolePreset>> = [
+export const AGENT_ROLE_PRESETS: Array<
+  Required<Omit<AgentRolePreset, 'characterId'>> & { characterId?: CharacterId | null }
+> = [
   {
     id: 'builder',
     label: 'Builder / Coder',

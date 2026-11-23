@@ -5,8 +5,7 @@ import { AppearancePreferences, WorkspaceTheme } from '../../types/theme';
 
 export type PresetFilter =
   | 'all'
-  | 'colorful-dark'
-  | 'colorful-light'
+  | 'liquid-glass'
   | 'studio'
   | 'pastel-dark'
   | 'light'
@@ -66,11 +65,10 @@ export const ThemePresetsTab: React.FC<ThemePresetsTabProps> = ({
         {(
           [
             { id: 'all', label: `All (${allPresets.length})` },
-            { id: 'colorful-dark', label: 'Colorful Dark' },
-            { id: 'colorful-light', label: 'Colorful Light' },
+            { id: 'liquid-glass', label: 'Liquid Glass' },
             { id: 'studio', label: 'Deep Dark' },
-            { id: 'pastel-dark', label: 'Dark + Pastel' },
-            { id: 'light', label: 'Light Studio' },
+            { id: 'pastel-dark', label: 'Cozy Dark' },
+            { id: 'light', label: 'Light Cozy' },
             { id: 'terminal', label: 'Terminal' },
             ...(customThemesCount > 0
               ? [{ id: 'custom' as const, label: `Custom (${customThemesCount})` }]
@@ -122,17 +120,22 @@ export const ThemePresetsTab: React.FC<ThemePresetsTabProps> = ({
                   className="h-[74px] rounded-[var(--radius-sm)] border mb-3 p-2 flex flex-col justify-between overflow-hidden"
                   style={{
                     backgroundColor: preset.palette.bgCanvas,
-                    borderColor: preset.palette.borderStrong,
+                    borderColor: preset.glass ? `${preset.palette.accent}66` : preset.palette.borderStrong,
+                    boxShadow: preset.glass
+                      ? `inset 0 1px 0 ${preset.isDark ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.9)'}`
+                      : undefined,
                     backgroundImage:
                       preset.category === 'terminal'
                         ? `repeating-linear-gradient(0deg, transparent, transparent 2px, ${preset.palette.accent}14 2px, ${preset.palette.accent}14 3px)`
+                        : preset.glass
+                        ? `linear-gradient(155deg, ${preset.isDark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.55)'} 0%, transparent 45%), radial-gradient(ellipse 75% 70% at 12% 0%, ${preset.palette.accent}44, transparent 70%), radial-gradient(ellipse 65% 65% at 92% 100%, ${sec || preset.palette.accent}40, transparent 70%)`
                         : sec
                         ? `radial-gradient(ellipse 75% 70% at 10% 0%, ${preset.palette.accent}33, transparent 70%), radial-gradient(ellipse 65% 65% at 92% 100%, ${sec}33, transparent 70%)${
                             ter ? `, radial-gradient(ellipse 55% 55% at 85% 10%, ${ter}26, transparent 70%)` : ''
                           }`
                         : `radial-gradient(circle, ${preset.palette.borderSubtle} 1px, transparent 1px)`,
                     backgroundSize:
-                      preset.category === 'terminal' || sec ? 'auto' : '10px 10px',
+                      preset.category === 'terminal' || sec || preset.glass ? 'auto' : '10px 10px',
                   }}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -197,17 +200,15 @@ export const ThemePresetsTab: React.FC<ThemePresetsTabProps> = ({
                   {preset.description}
                 </p>
                 <div className="mt-2 text-[11px] text-[var(--text-muted)] font-mono">
-                  {preset.category === 'colorful-dark'
-                    ? 'Colorful Dark'
-                    : preset.category === 'colorful-light'
-                    ? 'Colorful Light'
+                  {preset.category === 'liquid-glass'
+                    ? 'Liquid Glass'
                     : preset.category === 'terminal'
                     ? 'Terminal'
                     : preset.category === 'pastel-dark'
-                    ? 'Dark + Pastel'
+                    ? 'Cozy Dark'
                     : preset.isDark
                     ? 'Deep Dark'
-                    : 'Light'}{' '}
+                    : 'Light Cozy'}{' '}
                   · {preset.fontUI.split(' ')[0]}
                 </div>
               </button>

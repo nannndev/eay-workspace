@@ -15,7 +15,7 @@ import {
 } from '../../types/theme';
 import { TRANSITION_PATTERN_LABELS } from '../../lib/theme/themeTransition';
 
-type DropdownFilter = 'all' | 'colorful' | 'dark' | 'light';
+type DropdownFilter = 'all' | 'glass' | 'dark' | 'cozy' | 'light';
 
 const QUICK_TRANSITIONS: ThemeTransitionPattern[] = [
   'random',
@@ -77,10 +77,9 @@ export const ThemeSwitcherDropdown: React.FC<ThemeSwitcherDropdownProps> = ({
     };
   }, [open]);
 
-  const colorfulDarkThemes = BUILTIN_THEMES.filter((t) => t.category === 'colorful-dark');
-  const colorfulLightThemes = BUILTIN_THEMES.filter((t) => t.category === 'colorful-light');
+  const liquidGlassThemes = BUILTIN_THEMES.filter((t) => t.category === 'liquid-glass');
   const studioThemes = BUILTIN_THEMES.filter((t) => t.category === 'studio');
-  const pastelDarkThemes = BUILTIN_THEMES.filter((t) => t.category === 'pastel-dark');
+  const cozyDarkThemes = BUILTIN_THEMES.filter((t) => t.category === 'pastel-dark');
   const lightThemes = BUILTIN_THEMES.filter((t) => t.category === 'light');
   const terminalThemes = BUILTIN_THEMES.filter((t) => t.category === 'terminal');
 
@@ -237,15 +236,16 @@ export const ThemeSwitcherDropdown: React.FC<ThemeSwitcherDropdownProps> = ({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -5, scale: 0.97 }}
             transition={dropdownTransition}
-            className="absolute right-0 mt-1.5 w-72 rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl z-50 overflow-hidden origin-top-right"
+            className="absolute right-0 mt-1.5 w-72 rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-popover,var(--bg-surface))] shadow-2xl z-[80] overflow-hidden origin-top-right"
           >
             {/* Compact Category Filter Strip */}
-            <div className="p-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] flex items-center gap-1">
+            <div className="p-1.5 border-b border-[var(--border-subtle)] bg-transparent flex items-center gap-1">
               {(
                 [
                   { id: 'all', label: 'All' },
-                  { id: 'colorful', label: 'Colorful' },
+                  { id: 'glass', label: 'Glass' },
                   { id: 'dark', label: 'Dark' },
+                  { id: 'cozy', label: 'Cozy' },
                   { id: 'light', label: 'Light' },
                 ] as const
               ).map((tab) => (
@@ -253,7 +253,7 @@ export const ThemeSwitcherDropdown: React.FC<ThemeSwitcherDropdownProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setFilter(tab.id)}
-                  className={`flex-1 py-1 text-[11px] font-medium rounded-[var(--radius-sm)] transition-colors ${
+                  className={`flex-1 py-1 text-[11px] font-medium rounded-[var(--radius-sm)] transition-colors whitespace-nowrap ${
                     filter === tab.id
                       ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -265,16 +265,24 @@ export const ThemeSwitcherDropdown: React.FC<ThemeSwitcherDropdownProps> = ({
             </div>
 
             <div className="max-h-[360px] overflow-y-auto p-1.5 divide-y divide-[var(--border-subtle)]">
-              {(filter === 'all' || filter === 'colorful' || filter === 'dark') &&
-                renderGroup('Colorful Dark', colorfulDarkThemes)}
-              {(filter === 'all' || filter === 'colorful' || filter === 'light') &&
-                renderGroup('Colorful Light', colorfulLightThemes)}
+              {(filter === 'all' || filter === 'glass') &&
+                renderGroup('Liquid Glass', liquidGlassThemes)}
+              {filter === 'dark' &&
+                renderGroup(
+                  'Liquid Glass (Dark)',
+                  liquidGlassThemes.filter((t) => t.isDark)
+                )}
+              {(filter === 'light' || filter === 'cozy') &&
+                renderGroup(
+                  'Liquid Glass (Light)',
+                  liquidGlassThemes.filter((t) => !t.isDark)
+                )}
               {(filter === 'all' || filter === 'dark') &&
-                renderGroup('Deep Dark', studioThemes)}
-              {(filter === 'all' || filter === 'dark') &&
-                renderGroup('Dark + Pastel', pastelDarkThemes)}
-              {(filter === 'all' || filter === 'light') &&
-                renderGroup('Light Studio', lightThemes)}
+                renderGroup('Deep Dark & Mono', studioThemes)}
+              {(filter === 'all' || filter === 'dark' || filter === 'cozy') &&
+                renderGroup('Cozy Dark', cozyDarkThemes)}
+              {(filter === 'all' || filter === 'light' || filter === 'cozy') &&
+                renderGroup('Light Cozy', lightThemes)}
               {(filter === 'all' || filter === 'dark') &&
                 renderGroup('Terminal', terminalThemes)}
               {filter === 'all' &&
@@ -282,7 +290,7 @@ export const ThemeSwitcherDropdown: React.FC<ThemeSwitcherDropdownProps> = ({
                 renderGroup('Custom Themes', customThemes)}
             </div>
 
-            <div className="p-1.5 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] space-y-0.5">
+            <div className="p-1.5 border-t border-[var(--border-subtle)] bg-transparent space-y-0.5">
               <button
                 type="button"
                 onClick={handleCycleTransition}
@@ -293,8 +301,10 @@ export const ThemeSwitcherDropdown: React.FC<ThemeSwitcherDropdownProps> = ({
                   <Shuffle className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--icon-canvas)' }} />
                   <span className="truncate">Transition</span>
                 </span>
-                <span className="text-[11px] font-mono text-[var(--accent)] truncate max-w-[125px]">
+                <span className="text-[11px] font-mono tabular-nums text-[var(--accent)] truncate max-w-[145px]">
                   {TRANSITION_PATTERN_LABELS[appearance.themeTransition]}
+                  {appearance.themeTransition !== 'none' &&
+                    ` · ${((appearance.transitionDurationMs ?? 1250) / 1000).toFixed(2)}s`}
                 </span>
               </button>
 
