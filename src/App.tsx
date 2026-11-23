@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useMatch, useNavigate } from 'react-router';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -16,32 +16,9 @@ import {
   listGatewayDirs,
   renameGatewaySession,
   updateProject,
-} from './lib/gatewayClient';
-import {
-  Check,
-  Command,
-  FolderOpen,
-  MessageSquarePlus,
-  Palette,
-  PanelLeft,
-  PanelRight,
-  RefreshCw,
-  ShieldAlert,
-  Terminal,
-  Volume2,
-  VolumeX,
-  X,
-} from 'lucide-react';
-import {
-  ContextMenuPayload,
-  ContextMenuProvider,
-} from './components/ui/ContextMenuProvider';
-import {
-  approvalRemainingSeconds,
-  isApprovalActive,
-  playApprovalChime,
-} from './lib/approvalTimer';
-import { useGateway } from './hooks/useGatewayConnection';
+} from './lib/gateway';
+import { ContextMenuProvider } from './components/ui/ContextMenuProvider';
+import { useGateway } from './hooks/gateway/useGatewayConnection';
 import {
   gwKey,
   useAgents,
@@ -50,38 +27,51 @@ import {
   useProjects,
   useSubagentTree,
   useTeams,
-} from './hooks/gatewayQueries';
+} from './hooks/gateway/gatewayQueries';
 import { useQueryClient } from '@tanstack/react-query';
-import { useThemeState } from './hooks/useThemeState';
-import { useWorkspaceSessions } from './hooks/useWorkspaceSessions';
-import { useProjectWorkspaceFiles } from './hooks/useProjectWorkspaceFiles';
-import { useChatStream } from './hooks/useChatStream';
-import { useResizablePanel } from './hooks/useResizablePanel';
+import { useThemeState } from './hooks/theme/useThemeState';
+import { useWorkspaceSessions } from './hooks/workspace/useWorkspaceSessions';
+import { useProjectWorkspaceFiles } from './hooks/files/useProjectWorkspaceFiles';
+import { useChatStream } from './hooks/workspace/useChatStream';
+import { useApprovalWatcher } from './hooks/workspace/useApprovalWatcher';
+import { useResizablePanel } from './hooks/ui/useResizablePanel';
 import { ResizeHandle } from './components/ui/ResizeHandle';
 import { AppSidebar } from './components/layout/AppSidebar';
 import { AppTopBar } from './components/layout/AppTopBar';
-import { WorkspaceView } from './components/WorkspaceView';
+import { FloatingApprovalToast } from './components/layout/FloatingApprovalToast';
+import { buildGlobalContextMenu } from './components/layout/buildGlobalContextMenu';
+import {
+  APP_SHORTCUTS,
+  AppShortcutActionId,
+  matchAppShortcut,
+} from './lib/workspace/keyboardShortcuts';
+import { WorkspaceView } from './components/workspace/WorkspaceView';
 
 const AgentsTeamsView = lazy(() =>
-  import('./components/AgentsTeamsView').then((m) => ({ default: m.AgentsTeamsView }))
+  import('./components/agents/AgentsTeamsView').then((m) => ({ default: m.AgentsTeamsView }))
 );
 const ActivityView = lazy(() =>
-  import('./components/ActivityView').then((m) => ({ default: m.ActivityView }))
+  import('./components/agentTree/ActivityView').then((m) => ({ default: m.ActivityView }))
 );
 const GatewayConsoleView = lazy(() =>
-  import('./components/GatewayConsoleView').then((m) => ({ default: m.GatewayConsoleView }))
+  import('./components/gateway/GatewayConsoleView').then((m) => ({ default: m.GatewayConsoleView }))
 );
 const ThemeStudioModal = lazy(() =>
-  import('./components/ThemeStudioModal').then((m) => ({ default: m.ThemeStudioModal }))
+  import('./components/theme/ThemeStudioModal').then((m) => ({ default: m.ThemeStudioModal }))
 );
 const ProjectModal = lazy(() =>
-  import('./components/ProjectModal').then((m) => ({ default: m.ProjectModal }))
+  import('./components/layout/ProjectModal').then((m) => ({ default: m.ProjectModal }))
 );
 const ProjectFilesTree = lazy(() =>
-  import('./components/ProjectFilesTree').then((m) => ({ default: m.ProjectFilesTree }))
+  import('./components/files/ProjectFilesTree').then((m) => ({ default: m.ProjectFilesTree }))
 );
 const CommandPalette = lazy(() =>
-  import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
+  import('./components/layout/CommandPalette').then((m) => ({ default: m.CommandPalette }))
+);
+const KeyboardShortcutsModal = lazy(() =>
+  import('./components/layout/KeyboardShortcutsModal').then((m) => ({
+    default: m.KeyboardShortcutsModal,
+  }))
 );
 
 const ViewLoadingFallback = (
@@ -119,41 +109,10 @@ export default function App() {
   const { appearance } = theme;
   const { activeSession } = ws;
 
-  const [approvalSoundOn, setApprovalSoundOn] = useState(true);
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  const seenApprovalIdsRef = useRef<Set<string>>(new Set());
-
-  useEffect(() => {
-    if (rawApprovals.length === 0) return;
-    setNowMs(Date.now());
-    const id = window.setInterval(() => {
-      const t = Date.now();
-      setNowMs(t);
-      if (rawApprovals.some((a) => !isApprovalActive(a, t))) {
-        void refetchApprovals();
-      }
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [rawApprovals, refetchApprovals]);
-
-  const approvals = useMemo(
-    () => rawApprovals.filter((a) => isApprovalActive(a, nowMs)),
-    [rawApprovals, nowMs]
+  const { approvals, nowMs, approvalSoundOn, toggleApprovalSound } = useApprovalWatcher(
+    rawApprovals,
+    refetchApprovals
   );
-
-  // Play a gentle chime whenever a new approval gate arrives
-  useEffect(() => {
-    let hasNew = false;
-    for (const app of approvals) {
-      if (!seenApprovalIdsRef.current.has(app.id)) {
-        seenApprovalIdsRef.current.add(app.id);
-        hasNew = true;
-      }
-    }
-    if (hasNew && approvalSoundOn) {
-      playApprovalChime();
-    }
-  }, [approvals, approvalSoundOn]);
 
   const openSession = useCallback((id: string) => navigate(`/workspace/${id}`), [navigate]);
   const setNavSection = useCallback(
@@ -181,6 +140,7 @@ export default function App() {
   });
   const [themeModalOpen, setThemeModalOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
   const [projectModal, setProjectModal] = useState<{ open: boolean; editing: GatewayProject | null }>({
     open: false,
     editing: null,
@@ -207,26 +167,44 @@ export default function App() {
   // Lifted above <Routes> so switching to Agent Tree / Gateway / Agents never unmounts active streams.
   const chatStream = useChatStream(config, ws.updateActiveSession, ws.updateSessionById);
 
-  // Keyboard shortcuts
+  // Global keyboard shortcuts (single source of truth shared with KeyboardShortcutsModal)
   const { toggleTerminalMode } = theme;
+  const runAppShortcutAction = useCallback(
+    (actionId: AppShortcutActionId) => {
+      switch (actionId) {
+        case 'command-palette':
+          setCommandPaletteOpen((v) => !v);
+          break;
+        case 'toggle-sidebar':
+          setSidebarOpen((v) => !v);
+          break;
+        case 'toggle-canvas':
+          setShowCanvas((v) => !v);
+          break;
+        case 'theme-studio':
+          setThemeModalOpen((v) => !v);
+          break;
+        case 'terminal-mode':
+          toggleTerminalMode();
+          break;
+        case 'shortcuts-help':
+          setShortcutsModalOpen((v) => !v);
+          break;
+      }
+    },
+    [toggleTerminalMode]
+  );
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey)) return;
-      const key = e.key.toLowerCase();
-      const action =
-        key === 'k' && !e.shiftKey ? () => setCommandPaletteOpen((v) => !v)
-        : key === 'b' ? () => setSidebarOpen((v) => !v)
-        : key === '.' ? () => setShowCanvas((v) => !v)
-        : key === 'k' && e.shiftKey ? () => setThemeModalOpen((v) => !v)
-        : key === 't' && e.shiftKey ? () => toggleTerminalMode()
-        : null;
-      if (!action) return;
+      const matched = matchAppShortcut(e, APP_SHORTCUTS);
+      if (!matched?.appAction) return;
       e.preventDefault();
-      action();
+      runAppShortcutAction(matched.appAction);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [toggleTerminalMode]);
+  }, [runAppShortcutAction]);
 
   const newSession = (
     mode: WorkspaceMode = activeSession?.mode || 'vibe',
@@ -315,77 +293,36 @@ export default function App() {
   const viewDuration =
     appearance.motionPreset === 'snappy' ? 0.12 : appearance.motionPreset === 'reduced' ? 0.01 : 0.18;
 
-  const getDefaultContextMenuPayload = useCallback((): ContextMenuPayload => ({
-    title: 'Eay Workspace',
-    subtitle: activeProject?.name || activeSession.title,
-    items: [
-      {
-        id: 'global-command-palette',
-        label: 'Command Palette',
-        shortcut: 'Ctrl+K',
-        icon: <Command className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
-        onSelect: () => setCommandPaletteOpen(true),
-      },
-      {
-        id: 'global-new-chat',
-        label: 'New Chat Session',
-        icon: <MessageSquarePlus className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
-        onSelect: () => newSession(activeSession?.mode || 'vibe', { projectId: activeProjectId }),
-      },
-      { type: 'separator', id: 'sep-global-panels' },
-      {
-        id: 'global-toggle-sidebar',
-        label: sidebarOpen ? 'Hide Sidebar' : 'Show Sidebar',
-        shortcut: 'Ctrl+B',
-        icon: <PanelLeft className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
-        onSelect: () => setSidebarOpen((v) => !v),
-      },
-      {
-        id: 'global-toggle-files',
-        label: showFiles ? 'Hide Files Explorer' : 'Show Files Explorer',
-        icon: <FolderOpen className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
-        onSelect: () => setShowFiles((v) => !v),
-      },
-      {
-        id: 'global-toggle-canvas',
-        label: showCanvas ? 'Hide Split Canvas' : 'Show Split Canvas',
-        shortcut: 'Ctrl+.',
-        icon: <PanelRight className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
-        onSelect: () => setShowCanvas((v) => !v),
-      },
-      { type: 'separator', id: 'sep-global-appearance' },
-      {
-        id: 'global-theme-studio',
-        label: 'Theme & Appearance Studio',
-        shortcut: 'Ctrl+Shift+K',
-        icon: <Palette className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
-        onSelect: () => setThemeModalOpen(true),
-      },
-      {
-        id: 'global-terminal-ui-mode',
-        label: theme.isTerminal ? 'Switch to Standard UI' : 'Switch to Terminal UI',
-        shortcut: 'Ctrl+Shift+T',
-        icon: <Terminal className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
-        onSelect: () => theme.toggleTerminalMode(),
-      },
-      {
-        id: 'global-refresh-gateway',
-        label: 'Refresh Gateway State',
-        icon: <RefreshCw className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
-        onSelect: () => void refreshAll(),
-      },
-    ],
-  }), [
-    activeProject?.name,
-    activeProjectId,
-    activeSession.mode,
-    activeSession.title,
-    refreshAll,
-    showCanvas,
-    showFiles,
-    sidebarOpen,
-    theme,
-  ]);
+  const getDefaultContextMenuPayload = useCallback(
+    () =>
+      buildGlobalContextMenu({
+        subtitle: activeProject?.name || activeSession.title,
+        sidebarOpen,
+        showFiles,
+        showCanvas,
+        isTerminal: theme.isTerminal,
+        onOpenCommandPalette: () => setCommandPaletteOpen(true),
+        onNewChat: () => newSession(activeSession?.mode || 'vibe', { projectId: activeProjectId }),
+        onToggleSidebar: () => setSidebarOpen((v) => !v),
+        onToggleFiles: () => setShowFiles((v) => !v),
+        onToggleCanvas: () => setShowCanvas((v) => !v),
+        onOpenThemeStudio: () => setThemeModalOpen(true),
+        onOpenShortcutsModal: () => setShortcutsModalOpen(true),
+        onToggleTerminalMode: () => theme.toggleTerminalMode(),
+        onRefreshGateway: () => void refreshAll(),
+      }),
+    [
+      activeProject?.name,
+      activeProjectId,
+      activeSession.mode,
+      activeSession.title,
+      refreshAll,
+      showCanvas,
+      showFiles,
+      sidebarOpen,
+      theme,
+    ]
+  );
 
   return (
     <ContextMenuProvider getDefaultPayload={getDefaultContextMenuPayload}>
@@ -483,6 +420,7 @@ export default function App() {
           onToggleFiles={() => setShowFiles((v) => !v)}
           changesCount={projectChangesCount}
           onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+          onOpenShortcutsModal={() => setShortcutsModalOpen(true)}
           onOpenThemeStudio={() => setThemeModalOpen(true)}
           activeTheme={theme.activeTheme}
           customThemes={theme.customThemes}
@@ -663,6 +601,7 @@ export default function App() {
             onToggleSidebar={() => setSidebarOpen((v) => !v)}
             onToggleCanvas={() => setShowCanvas((v) => !v)}
             onOpenThemeStudio={() => setThemeModalOpen(true)}
+            onOpenShortcutsModal={() => setShortcutsModalOpen(true)}
             onSelectTheme={theme.selectTheme}
             onUpdateAppearance={theme.updateAppearance}
             onUpdateActiveSession={updateActiveSession}
@@ -671,89 +610,30 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* Global Floating Approval Alert when user is outside Workspace / Activity views */}
-      <AnimatePresence>
-        {approvals.length > 0 && navSection !== 'workspace' && navSection !== 'activity' && (
-          <motion.div
-            initial={{ opacity: 0, y: 16, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 12, scale: 0.96 }}
-            className="fixed bottom-4 right-4 z-50 w-88 max-w-[calc(100vw-32px)] p-3.5 rounded-[var(--radius-base)] border border-amber-500/50 bg-[var(--bg-surface)]/95 backdrop-blur-md shadow-2xl space-y-2.5 text-xs"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 font-semibold text-amber-400">
-                <ShieldAlert className="w-4 h-4 shrink-0" />
-                <span>
-                  {approvals.length} Tool Call{approvals.length > 1 ? 's' : ''} Awaiting Approval
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                {(() => {
-                  const rem = approvalRemainingSeconds(approvals[0], nowMs);
-                  return rem !== null ? (
-                    <span
-                      className={`px-1.5 py-0.5 rounded font-mono text-[10px] tabular-nums ${
-                        rem <= 15
-                          ? 'bg-red-500/20 text-red-300 animate-pulse'
-                          : 'bg-amber-500/15 text-amber-300'
-                      }`}
-                    >
-                      {rem}s
-                    </span>
-                  ) : null;
-                })()}
-                <button
-                  type="button"
-                  onClick={() => setApprovalSoundOn((v) => !v)}
-                  title={approvalSoundOn ? 'Mute approval chime' : 'Unmute approval chime'}
-                  className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  {approvalSoundOn ? (
-                    <Volume2 className="w-3.5 h-3.5" />
-                  ) : (
-                    <VolumeX className="w-3.5 h-3.5" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setNavSection('activity')}
-                  className="text-[11px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline cursor-pointer"
-                >
-                  Inspect
-                </button>
-              </div>
-            </div>
-            <div className="font-mono text-[11px] text-[var(--text-primary)] truncate">
-              {approvals[0].tool}
-              {approvals[0].agent ? ` · ${approvals[0].agent}` : ''}
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={async () => {
-                  await answerApproval(config, approvals[0].id, false).catch(() => {});
-                  await queryClient.invalidateQueries({ queryKey: gwKey(config, 'approvals') });
-                }}
-                className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 rounded-[var(--radius-sm)] border border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-red-400 font-medium cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-                <span>Deny</span>
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  await answerApproval(config, approvals[0].id, true).catch(() => {});
-                  await queryClient.invalidateQueries({ queryKey: gwKey(config, 'approvals') });
-                }}
-                className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] font-semibold hover:opacity-90 cursor-pointer"
-              >
-                <Check className="w-3.5 h-3.5" />
-                <span>Approve</span>
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {shortcutsModalOpen && (
+        <Suspense fallback={null}>
+          <KeyboardShortcutsModal
+            isOpen={shortcutsModalOpen}
+            onClose={() => setShortcutsModalOpen(false)}
+            appShortcuts={APP_SHORTCUTS}
+            onRunAction={runAppShortcutAction}
+            motionPreset={appearance.motionPreset}
+          />
+        </Suspense>
+      )}
+
+      <FloatingApprovalToast
+        visible={navSection !== 'workspace' && navSection !== 'activity'}
+        approvals={approvals}
+        nowMs={nowMs}
+        approvalSoundOn={approvalSoundOn}
+        onToggleSound={toggleApprovalSound}
+        onInspect={() => setNavSection('activity')}
+        onAnswer={async (id, approved) => {
+          await answerApproval(config, id, approved).catch(() => {});
+          await queryClient.invalidateQueries({ queryKey: gwKey(config, 'approvals') });
+        }}
+      />
     </div>
     </ContextMenuProvider>
   );

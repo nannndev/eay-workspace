@@ -17,6 +17,5 @@
 
 - [x] **File Explorer CRUD & Global Find-in-Files (`Cmd+Shift+F`)**: Right-click & toolbar New File, New Folder, Rename, and Delete in the File Tree, plus project-wide grep search with jump-to-file.
 - [x] **Composer Power-Ups (`@file` Mentions & Prompt Library)**: Fuzzy `@file` / `@git-diff` context mentions in the composer and reusable built-in + custom `/slash` prompt templates (`/review`, `/fix`, `/test`, `/refactor`, `/explain`, `/docs`).
-
-## Planned (v2 — Agentic IDE)
-- [ ] **Chat Branching & Export**: Fork/branch a conversation from any message to explore alternative approaches without overwriting the main thread, plus Markdown/JSON session export.
+- [x] **Chat Branching & Export**: Fork/branch a conversation from any message or snapshot checkpoint to explore alternative approaches without overwriting the main thread, plus Markdown/JSON session export & import.
+- [x] **Modular Codebase Architecture**: All `components/`, `hooks/`, and `lib/` layers grouped by domain with 0 files > 1,000 lines and lazy-loaded heavy modals/views/previews.

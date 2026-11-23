@@ -28,12 +28,12 @@ import {
   WorkspaceMode,
   WorkspaceSession,
 } from '../../types/gateway';
-import { MarkdownRenderer } from '../MarkdownRenderer';
-import { sanitizeAssistantOutput } from '../../lib/sanitizeAssistantOutput';
-import { EayLogo } from '../EayLogo';
-import { ProviderIcon } from '../ProviderIcon';
+import { MarkdownRenderer } from '../ui/MarkdownRenderer';
+import { sanitizeAssistantOutput } from '../../lib/workspace/sanitizeAssistantOutput';
+import { EayLogo } from '../ui/EayLogo';
+import { ProviderIcon } from '../gateway/ProviderIcon';
 import { LiveRunActivityPanel } from './LiveRunActivityPanel';
-import { buildBattlePromptUrl } from '../../lib/battleLink';
+import { buildBattlePromptUrl } from '../../lib/workspace/battleLink';
 import { ContextMenuEntry, useContextMenu } from '../ui/ContextMenuProvider';
 
 

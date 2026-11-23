@@ -1,0 +1,289 @@
+import React from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { SlidersHorizontal, X } from 'lucide-react';
+import {
+  GatewayMcpServer,
+  GatewaySkill,
+  GatewayTeam,
+  InferenceProtocol,
+  WorkspaceSession,
+} from '../../types/gateway';
+import { CustomSelect } from '../ui/CustomSelect';
+
+interface ComposerContextPopoverProps {
+  session: WorkspaceSession;
+  teams: GatewayTeam[];
+  skills: GatewaySkill[];
+  mcpServers: GatewayMcpServer[];
+  activeContextCount: number;
+  isOpen: boolean;
+  onToggle: () => void;
+  onClose: () => void;
+  onUpdateSession: (updater: (prev: WorkspaceSession) => WorkspaceSession) => void;
+  onOpenProtocols: () => void;
+}
+
+export const ComposerContextPopover: React.FC<ComposerContextPopoverProps> = ({
+  session,
+  teams,
+  skills,
+  mcpServers,
+  activeContextCount,
+  isOpen,
+  onToggle,
+  onClose,
+  onUpdateSession,
+  onOpenProtocols,
+}) => {
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={onToggle}
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] border transition-colors whitespace-nowrap ${
+          activeContextCount > 0
+            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+            : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+        }`}
+      >
+        <SlidersHorizontal className="w-3.5 h-3.5" />
+        <span>Context{activeContextCount > 0 ? ` (${activeContextCount})` : ''}</span>
+      </button>
+
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: 6, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 4, scale: 0.97 }}
+            transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
+            className="absolute bottom-full left-0 mb-2 w-80 rounded-[var(--radius-base)] border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-xl z-40 p-4 space-y-4 origin-bottom-left"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-[var(--text-primary)]">
+                Gateway Request Context
+              </span>
+              <button
+                type="button"
+                onClick={onClose}
+                className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* Team Roster (x-eay-team) */}
+            <div>
+              <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+                Team Roster (x-eay-team)
+              </label>
+              <CustomSelect
+                value={session.teamId || ''}
+                onChange={(val) =>
+                  onUpdateSession((prev) => ({
+                    ...prev,
+                    teamId: val || null,
+                  }))
+                }
+                options={[
+                  { value: '', label: 'None (single model/agent)' },
+                  ...teams.map((t) => ({
+                    value: t.id,
+                    label: `${t.name} (${t.members.length} agents)`,
+                  })),
+                ]}
+              />
+            </div>
+
+            {/* Skills (x-eay-skills) */}
+            <div>
+              <span className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1.5">
+                Skills (x-eay-skills)
+              </span>
+              {skills.length === 0 ? (
+                <div className="text-[11px] text-[var(--text-muted)]">
+                  No gateway skills loaded.
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateSession((prev) => ({
+                        ...prev,
+                        skills: prev.skills.includes('*') ? [] : ['*'],
+                      }))
+                    }
+                    className={`px-2 py-1 text-[11px] font-mono rounded-[var(--radius-sm)] border transition-colors ${
+                      session.skills.includes('*')
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                        : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    * (All enabled)
+                  </button>
+                  {skills.map((s) => {
+                    const active =
+                      session.skills.includes('*') || session.skills.includes(s.name);
+                    return (
+                      <button
+                        key={s.name}
+                        type="button"
+                        onClick={() =>
+                          onUpdateSession((prev) => {
+                            const withoutWildcard = prev.skills.filter((k) => k !== '*');
+                            const wasExplicit = withoutWildcard.includes(s.name);
+                            return {
+                              ...prev,
+                              skills: wasExplicit
+                                ? withoutWildcard.filter((k) => k !== s.name)
+                                : [...withoutWildcard, s.name],
+                            };
+                          })
+                        }
+                        className={`px-2 py-1 text-[11px] font-mono rounded-[var(--radius-sm)] border transition-colors ${
+                          active
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                            : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        +{s.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* MCP Servers (x-eay-mcp) */}
+            <div>
+              <span className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1.5">
+                MCP Tools (x-eay-mcp)
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateSession((prev) => ({
+                      ...prev,
+                      mcpServers: prev.mcpServers.includes('*') ? [] : ['*'],
+                    }))
+                  }
+                  className={`px-2 py-1 text-[11px] font-mono rounded-[var(--radius-sm)] border transition-colors ${
+                    session.mcpServers.includes('*')
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                      : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  * (All enabled)
+                </button>
+                {mcpServers.map((srv) => {
+                  const active = session.mcpServers.includes(srv.name);
+                  return (
+                    <button
+                      key={srv.name}
+                      type="button"
+                      onClick={() =>
+                        onUpdateSession((prev) => {
+                          const filtered = prev.mcpServers.filter((x) => x !== '*');
+                          return {
+                            ...prev,
+                            mcpServers: active
+                              ? filtered.filter((x) => x !== srv.name)
+                              : [...filtered, srv.name],
+                          };
+                        })
+                      }
+                      className={`px-2 py-1 text-[11px] font-mono rounded-[var(--radius-sm)] border transition-colors ${
+                        active
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                          : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {srv.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Guardrails & Inference Protocol */}
+            <div className="pt-2 border-t border-[var(--border-subtle)] space-y-2.5">
+              <div>
+                <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+                  Inference Endpoint Protocol
+                </label>
+                <CustomSelect
+                  mono
+                  size="sm"
+                  value={session.protocol || 'chat_completions'}
+                  onChange={(val) =>
+                    onUpdateSession((prev) => ({
+                      ...prev,
+                      protocol: val as InferenceProtocol,
+                    }))
+                  }
+                  options={[
+                    {
+                      value: 'chat_completions',
+                      label: 'POST /v1/chat/completions',
+                      sublabel: 'OpenAI Chat Completions SSE',
+                    },
+                    {
+                      value: 'responses',
+                      label: 'POST /v1/responses',
+                      sublabel: 'OpenAI Responses API',
+                    },
+                    {
+                      value: 'messages',
+                      label: 'POST /v1/messages',
+                      sublabel: 'Anthropic Native Messages API',
+                    },
+                  ]}
+                />
+              </div>
+              <label className="flex items-center justify-between gap-2 text-xs text-[var(--text-secondary)] cursor-pointer">
+                <span>Redact secrets (x-eay-redact)</span>
+                <input
+                  type="checkbox"
+                  checked={session.redactSecrets}
+                  onChange={(e) =>
+                    onUpdateSession((prev) => ({
+                      ...prev,
+                      redactSecrets: e.target.checked,
+                    }))
+                  }
+                  className="accent-[var(--accent)]"
+                />
+              </label>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs text-[var(--text-secondary)]">Temperature</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={2}
+                  step={0.1}
+                  value={session.temperature}
+                  onChange={(e) =>
+                    onUpdateSession((prev) => ({
+                      ...prev,
+                      temperature: Number(e.target.value),
+                    }))
+                  }
+                  className="w-16 px-2 py-1 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] tabular-nums outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={onOpenProtocols}
+                className="w-full py-1.5 px-2.5 text-[11px] font-mono rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors text-left cursor-pointer"
+              >
+                Open /v1/embeddings &amp; Protocol Tester →
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+};

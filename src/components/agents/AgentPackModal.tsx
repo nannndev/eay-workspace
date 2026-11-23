@@ -21,9 +21,9 @@ import {
   parseAgentPack,
   serializeAgentPackJson,
   serializeAgentPackMarkdown,
-} from '../../lib/agentBundle';
-import { toggleSkill, upsertAgent, upsertSkill } from '../../lib/gatewayClient';
-import { CustomSelect } from '../CustomSelect';
+} from '../../lib/agents/agentBundle';
+import { toggleSkill, upsertAgent, upsertSkill } from '../../lib/gateway';
+import { CustomSelect } from '../ui/CustomSelect';
 
 interface AgentPackModalProps {
   isOpen: boolean;

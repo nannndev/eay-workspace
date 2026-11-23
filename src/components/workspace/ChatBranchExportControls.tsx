@@ -19,7 +19,7 @@ import {
   formatSessionAsJson,
   formatSessionAsMarkdown,
   parseImportedSessionJson,
-} from '../../lib/sessionExport';
+} from '../../lib/workspace/sessionExport';
 
 interface ChatBranchExportControlsProps {
   session: WorkspaceSession;

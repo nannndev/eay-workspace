@@ -25,8 +25,8 @@ import {
   GatewaySubagentRun,
   GatewayTeam,
 } from '../../types/gateway';
-import { approvalRemainingSeconds, isApprovalActive } from '../../lib/approvalTimer';
-import { ProviderIcon } from '../ProviderIcon';
+import { approvalRemainingSeconds, isApprovalActive } from '../../lib/agents/approvalTimer';
+import { ProviderIcon } from '../gateway/ProviderIcon';
 
 interface LiveRunActivityPanelProps {
   model: string;

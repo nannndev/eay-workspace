@@ -10,7 +10,7 @@ import {
   WrapText,
 } from 'lucide-react';
 import { GatewayEvent } from '../../types/gateway';
-import { renderAnsiText, stripAnsi } from '../../lib/ansiParser';
+import { renderAnsiText, stripAnsi } from '../../lib/workspace/ansiParser';
 
 export interface CommandRunEntry {
   id: string;

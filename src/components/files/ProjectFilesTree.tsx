@@ -1,0 +1,593 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  FilePlus,
+  Folder,
+  FolderPlus,
+  FolderUp,
+  GitCompare,
+  Minimize2,
+  RefreshCw,
+  Search,
+  X,
+} from 'lucide-react';
+import { ProjectWorkspaceFilesController } from '../../hooks/files/useProjectWorkspaceFiles';
+import { FilePreviewDock } from './FilePreviewDock';
+import {
+  ExplorerContextMenuState,
+  ExplorerFsActionState,
+  GitStatusVisual,
+  buildEffectiveDirsWithDeleted,
+  buildFolderStatusMap,
+  buildTreeFilterResults,
+} from './gitStatusVisuals';
+import { ExplorerTreeList } from './ExplorerTreeList';
+import { ExplorerSearchTab } from './ExplorerSearchTab';
+import { ExplorerChangesTab } from './ExplorerChangesTab';
+import { ExplorerContextMenu, ExplorerFsActionForm } from './ExplorerContextMenu';
+
+export type { GitStatusVisual };
+
+interface Props {
+  controller: ProjectWorkspaceFilesController;
+  onSendToChat?: (payload: { prompt: string; title?: string }) => void;
+  onOpenProjectModal?: () => void;
+}
+
+/** IDE-grade Project Explorer & Changes sidebar synced directly with Workspace file tabs. */
+export const ProjectFilesTree: React.FC<Props> = ({
+  controller,
+  onSendToChat,
+  onOpenProjectModal,
+}) => {
+  const [sidebarTab, setSidebarTab] = useState<'files' | 'search' | 'changes'>('files');
+  const [filterQuery, setFilterQuery] = useState('');
+  const [fsAction, setFsAction] = useState<ExplorerFsActionState | null>(null);
+  const [fsBusy, setFsBusy] = useState(false);
+  const [inlinePreviewExpanded, setInlinePreviewExpanded] = useState(true);
+  const [copiedPath, setCopiedPath] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<ExplorerContextMenuState | null>(null);
+
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const contextMenuRef = useRef<HTMLDivElement>(null);
+
+  const {
+    dirs,
+    expanded,
+    error,
+    gatewayFilesUnsupported,
+    loadingRoot,
+    localFolderName,
+    isLocalMode,
+    hasGatewayRoot,
+    displayTitle,
+    refreshingChanges,
+    createFile,
+    createFolder,
+    renameEntry,
+    deleteEntry,
+    searchFiles,
+    mergedChanges,
+    changeByPath,
+    openFiles,
+    activeWorkspaceTab,
+    peekFilePath,
+    handlePickLocalFolder,
+    toggleDir,
+    collapseAllDirs,
+    refreshAll,
+    openFile,
+    closeAllFileTabs,
+  } = controller;
+
+  useEffect(() => {
+    const el = folderInputRef.current;
+    if (el) {
+      el.setAttribute('webkitdirectory', '');
+      el.setAttribute('directory', '');
+    }
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        setSidebarTab('search');
+        requestAnimationFrame(() => searchInputRef.current?.focus());
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+
+    const handleMouseDown = (ev: MouseEvent) => {
+      if (contextMenuRef.current && !contextMenuRef.current.contains(ev.target as Node)) {
+        setContextMenu(null);
+      }
+    };
+    const handleKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        setContextMenu(null);
+      }
+    };
+    const handleDismiss = () => setContextMenu(null);
+
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleDismiss);
+    window.addEventListener('scroll', handleDismiss, true);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleDismiss);
+      window.removeEventListener('scroll', handleDismiss, true);
+    };
+  }, [contextMenu]);
+
+  const handleCopyText = (text: string, feedbackPath: string) => {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      void navigator.clipboard.writeText(text).catch(() => {});
+    }
+    setCopiedPath(feedbackPath);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedPath((prev) => (prev === feedbackPath ? null : prev));
+      copyTimerRef.current = null;
+    }, 1600);
+  };
+
+  const openContextMenu = (
+    ev: React.MouseEvent,
+    item: { path: string; name: string; isDir: boolean; hasChange: boolean }
+  ) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const menuWidth = 208;
+    const menuHeight = item.isDir ? 104 : item.hasChange ? 204 : 172;
+    const x = Math.max(8, Math.min(ev.clientX, window.innerWidth - menuWidth - 8));
+    const y = Math.max(8, Math.min(ev.clientY, window.innerHeight - menuHeight - 8));
+    setContextMenu({ x, y, ...item });
+  };
+
+  const handleRefreshAll = () => {
+    if (isLocalMode) {
+      folderInputRef.current?.click();
+      return;
+    }
+    refreshAll();
+  };
+
+  const handleSubmitFsAction = async () => {
+    if (!fsAction) return;
+    const val = fsAction.value.trim();
+    if (!val || fsBusy) return;
+    setFsBusy(true);
+    try {
+      if (fsAction.kind === 'new_file' && createFile) {
+        const target = fsAction.basePath ? `${fsAction.basePath}/${val}` : val;
+        const ok = await createFile(target);
+        if (ok) {
+          setFsAction(null);
+          void openFile(target, { preferDiff: false, activateTab: true });
+        }
+      } else if (fsAction.kind === 'new_folder' && createFolder) {
+        const target = fsAction.basePath ? `${fsAction.basePath}/${val}` : val;
+        const ok = await createFolder(target);
+        if (ok) setFsAction(null);
+      } else if (fsAction.kind === 'rename' && renameEntry) {
+        const ok = await renameEntry(fsAction.basePath, val);
+        if (ok) setFsAction(null);
+      }
+    } finally {
+      setFsBusy(false);
+    }
+  };
+
+  const effectiveDirs = useMemo(
+    () => buildEffectiveDirsWithDeleted(dirs, mergedChanges),
+    [dirs, mergedChanges]
+  );
+
+  const folderStatusMap = useMemo(
+    () => buildFolderStatusMap(mergedChanges),
+    [mergedChanges]
+  );
+
+  const q = filterQuery.trim().toLowerCase();
+
+  const searchResults = useMemo(
+    () => buildTreeFilterResults(effectiveDirs, q),
+    [effectiveDirs, q]
+  );
+
+  const highlightTerm = useMemo(() => {
+    if (!q) return '';
+    return q.includes('/') ? q.split('/').filter(Boolean).pop() || '' : q;
+  }, [q]);
+
+  const renderHighlightedName = (name: string): React.ReactNode => {
+    if (!highlightTerm) return name;
+    const idx = name.toLowerCase().indexOf(highlightTerm);
+    if (idx === -1) return name;
+    const end = idx + highlightTerm.length;
+    return (
+      <>
+        {name.slice(0, idx)}
+        <mark className="bg-[var(--accent-soft)] text-[var(--text-primary)] rounded-[2px] px-[1px]">
+          {name.slice(idx, end)}
+        </mark>
+        {name.slice(end)}
+      </>
+    );
+  };
+
+  const filteredChanges = useMemo(() => {
+    if (!q) return mergedChanges;
+    return mergedChanges.filter((c) => c.path.toLowerCase().includes(q));
+  }, [mergedChanges, q]);
+
+  const activePreviewFile = useMemo(
+    () =>
+      openFiles.find((f) => f.path === peekFilePath) ||
+      openFiles[openFiles.length - 1] ||
+      null,
+    [openFiles, peekFilePath]
+  );
+
+  const hasLoadedTree = Boolean(dirs[''] && dirs[''].length > 0);
+
+  return (
+    <div className="w-full flex-1 min-w-0 min-h-0 flex flex-col">
+      {/* Hidden browser folder picker input */}
+      <input
+        ref={folderInputRef}
+        type="file"
+        multiple
+        onChange={handlePickLocalFolder}
+        className="hidden"
+      />
+
+      {/* Header: Project folder & quick actions */}
+      <div className="flex items-center justify-between gap-1.5 px-1 pb-2">
+        <span
+          className="text-[11px] font-medium text-[var(--text-primary)] truncate"
+          title={localFolderName ? `Local folder: ${localFolderName}` : displayTitle}
+        >
+          {displayTitle}
+        </span>
+        <div className="flex items-center gap-0.5 shrink-0">
+          {hasGatewayRoot && !isLocalMode && createFile && (
+            <button
+              type="button"
+              onClick={() => {
+                setSidebarTab('files');
+                setFsAction({ kind: 'new_file', basePath: '', value: '' });
+              }}
+              title="New File"
+              aria-label="New file"
+              className="p-1 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+            >
+              <FilePlus className="w-3 h-3" />
+            </button>
+          )}
+          {hasGatewayRoot && !isLocalMode && createFolder && (
+            <button
+              type="button"
+              onClick={() => {
+                setSidebarTab('files');
+                setFsAction({ kind: 'new_folder', basePath: '', value: '' });
+              }}
+              title="New Folder"
+              aria-label="New folder"
+              className="p-1 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+            >
+              <FolderPlus className="w-3 h-3" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => folderInputRef.current?.click()}
+            title="Open a local folder in browser"
+            aria-label="Open local folder"
+            className="p-1 rounded-[var(--radius-sm)] hover:bg-[var(--bg-hover)] transition-colors"
+            style={{ color: 'var(--icon-folder)' }}
+          >
+            <FolderUp className="w-3 h-3" />
+          </button>
+          {sidebarTab === 'files' && expanded.size > 0 && (
+            <button
+              type="button"
+              onClick={collapseAllDirs}
+              title="Collapse all folders"
+              aria-label="Collapse all folders"
+              className="p-1 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+            >
+              <Minimize2 className="w-3 h-3" />
+            </button>
+          )}
+          {hasGatewayRoot && !isLocalMode && (
+            <button
+              type="button"
+              onClick={handleRefreshAll}
+              title="Refresh files & changes"
+              aria-label="Refresh files and changes"
+              className="p-1 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+            >
+              <RefreshCw
+                className={`w-3 h-3 ${loadingRoot || refreshingChanges ? 'animate-spin' : ''}`}
+              />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Segmented Switcher: Files | Search | Changes */}
+      <div className="flex items-center gap-0.5 p-0.5 mb-2 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
+        <button
+          type="button"
+          onClick={() => setSidebarTab('files')}
+          className={`flex-1 flex items-center justify-center gap-1 py-1 text-[11px] font-medium rounded-[calc(var(--radius-sm)-2px)] transition-colors whitespace-nowrap ${
+            sidebarTab === 'files'
+              ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          <Folder className="w-3 h-3" style={{ color: 'var(--icon-folder)' }} />
+          <span>Files</span>
+        </button>
+        {hasGatewayRoot && !isLocalMode && searchFiles && (
+          <button
+            type="button"
+            onClick={() => {
+              setSidebarTab('search');
+              requestAnimationFrame(() => searchInputRef.current?.focus());
+            }}
+            title="Global Find-in-Files (Cmd+Shift+F)"
+            className={`flex-1 flex items-center justify-center gap-1 py-1 text-[11px] font-medium rounded-[calc(var(--radius-sm)-2px)] transition-colors whitespace-nowrap ${
+              sidebarTab === 'search'
+                ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <Search className="w-3 h-3 text-[var(--text-muted)]" />
+            <span>Search</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setSidebarTab('changes')}
+          className={`flex-1 flex items-center justify-center gap-1 py-1 text-[11px] font-medium rounded-[calc(var(--radius-sm)-2px)] transition-colors whitespace-nowrap ${
+            sidebarTab === 'changes'
+              ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          <GitCompare className="w-3 h-3" style={{ color: 'var(--icon-changes)' }} />
+          <span>Changes</span>
+          {mergedChanges.length > 0 && (
+            <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+              {mergedChanges.length}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {/* Inline New File / New Folder / Rename Input */}
+      {fsAction && (
+        <ExplorerFsActionForm
+          fsAction={fsAction}
+          fsBusy={fsBusy}
+          onChangeValue={(value) => setFsAction((prev) => (prev ? { ...prev, value } : null))}
+          onClose={() => setFsAction(null)}
+          onSubmit={handleSubmitFsAction}
+        />
+      )}
+
+      {/* Quick-Find Search Bar */}
+      {(hasLoadedTree || mergedChanges.length > 0 || Boolean(filterQuery)) && (
+        <div className="relative mb-2">
+          <Search
+            className="w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            style={{ color: filterQuery ? 'var(--icon-search)' : 'var(--text-muted)' }}
+          />
+          <input
+            type="search"
+            role="searchbox"
+            value={filterQuery}
+            onChange={(e) => setFilterQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && filterQuery) {
+                e.preventDefault();
+                setFilterQuery('');
+              } else if (e.key === 'Enter' && q) {
+                if (sidebarTab === 'files' && searchResults.matchedFilePaths.length > 0) {
+                  e.preventDefault();
+                  void openFile(searchResults.matchedFilePaths[0], {
+                    preferDiff: false,
+                    activateTab: true,
+                  });
+                } else if (sidebarTab === 'changes' && filteredChanges.length > 0) {
+                  e.preventDefault();
+                  void openFile(filteredChanges[0].path, {
+                    preferDiff: true,
+                    activateTab: true,
+                  });
+                }
+              }
+            }}
+            aria-label={
+              sidebarTab === 'files'
+                ? 'Quick-find files and folders'
+                : 'Quick-find changed files'
+            }
+            placeholder={
+              sidebarTab === 'files' ? 'Quick-find files & folders...' : 'Quick-find changes...'
+            }
+            className={`w-full pl-7 py-1 text-[11px] rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--border-strong)] [&::-webkit-search-cancel-button]:hidden ${
+              filterQuery ? 'pr-12' : 'pr-2.5'
+            }`}
+          />
+          {filterQuery && (
+            <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
+              <span
+                aria-live="polite"
+                className="font-mono text-[10px] tabular-nums text-[var(--text-muted)] px-1"
+                title={
+                  sidebarTab === 'files'
+                    ? `${searchResults.directMatches.size} matching items`
+                    : `${filteredChanges.length} matching changes`
+                }
+              >
+                {sidebarTab === 'files'
+                  ? searchResults.directMatches.size
+                  : filteredChanges.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => setFilterQuery('')}
+                aria-label="Clear quick-find"
+                title="Clear quick-find (Esc)"
+                className="p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Tab Body */}
+      {sidebarTab === 'files' ? (
+        <ExplorerTreeList
+          dirs={dirs}
+          effectiveDirs={effectiveDirs}
+          expanded={expanded}
+          searchResults={searchResults}
+          folderStatusMap={folderStatusMap}
+          changeByPath={changeByPath}
+          openFiles={openFiles}
+          activeWorkspaceTab={activeWorkspaceTab}
+          peekFilePath={peekFilePath}
+          contextMenuPath={contextMenu?.path ?? null}
+          copiedPath={copiedPath}
+          error={error}
+          loadingRoot={loadingRoot}
+          isLocalMode={isLocalMode}
+          hasGatewayRoot={hasGatewayRoot}
+          gatewayFilesUnsupported={gatewayFilesUnsupported}
+          filterQuery={filterQuery}
+          normalizedQuery={q}
+          onClearFilter={() => setFilterQuery('')}
+          onToggleDir={toggleDir}
+          onOpenFile={openFile}
+          onQuickPeek={(path) => {
+            setInlinePreviewExpanded(true);
+            void openFile(path, { preferDiff: false, activateTab: false });
+          }}
+          onCopyText={handleCopyText}
+          onOpenContextMenu={openContextMenu}
+          onPickLocalFolderClick={() => folderInputRef.current?.click()}
+          onOpenProjectModal={onOpenProjectModal}
+          renderHighlightedName={renderHighlightedName}
+        />
+      ) : sidebarTab === 'search' ? (
+        <ExplorerSearchTab
+          searchInputRef={searchInputRef}
+          searchFiles={searchFiles}
+          onOpenFile={openFile}
+        />
+      ) : (
+        <ExplorerChangesTab
+          controller={controller}
+          filteredChanges={filteredChanges}
+          contextMenuPath={contextMenu?.path ?? null}
+          copiedPath={copiedPath}
+          onCopyText={handleCopyText}
+          onOpenContextMenu={openContextMenu}
+          renderHighlightedName={renderHighlightedName}
+          onSendToChat={onSendToChat}
+        />
+      )}
+
+      {activePreviewFile && (
+        <FilePreviewDock
+          activePreviewFile={activePreviewFile}
+          expanded={inlinePreviewExpanded}
+          onExpandedChange={setInlinePreviewExpanded}
+          onOpenEditor={() =>
+            void openFile(activePreviewFile.path, { preferDiff: false, activateTab: true })
+          }
+        />
+      )}
+
+      {/* Open Tabs Quick Strip at Bottom of Explorer */}
+      {openFiles.length > 0 && (
+        <div className="shrink-0 mt-2 pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 text-[11px]">
+          <button
+            type="button"
+            onClick={() => {
+              const target = activePreviewFile?.path || openFiles[openFiles.length - 1]?.path;
+              if (target) void openFile(target, { activateTab: true });
+            }}
+            className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] truncate text-left transition-colors"
+          >
+            Workspace · {openFiles.length} {openFiles.length === 1 ? 'tab' : 'tabs'} open
+          </button>
+          <button
+            type="button"
+            onClick={closeAllFileTabs}
+            className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0"
+          >
+            Close all
+          </button>
+        </div>
+      )}
+
+      {contextMenu && (
+        <ExplorerContextMenu
+          contextMenu={contextMenu}
+          menuRef={contextMenuRef}
+          canMutateFs={Boolean(
+            hasGatewayRoot && !isLocalMode && (createFile || renameEntry || deleteEntry)
+          )}
+          canCreateFile={Boolean(createFile)}
+          canCreateFolder={Boolean(createFolder)}
+          canRename={Boolean(renameEntry)}
+          canDelete={Boolean(deleteEntry)}
+          onCopyText={handleCopyText}
+          onOpenFile={openFile}
+          onQuickPeek={(path) => {
+            setInlinePreviewExpanded(true);
+            void openFile(path, { preferDiff: false, activateTab: false });
+          }}
+          onStartFsAction={(action) => {
+            if (action.kind === 'new_file' || action.kind === 'new_folder') {
+              setSidebarTab('files');
+            }
+            setFsAction(action);
+          }}
+          onDelete={(target, isDir) => {
+            if (deleteEntry && window.confirm(`Delete "${target}"?`)) {
+              void deleteEntry(target, isDir);
+            }
+          }}
+          onClose={() => setContextMenu(null)}
+        />
+      )}
+    </div>
+  );
+};

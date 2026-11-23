@@ -8,10 +8,10 @@ import {
   listMcpServerTools,
   saveMcpServer,
   toggleMcpServer,
-} from '../../lib/gatewayClient';
-import { useGateway } from '../../hooks/useGatewayConnection';
-import { useMcpServers } from '../../hooks/gatewayQueries';
-import { CustomSelect } from '../CustomSelect';
+} from '../../lib/gateway';
+import { useGateway } from '../../hooks/gateway/useGatewayConnection';
+import { useMcpServers } from '../../hooks/gateway/gatewayQueries';
+import { CustomSelect } from '../ui/CustomSelect';
 
 /** Gateway → MCP tab: register/import MCP servers, toggle them, and run a tool directly. */
 export const McpPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ onNotice: setNotice }) => {

@@ -4,7 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
 import { MessageList } from './MessageList';
-import { createSession } from '../../lib/workspaceStore';
+import { createSession } from '../../lib/workspace/workspaceStore';
 import { WorkspaceMessage } from '../../types/gateway';
 
 afterEach(cleanup);

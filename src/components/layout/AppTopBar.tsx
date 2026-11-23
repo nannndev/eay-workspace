@@ -4,6 +4,7 @@ import {
   Command,
   Copy,
   FolderOpen,
+  Keyboard,
   LayoutPanelTop,
   Palette,
   PanelLeftOpen,
@@ -13,8 +14,8 @@ import {
 } from 'lucide-react';
 import { NavSection } from '../../types/gateway';
 import { AppearancePreferences, ThemeTransitionPattern, WorkspaceTheme } from '../../types/theme';
-import { EayLogo } from '../EayLogo';
-import { ThemeSwitcherDropdown } from '../ThemeSwitcherDropdown';
+import { EayLogo } from '../ui/EayLogo';
+import { ThemeSwitcherDropdown } from '../theme/ThemeSwitcherDropdown';
 import { useContextMenu } from '../ui/ContextMenuProvider';
 
 const SECTION_TITLES: Record<Exclude<NavSection, 'workspace'>, string> = {
@@ -46,6 +47,7 @@ interface AppTopBarProps {
   onToggleFiles: () => void;
   changesCount: number;
   onOpenCommandPalette: () => void;
+  onOpenShortcutsModal?: () => void;
   onOpenThemeStudio: () => void;
   activeTheme: WorkspaceTheme;
   customThemes: WorkspaceTheme[];
@@ -73,6 +75,17 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
           icon: <Command className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
           onSelect: props.onOpenCommandPalette,
         },
+        ...(props.onOpenShortcutsModal
+          ? [
+              {
+                id: 'topbar-shortcuts',
+                label: 'Keyboard Shortcuts',
+                shortcut: 'Ctrl+/',
+                icon: <Keyboard className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+                onSelect: props.onOpenShortcutsModal,
+              },
+            ]
+          : []),
         {
           id: 'topbar-copy-title',
           label: 'Copy Current Title',
@@ -199,6 +212,17 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
             Ctrl+K
           </kbd>
         </button>
+        {props.onOpenShortcutsModal && (
+          <button
+            type="button"
+            onClick={props.onOpenShortcutsModal}
+            aria-label="Keyboard shortcuts"
+            title="Keyboard shortcuts (Ctrl+/ or ?)"
+            className="inline-flex items-center justify-center p-1.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors shrink-0 cursor-pointer"
+          >
+            <Keyboard className="w-3.5 h-3.5" />
+          </button>
+        )}
         <button
           type="button"
           onClick={props.onToggleFiles}

@@ -18,7 +18,7 @@ import {
   TEAM_TEMPLATES,
   TeamTemplateBlueprint,
   TemplateCategory,
-} from '../../lib/agentTeamTemplates';
+} from '../../lib/agents/agentTeamTemplates';
 
 const CATEGORY_LABELS: Array<{ id: 'all' | TemplateCategory; label: string }> = [
   { id: 'all', label: 'All' },

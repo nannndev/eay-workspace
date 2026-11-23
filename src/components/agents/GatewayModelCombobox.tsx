@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Check, ChevronDown, Layers, Search, Sparkles } from 'lucide-react';
 import { GatewayModel, GatewayProvider } from '../../types/gateway';
-import { ProviderIcon } from '../ProviderIcon';
+import { ProviderIcon } from '../gateway/ProviderIcon';
 
 interface GatewayModelComboboxProps {
   value: string;

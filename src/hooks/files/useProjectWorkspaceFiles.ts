@@ -1,0 +1,802 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { GatewayConfig, GatewayEvent, GatewayProject } from '../../types/gateway';
+import { isFileMutationEvent, normalizeEventPath } from '../../lib/files/fileEvents';
+import {
+  ProjectChangeRecord,
+  ProjectFileEntry,
+  ProjectGitActionType,
+  ProjectGitBranch,
+  ProjectGitCommit,
+  ProjectSearchMatch,
+  fetchProjectBinaryDataUrl,
+  getProjectFileDiff,
+  getProjectFiles,
+  writeProjectFile,
+} from '../../lib/gateway';
+import {
+  OpenEditorFile,
+  getFileMimeType,
+  isBinaryPreviewFile,
+} from '../../lib/files/fileIcons';
+import {
+  FileViewMode,
+  MAX_LOCAL_BINARY_BYTES,
+  MAX_LOCAL_TEXT_BYTES,
+  buildCombinedDiffPatch,
+  defaultViewModeForPath,
+  mergeProjectChanges,
+  parseLocalFolderSelection,
+  readFileAsDataUrl,
+} from './workspaceFileHelpers';
+import { useProjectGitOps } from './useProjectGitOps';
+import { useProjectFsOps } from './useProjectFsOps';
+
+export type { FileViewMode };
+
+export interface ProjectWorkspaceFilesController {
+  dirs: Record<string, ProjectFileEntry[]>;
+  expanded: Set<string>;
+  error: string;
+  gatewayFilesUnsupported: boolean;
+  loadingRoot: boolean;
+  localFolderName: string | null;
+  isLocalMode: boolean;
+  hasGatewayRoot: boolean;
+  displayTitle: string;
+  refreshingChanges: boolean;
+  gitMeta: { isGit: boolean; branch: string | null; ahead: number; behind: number };
+  gitBusy: boolean;
+  gitNotice: string;
+  clearGitNotice: () => void;
+  runGitAction: (payload: {
+    action: ProjectGitActionType;
+    paths?: string[];
+    message?: string;
+    stage_all?: boolean;
+    branch?: string;
+    commit?: string;
+    limit?: number;
+  }) => Promise<boolean>;
+  loadGitBranches?: () => Promise<ProjectGitBranch[]>;
+  loadGitLog?: (limit?: number) => Promise<ProjectGitCommit[]>;
+  showGitCommit?: (hash: string) => Promise<string>;
+  generateCommitMessage?: () => Promise<string | null>;
+  createFile?: (path: string) => Promise<boolean>;
+  createFolder?: (path: string) => Promise<boolean>;
+  renameEntry?: (from: string, to: string) => Promise<boolean>;
+  deleteEntry?: (path: string, isDir: boolean) => Promise<boolean>;
+  searchFiles?: (
+    query: string,
+    caseInsensitive?: boolean
+  ) => Promise<{ matches: ProjectSearchMatch[]; truncated: boolean }>;
+  mergedChanges: ProjectChangeRecord[];
+  changeByPath: Map<string, ProjectChangeRecord>;
+  totals: { added: number; removed: number };
+  openFiles: OpenEditorFile[];
+  /** 'chat' when viewing conversation, or the file path of the active file tab */
+  activeWorkspaceTab: 'chat' | string;
+  peekFilePath: string | null;
+  fileViewModes: Record<string, FileViewMode>;
+  handlePickLocalFolder: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  toggleDir: (path: string) => void;
+  ensureDirLoaded?: (path: string) => void;
+  collapseAllDirs: () => void;
+  refreshAll: () => void;
+  openFile: (path: string, options?: { preferDiff?: boolean; activateTab?: boolean }) => Promise<void>;
+  selectWorkspaceTab: (tab: 'chat' | string) => void;
+  closeFileTab: (path: string) => void;
+  closeAllFileTabs: () => void;
+  setFileViewMode: (path: string, mode: FileViewMode) => void;
+  reloadFile: (path: string) => Promise<void>;
+  updateDraft: (path: string, nextContent: string) => void;
+  revertDraft: (path: string) => void;
+  saveFile: (path: string, content: string) => Promise<{ saved: boolean; unsupported?: boolean; error?: string }>;
+  buildCombinedPatch: () => string;
+}
+
+interface UseProjectWorkspaceFilesOptions {
+  config: GatewayConfig;
+  project: GatewayProject | null;
+  liveEvents?: GatewayEvent[];
+  onChangesCountChange?: (count: number) => void;
+  onActivateFileTab?: () => void;
+}
+
+export function useProjectWorkspaceFiles({
+  config,
+  project,
+  liveEvents = [],
+  onChangesCountChange,
+  onActivateFileTab,
+}: UseProjectWorkspaceFilesOptions): ProjectWorkspaceFilesController {
+  const [dirs, setDirs] = useState<Record<string, ProjectFileEntry[]>>({});
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [error, setError] = useState('');
+  const [gatewayFilesUnsupported, setGatewayFilesUnsupported] = useState(false);
+  const [loadingRoot, setLoadingRoot] = useState(false);
+
+  const [localFolderName, setLocalFolderName] = useState<string | null>(null);
+  const localFilesMapRef = useRef<Map<string, File>>(new Map());
+
+  const [openFiles, setOpenFiles] = useState<OpenEditorFile[]>([]);
+  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<'chat' | string>('chat');
+  const [peekFilePath, setPeekFilePath] = useState<string | null>(null);
+  const [fileViewModes, setFileViewModes] = useState<Record<string, FileViewMode>>({});
+
+  const baselinesRef = useRef<Map<string, string>>(new Map());
+  const diskCacheRef = useRef<Map<string, string>>(new Map());
+  const [diskSnapshotVersion, setDiskSnapshotVersion] = useState(0);
+
+  const isLocalMode = Boolean(localFolderName);
+  const hasGatewayRoot = Boolean(project?.id && project?.root);
+
+  const loadDir = useCallback(
+    async (path: string) => {
+      if (!project?.id || !project?.root) return;
+      if (path === '') setLoadingRoot(true);
+      try {
+        const res = await getProjectFiles(config, project.id, path);
+        const sorted = [...(res.entries || [])].sort((a, b) => {
+          if (a.dir !== b.dir) return a.dir ? -1 : 1;
+          return a.name.localeCompare(b.name);
+        });
+        setDirs((d) => ({ ...d, [path]: sorted }));
+        setError('');
+        setGatewayFilesUnsupported(false);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Cannot read folder';
+        if (msg.includes('404') || msg.includes('405')) {
+          setGatewayFilesUnsupported(true);
+          setError('');
+        } else {
+          setError(msg);
+        }
+      } finally {
+        if (path === '') setLoadingRoot(false);
+      }
+    },
+    [config, project?.id, project?.root]
+  );
+
+  const reloadRootDir = useCallback(() => {
+    void loadDir('');
+  }, [loadDir]);
+
+  const {
+    gitChanges,
+    gitMeta,
+    gitBusy,
+    gitNotice,
+    refreshingChanges,
+    clearGitNotice,
+    resetGitState,
+    loadGitChanges,
+    runGitAction,
+    loadGitBranches,
+    loadGitLog,
+    showGitCommit,
+    generateCommitMessage,
+  } = useProjectGitOps({
+    config,
+    project,
+    isLocalMode,
+    onReloadRootDir: reloadRootDir,
+  });
+
+  const { createFile, createFolder, renameEntry, deleteEntry, searchFiles } = useProjectFsOps({
+    config,
+    project,
+    loadDir,
+    loadGitChanges,
+    setOpenFiles,
+    setActiveWorkspaceTab,
+    setError,
+  });
+
+  // Reset state when switching gateway projects
+  useEffect(() => {
+    if (localFolderName && !project?.root) return;
+    setDirs({});
+    setExpanded(new Set());
+    setOpenFiles([]);
+    setActiveWorkspaceTab('chat');
+    setPeekFilePath(null);
+    setFileViewModes({});
+    resetGitState();
+    setError('');
+    setGatewayFilesUnsupported(false);
+    baselinesRef.current.clear();
+    diskCacheRef.current.clear();
+    setDiskSnapshotVersion(0);
+    if (project?.id && project?.root) {
+      setLocalFolderName(null);
+      localFilesMapRef.current.clear();
+      void loadDir('');
+      void loadGitChanges();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project?.id, project?.root, loadDir, loadGitChanges, resetGitState]);
+
+  const handlePickLocalFolder = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const list = e.target.files;
+    if (!list || list.length === 0) return;
+
+    const { rootName, dirs: nextDirs, fileMap } = parseLocalFolderSelection(list);
+    localFilesMapRef.current = fileMap;
+    baselinesRef.current.clear();
+    diskCacheRef.current.clear();
+    setLocalFolderName(rootName);
+    setDirs(nextDirs);
+    setExpanded(new Set());
+    setOpenFiles([]);
+    setActiveWorkspaceTab('chat');
+    setPeekFilePath(null);
+    setFileViewModes({});
+    setError('');
+    setGatewayFilesUnsupported(false);
+    setDiskSnapshotVersion((v) => v + 1);
+    e.target.value = '';
+  }, []);
+
+  const mergedChanges = useMemo<ProjectChangeRecord[]>(() => {
+    void diskSnapshotVersion;
+    return mergeProjectChanges({
+      gitChanges,
+      isGitRepo: gitMeta.isGit,
+      rootDirEntries: dirs[''] || [],
+      liveEvents,
+      projectRoot: project?.root,
+      baselines: baselinesRef.current,
+      diskCache: diskCacheRef.current,
+      openFiles,
+    });
+  }, [gitChanges, gitMeta.isGit, dirs, liveEvents, project?.root, openFiles, diskSnapshotVersion]);
+
+  useEffect(() => {
+    onChangesCountChange?.(mergedChanges.length);
+  }, [mergedChanges.length, onChangesCountChange]);
+
+  const changeByPath = useMemo(() => {
+    const m = new Map<string, ProjectChangeRecord>();
+    for (const c of mergedChanges) m.set(c.path, c);
+    return m;
+  }, [mergedChanges]);
+
+  const totals = useMemo(() => {
+    let added = 0;
+    let removed = 0;
+    for (const c of mergedChanges) {
+      added += c.added || 0;
+      removed += c.removed || 0;
+    }
+    return { added, removed };
+  }, [mergedChanges]);
+
+  const setFileViewMode = useCallback((path: string, mode: FileViewMode) => {
+    setFileViewModes((prev) => ({ ...prev, [path]: mode }));
+  }, []);
+
+  const openFile = useCallback(
+    async (path: string, options?: { preferDiff?: boolean; activateTab?: boolean }) => {
+      const preferDiff = Boolean(options?.preferDiff);
+      const activateTab = options?.activateTab !== false;
+      const isBinary = isBinaryPreviewFile(path);
+      const mimeType = getFileMimeType(path);
+
+      setPeekFilePath(path);
+      setFileViewModes((prev) => ({
+        ...prev,
+        [path]: preferDiff && !isBinary ? 'diff' : prev[path] || defaultViewModeForPath(path, preferDiff),
+      }));
+
+      if (activateTab) {
+        setActiveWorkspaceTab(path);
+        onActivateFileTab?.();
+      }
+
+      const existing = openFiles.find((f) => f.path === path);
+      if (existing && !existing.error) {
+        if (!isBinary && !isLocalMode && project?.id && preferDiff && !existing.patch) {
+          const diffData = await getProjectFileDiff(config, project.id, path);
+          if (diffData) {
+            setOpenFiles((prev) =>
+              prev.map((f) =>
+                f.path === path
+                  ? {
+                      ...f,
+                      patch: diffData.diff ?? f.patch,
+                      baselineContent: diffData.original ?? f.baselineContent,
+                    }
+                  : f
+              )
+            );
+          }
+        }
+        return;
+      }
+
+      const changeRec = changeByPath.get(path);
+
+      setOpenFiles((prev) => {
+        if (prev.some((f) => f.path === path)) {
+          return prev.map((f) =>
+            f.path === path ? { ...f, loading: true, error: undefined, isBinary, mimeType } : f
+          );
+        }
+        return [
+          ...prev,
+          {
+            path,
+            baselineContent: changeRec?.original ?? '',
+            diskContent: '',
+            draftContent: '',
+            isBinary,
+            mimeType,
+            loading: true,
+            patch: changeRec?.diff,
+            changeSource: changeRec?.source,
+            agentName: changeRec?.agent,
+          },
+        ];
+      });
+
+      if (isLocalMode) {
+        const localFile = localFilesMapRef.current.get(path);
+        if (!localFile) {
+          setOpenFiles((prev) =>
+            prev.map((f) =>
+              f.path === path ? { ...f, loading: false, error: 'File not found in selected folder' } : f
+            )
+          );
+          return;
+        }
+        try {
+          if (isBinary) {
+            if (localFile.size > MAX_LOCAL_BINARY_BYTES) {
+              setOpenFiles((prev) =>
+                prev.map((f) =>
+                  f.path === path
+                    ? {
+                        ...f,
+                        loading: false,
+                        size: localFile.size,
+                        error: `File is too large for inline preview (${(localFile.size / (1024 * 1024)).toFixed(1)} MB, limit 15 MB).`,
+                      }
+                    : f
+                )
+              );
+              return;
+            }
+            const dataUrl = await readFileAsDataUrl(localFile);
+            setOpenFiles((prev) =>
+              prev.map((f) =>
+                f.path === path
+                  ? {
+                      ...f,
+                      dataUrl,
+                      mimeType: localFile.type || mimeType,
+                      isBinary: true,
+                      size: localFile.size,
+                      loading: false,
+                      error: undefined,
+                    }
+                  : f
+              )
+            );
+            return;
+          }
+
+          const truncated = localFile.size > MAX_LOCAL_TEXT_BYTES;
+          const content = truncated
+            ? await localFile.slice(0, MAX_LOCAL_TEXT_BYTES).text()
+            : await localFile.text();
+          if (!baselinesRef.current.has(path)) {
+            baselinesRef.current.set(path, content);
+          }
+          diskCacheRef.current.set(path, content);
+          setDiskSnapshotVersion((v) => v + 1);
+
+          setOpenFiles((prev) =>
+            prev.map((f) =>
+              f.path === path
+                ? {
+                    ...f,
+                    baselineContent: baselinesRef.current.get(path) ?? content,
+                    diskContent: content,
+                    draftContent: content,
+                    mimeType: localFile.type || mimeType,
+                    isBinary: false,
+                    size: localFile.size,
+                    truncated,
+                    loading: false,
+                    error: undefined,
+                  }
+                : f
+            )
+          );
+        } catch (err) {
+          setOpenFiles((prev) =>
+            prev.map((f) =>
+              f.path === path
+                ? { ...f, loading: false, error: err instanceof Error ? err.message : 'Read error' }
+                : f
+            )
+          );
+        }
+        return;
+      }
+
+      if (!project?.id) {
+        setOpenFiles((prev) =>
+          prev.map((f) =>
+            f.path === path
+              ? {
+                  ...f,
+                  baselineContent: changeRec?.original ?? '',
+                  diskContent: changeRec?.modified ?? '',
+                  draftContent: changeRec?.modified ?? '',
+                  patch: changeRec?.diff,
+                  loading: false,
+                  error:
+                    changeRec?.diff || changeRec?.modified
+                      ? undefined
+                      : 'No gateway project active',
+                }
+              : f
+          )
+        );
+        return;
+      }
+
+      if (isBinary) {
+        const bin = await fetchProjectBinaryDataUrl(config, project.id, path, mimeType);
+        setOpenFiles((prev) =>
+          prev.map((f) =>
+            f.path === path
+              ? {
+                  ...f,
+                  dataUrl: bin.dataUrl,
+                  size: bin.size,
+                  mimeType,
+                  isBinary: true,
+                  loading: false,
+                  error: bin.dataUrl ? undefined : bin.error,
+                }
+              : f
+          )
+        );
+        return;
+      }
+
+      try {
+        const [fileRes, diffRes] = await Promise.all([
+          getProjectFiles(config, project.id, path),
+          preferDiff || changeRec?.source === 'git'
+            ? getProjectFileDiff(config, project.id, path)
+            : Promise.resolve(null),
+        ]);
+
+        const content = fileRes.content ?? '';
+        if (!baselinesRef.current.has(path)) {
+          baselinesRef.current.set(path, diffRes?.original ?? changeRec?.original ?? content);
+        }
+        diskCacheRef.current.set(path, content);
+        setDiskSnapshotVersion((v) => v + 1);
+
+        const baseline =
+          diffRes?.original ??
+          changeRec?.original ??
+          baselinesRef.current.get(path) ??
+          content;
+
+        setOpenFiles((prev) =>
+          prev.map((f) =>
+            f.path === path
+              ? {
+                  ...f,
+                  baselineContent: baseline,
+                  diskContent: content,
+                  draftContent: content,
+                  dataUrl: fileRes.data_url,
+                  mimeType: fileRes.mime_type || mimeType,
+                  isBinary: false,
+                  size: fileRes.size,
+                  truncated: fileRes.truncated,
+                  loading: false,
+                  error: undefined,
+                  patch: diffRes?.diff ?? changeRec?.diff ?? f.patch,
+                  changeSource: changeRec?.source ?? f.changeSource,
+                  agentName: changeRec?.agent ?? f.agentName,
+                }
+              : f
+          )
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Cannot read file';
+        if (changeRec?.diff || changeRec?.original) {
+          setOpenFiles((prev) =>
+            prev.map((f) =>
+              f.path === path
+                ? {
+                    ...f,
+                    baselineContent: changeRec.original ?? '',
+                    diskContent: changeRec.modified ?? '',
+                    draftContent: changeRec.modified ?? '',
+                    loading: false,
+                    error: undefined,
+                    patch: changeRec.diff,
+                  }
+                : f
+            )
+          );
+          return;
+        }
+        setOpenFiles((prev) =>
+          prev.map((f) => (f.path === path ? { ...f, loading: false, error: msg } : f))
+        );
+      }
+    },
+    [config, project?.id, isLocalMode, openFiles, changeByPath, onActivateFileTab]
+  );
+
+  const reloadFile = useCallback(
+    async (path: string) => {
+      const isBinary = isBinaryPreviewFile(path);
+      const mimeType = getFileMimeType(path);
+
+      if (isLocalMode) {
+        const localFile = localFilesMapRef.current.get(path);
+        if (!localFile) return;
+        if (isBinary) {
+          const dataUrl = await readFileAsDataUrl(localFile);
+          setOpenFiles((prev) =>
+            prev.map((f) =>
+              f.path === path ? { ...f, dataUrl, size: localFile.size, error: undefined } : f
+            )
+          );
+          return;
+        }
+        const content = await localFile.text();
+        diskCacheRef.current.set(path, content);
+        setDiskSnapshotVersion((v) => v + 1);
+        setOpenFiles((prev) =>
+          prev.map((f) => {
+            if (f.path !== path) return f;
+            const wasClean = f.draftContent === f.diskContent;
+            return {
+              ...f,
+              diskContent: content,
+              draftContent: wasClean ? content : f.draftContent,
+              error: undefined,
+            };
+          })
+        );
+        return;
+      }
+
+      if (!project?.id) return;
+      if (isBinary) {
+        const bin = await fetchProjectBinaryDataUrl(config, project.id, path, mimeType);
+        setOpenFiles((prev) =>
+          prev.map((f) =>
+            f.path === path
+              ? { ...f, dataUrl: bin.dataUrl, size: bin.size, error: bin.dataUrl ? undefined : bin.error }
+              : f
+          )
+        );
+        return;
+      }
+
+      try {
+        const [fileRes, diffRes] = await Promise.all([
+          getProjectFiles(config, project.id, path),
+          getProjectFileDiff(config, project.id, path),
+        ]);
+        const content = fileRes.content ?? '';
+        if (!baselinesRef.current.has(path)) {
+          baselinesRef.current.set(path, diffRes?.original ?? content);
+        }
+        diskCacheRef.current.set(path, content);
+        setDiskSnapshotVersion((v) => v + 1);
+
+        setOpenFiles((prev) =>
+          prev.map((f) => {
+            if (f.path !== path) return f;
+            const wasClean = f.draftContent === f.diskContent;
+            return {
+              ...f,
+              baselineContent: diffRes?.original ?? f.baselineContent,
+              diskContent: content,
+              draftContent: wasClean ? content : f.draftContent,
+              size: fileRes.size,
+              truncated: fileRes.truncated,
+              loading: false,
+              error: undefined,
+              patch: diffRes?.diff ?? f.patch,
+            };
+          })
+        );
+        void loadGitChanges();
+      } catch (err) {
+        setOpenFiles((prev) =>
+          prev.map((f) =>
+            f.path === path
+              ? { ...f, error: err instanceof Error ? err.message : 'Reload failed' }
+              : f
+          )
+        );
+      }
+    },
+    [config, project?.id, isLocalMode, loadGitChanges]
+  );
+
+  // Auto-refresh open files when a matching agent mutation event arrives via SSE
+  const lastEventIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const latest = liveEvents[0];
+    if (!latest) return;
+    const key = `${latest.id || ''}_${latest.ts || ''}_${latest.meta?.file || ''}`;
+    if (key === lastEventIdRef.current) return;
+    lastEventIdRef.current = key;
+
+    if (isFileMutationEvent(latest) && latest.meta?.file) {
+      const rel = normalizeEventPath(String(latest.meta.file), project?.root);
+      if (baselinesRef.current.has(rel)) {
+        void reloadFile(rel);
+      } else {
+        void loadGitChanges();
+      }
+    }
+  }, [liveEvents, project?.root, reloadFile, loadGitChanges]);
+
+  const updateDraft = useCallback((path: string, nextContent: string) => {
+    setOpenFiles((prev) =>
+      prev.map((f) => (f.path === path ? { ...f, draftContent: nextContent } : f))
+    );
+  }, []);
+
+  const revertDraft = useCallback((path: string) => {
+    setOpenFiles((prev) =>
+      prev.map((f) => (f.path === path ? { ...f, draftContent: f.diskContent } : f))
+    );
+  }, []);
+
+  const saveFile = useCallback(
+    async (path: string, content: string) => {
+      if (isLocalMode || !project?.id) {
+        return { saved: false, unsupported: true };
+      }
+      const res = await writeProjectFile(config, project.id, path, content);
+      if (res.saved) {
+        diskCacheRef.current.set(path, content);
+        setDiskSnapshotVersion((v) => v + 1);
+        setOpenFiles((prev) =>
+          prev.map((f) =>
+            f.path === path ? { ...f, diskContent: content, draftContent: content } : f
+          )
+        );
+        void loadGitChanges();
+      }
+      return res;
+    },
+    [config, project?.id, isLocalMode, loadGitChanges]
+  );
+
+  const closeFileTab = useCallback(
+    (path: string) => {
+      setOpenFiles((prev) => {
+        const idx = prev.findIndex((f) => f.path === path);
+        const next = prev.filter((f) => f.path !== path);
+        if (activeWorkspaceTab === path) {
+          const fallback = next[Math.min(idx, next.length - 1)]?.path ?? 'chat';
+          setActiveWorkspaceTab(fallback);
+        }
+        if (peekFilePath === path) {
+          setPeekFilePath(next[next.length - 1]?.path ?? null);
+        }
+        return next;
+      });
+    },
+    [activeWorkspaceTab, peekFilePath]
+  );
+
+  const closeAllFileTabs = useCallback(() => {
+    setOpenFiles([]);
+    setActiveWorkspaceTab('chat');
+    setPeekFilePath(null);
+  }, []);
+
+  const toggleDir = useCallback(
+    (path: string) => {
+      setExpanded((prev) => {
+        const next = new Set(prev);
+        if (next.has(path)) next.delete(path);
+        else {
+          next.add(path);
+          if (!isLocalMode && !dirs[path]) void loadDir(path);
+        }
+        return next;
+      });
+    },
+    [isLocalMode, dirs, loadDir]
+  );
+
+  const ensureDirLoaded = useCallback(
+    (path: string) => {
+      if (!isLocalMode && !dirs[path]) {
+        void loadDir(path);
+      }
+    },
+    [isLocalMode, dirs, loadDir]
+  );
+
+  const collapseAllDirs = useCallback(() => setExpanded(new Set()), []);
+
+  const refreshAll = useCallback(() => {
+    if (isLocalMode) return;
+    setDirs({});
+    void loadDir('');
+    expanded.forEach((p) => void loadDir(p));
+    void loadGitChanges();
+  }, [isLocalMode, loadDir, expanded, loadGitChanges]);
+
+  const buildCombinedPatch = useCallback(
+    () => buildCombinedDiffPatch(mergedChanges),
+    [mergedChanges]
+  );
+
+  const displayTitle =
+    localFolderName ||
+    project?.root?.split(/[\\/]/).filter(Boolean).pop() ||
+    project?.name ||
+    'Explorer';
+
+  return {
+    dirs,
+    expanded,
+    error,
+    gatewayFilesUnsupported,
+    loadingRoot,
+    localFolderName,
+    isLocalMode,
+    hasGatewayRoot,
+    displayTitle,
+    refreshingChanges,
+    gitMeta,
+    gitBusy,
+    gitNotice,
+    clearGitNotice,
+    runGitAction,
+    loadGitBranches,
+    loadGitLog,
+    showGitCommit,
+    generateCommitMessage,
+    createFile,
+    createFolder,
+    renameEntry,
+    deleteEntry,
+    searchFiles,
+    mergedChanges,
+    changeByPath,
+    totals,
+    openFiles,
+    activeWorkspaceTab,
+    peekFilePath,
+    fileViewModes,
+    handlePickLocalFolder,
+    toggleDir,
+    ensureDirLoaded,
+    collapseAllDirs,
+    refreshAll,
+    openFile,
+    selectWorkspaceTab: setActiveWorkspaceTab,
+    closeFileTab,
+    closeAllFileTabs,
+    setFileViewMode,
+    reloadFile,
+    updateDraft,
+    revertDraft,
+    saveFile,
+    buildCombinedPatch,
+  };
+}

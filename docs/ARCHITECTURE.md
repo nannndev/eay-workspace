@@ -7,35 +7,46 @@ motion · Vitest + Testing Library (jsdom).
 
 ## Layout
 
+All three source layers (`components/`, `hooks/`, `lib/`) are grouped by domain with **0 loose files** at their roots:
+
 ```
 src/
 ├── main.tsx                   providers: QueryClient → GatewayProvider → HashRouter → App
 ├── App.tsx                    app shell: layout state, URL ↔ section, routes, modals
 ├── hooks/
-│   ├── useGatewayConnection.tsx  <GatewayProvider> + useGateway(): config, health heartbeat,
-│   │                              latency history, live SSE feed, refresh()
-│   ├── gatewayQueries.ts      one TanStack query hook per gateway resource (useAgents, useProviders, …)
-│   ├── useWorkspaceSessions.ts   local chats (localStorage) + import of gateway sessions
-│   ├── useChatStream.ts       send one turn, stream tokens into the session, stop
-│   └── useThemeState.ts       themes, appearance prefs, animated transitions
+│   ├── gateway/               useGatewayConnection (<GatewayProvider> + useGateway), gatewayQueries (TanStack hooks)
+│   ├── workspace/             useWorkspaceSessions, useChatStream, useApprovalWatcher
+│   ├── files/                 useProjectWorkspaceFiles, useProjectFsOps, useProjectGitOps, workspaceFileHelpers
+│   ├── theme/                 useThemeState (themes, appearance prefs, animated transitions)
+│   └── ui/                    useResizablePanel
 ├── components/
-│   ├── layout/                AppSidebar, AppTopBar, mode constants
-│   ├── gateway/               Gateway tabs: ConnectionPanel, ProvidersPanel (+ ManageProviderModal), McpPanel
-│   ├── workspace/             chat pieces: MessageList, Composer
-│   ├── *View.tsx              one per route (Workspace, AgentsTeams, Activity, GatewayConsole)
-│   ├── NodeInspector.tsx      agent-tree side drawer;  FilePreviewDock.tsx  file peek under the tree
-│   └── …                      panels, modals, canvas, renderers
-├── lib/                       framework-free code, unit-tested
-│   ├── gatewayClient.ts       barrel: re-exports lib/gateway/* (import from here)
-│   ├── gateway/               the ONLY code that calls fetch(): http (gwFetch, headers), chat (SSE),
-│   │                          health, projects, providers, agents, mcp, keys, routing, activity, usage, media, sessions
-│   ├── agentTree/             layout.ts (tree model, tidy layout, edges) · signals.ts (latency, trace rows)
-│   ├── commandSearch.ts       palette ranking + recent commands
-│   ├── fileEvents.ts          activity events → project file changes
-│   ├── diffEngine.ts, workspaceStore.ts, themeEngine.ts, themeTransition.ts, …
-│   └── *.test.ts              Vitest
+│   ├── layout/                AppSidebar, AppTopBar, CommandPalette (+ buildCommandItems), ProjectModal,
+│   │                          FloatingApprovalToast, buildGlobalContextMenu, mode constants
+│   ├── workspace/             WorkspaceView, MessageList, Composer (+ skills/model/context/powerups sub-panels),
+│   │                          CanvasPanel, SessionScrubberBar, ChatBranchExportControls, MediaStudioModal,
+│   │                          LiveRunActivityPanel, CommandOutputDrawer, IntegratedTerminalDrawer, RequestInspectorModal
+│   ├── agentTree/             ActivityView, AgentTreeCanvas (+ NodeCard, EdgeLayer, Toolbar, StatsBar), NodeInspector
+│   ├── agents/                AgentsTeamsView, AgentCard, AgentProfileForm, TeamsTabPanel, SkillsPanel
+│   │                          (+ MarketplaceBrowser, SkillCard, SkillCreateModal), TemplatesGallery, AgentPackModal
+│   ├── files/                 ProjectFilesTree (+ ExplorerTreeList, ExplorerChangesTab, ExplorerSearchTab,
+│   │                          ExplorerModals, ExplorerGitHistoryModal), FileEditorView (+ FileCodeViewer,
+│   │                          FileEditorToolbar), FilePreviewDock, FileRichPreview, DiffViewer, CSV/Image/MarkdownPreview
+│   ├── gateway/               GatewayConsoleView, ConnectionPanel, ProvidersPanel (+ Api/OAuth sections,
+│   │                          ManageProviderModal, ProviderAuthModals), McpPanel, VirtualKeysPanel, UsageProjectsPanel
+│   ├── theme/                 ThemeStudioModal (+ Presets/Appearance/CustomBuilder tabs), ThemeSwitcherDropdown
+│   └── ui/                    CustomSelect, ContextMenuProvider, MarkdownRenderer, ResizeHandle, Shimmer, EayLogo
+├── lib/                       framework-free logic, unit-tested
+│   ├── gateway/               the ONLY code that calls fetch(): index.ts (barrel), http (gwFetch, headers),
+│   │                          chat (SSE), health, projects, providers, agents, mcp, keys, routing, activity,
+│   │                          usage, media, sessions, providerCatalog
+│   ├── agentTree/             buildLiveTree, layout (tidy layout + edges), signals (latency, trace rows)
+│   ├── agents/                agentBundle, agentTeamTemplates, approvalTimer
+│   ├── files/                 codeHighlighter, csvParser, diffEngine, fileEvents, fileIcons, filePreviewTypes
+│   ├── theme/                 themeEngine, themePresets (BUILTIN_THEMES), themeTransition
+│   └── workspace/             ansiParser, battleLink, commandSearch, promptLibrary, sanitizeAssistantOutput,
+│                              sessionExport, workspaceStore
 ├── test/                      render.tsx (renderWithGateway, mockGateway) · fixtures/gateway.json
-└── types/                     gateway.ts (API + workspace types), theme.ts
+└── types/                     gateway.ts (API + workspace types), theme.ts (theme types & defaults)
 ```
 
 ## Routes
@@ -57,13 +68,13 @@ paths. Put state in the URL when a user would expect refresh, back or a shared l
 
 ```
                        ┌── useGateway() ── config, health, liveEvents, refresh()
-gatewayClient.ts ◀─────┤
+lib/gateway (index) ◀──┤
    (fetch / SSE)       └── gatewayQueries.ts ── useAgents(), useProviders(), … (TanStack cache)
                                    ▲
                        any component calls the hook it needs; no prop drilling
 ```
 
-- **Server data is TanStack Query.** Each resource has one hook in `gatewayQueries.ts`. Keys come
+- **Server data is TanStack Query.** Each resource has one hook in `hooks/gateway/gatewayQueries.ts`. Keys come
   from `gwKey(config, resource)` = `['gw', baseUrl, adminToken, virtualKey, resource]`, so
   switching gateways never shows stale data from another one, and `['gw']` invalidates
   everything. Queries run only while the gateway is online (`enabled: isConnected`).
@@ -72,26 +83,25 @@ gatewayClient.ts ◀─────┤
   feed from `/gateway/events` invalidates `approvals` / `subagentTree` when matching phases arrive.
 - **After a write**, call `refresh()` from `useGateway()` (everything) or
   `queryClient.invalidateQueries({ queryKey: gwKey(config, 'x') })` (one list).
-- **Local chats** live in `useWorkspaceSessions`; edit the active one only through
-  `updateActiveSession(prev => next)`. Streaming goes through `useChatStream`.
+- **Local chats** live in `hooks/workspace/useWorkspaceSessions.ts`; edit the active one only through
+  `updateActiveSession(prev => next)`. Streaming goes through `hooks/workspace/useChatStream.ts`.
 
 ## Conventions for new code
 
 1. **Network goes through `lib/gateway/<resource>.ts`** (use `gwFetch` from `http.ts`), imported via
-   `lib/gatewayClient`. Never `fetch` from a component. Types live in `types/gateway.ts`.
-2. **Shared server data = a hook in `gatewayQueries.ts`.** Components read what they need; don't
+   `lib/gateway`. Never `fetch` from a component. Types live in `types/gateway.ts`.
+2. **Shared server data = a hook in `hooks/gateway/gatewayQueries.ts`.** Components read what they need; don't
    pass lists down as props.
 3. **UI-only state stays in the component that renders it** (filters, rename inputs, collapsed groups).
-4. **Logic without JSX goes in `hooks/` (stateful) or `lib/` (pure).** Pure code gets a `*.test.ts`
+4. **Logic without JSX goes in `hooks/<domain>/` (stateful) or `lib/<domain>/` (pure).** Pure code gets a `*.test.ts`
    next to it; components get a `*.test.tsx` (see Testing).
 5. **Styling uses theme CSS variables** (`var(--bg-surface)`, `var(--text-primary)`,
    `var(--accent)`, `var(--radius-sm)`…). No hard-coded colors except existing status colors.
 6. **Motion respects `appearance.motionPreset`** (`reduced` must be near-instant).
 7. **Accessibility:** icon-only buttons get `aria-label`; controls are real `<button>`/`<input>`.
-8. **File size:** aim for under ~400 lines. Split a large view by tab/section into
-   `components/<view>/` (see `components/gateway/McpPanel.tsx`).
+8. **File size & code splitting:** keep files focused (no files > 1,000 lines; aim under ~500 lines) and lazy-load secondary views, heavy modals, and rich previews.
 9. **Persistence keys are versioned** (`…_v1`). Shape change → bump the key and migrate
-   (see `loadAppearance` in `themeEngine.ts`).
+   (see `loadAppearance` in `lib/theme/themeEngine.ts`).
 10. **`noUnusedLocals` is on.** Remove imports and variables you stop using.
 
 ## Testing
@@ -120,19 +130,16 @@ npm run build
 
 ## Refactor status
 
-Done: router, TanStack Query (views read their own data), `useChatStream`, client split by
-resource, and these splits, each covered by tests:
+All major monoliths (> 1,000 lines) have been decomposed and all source layers (`components/`, `hooks/`, `lib/`) are grouped by domain:
 
 | From | Into |
 |---|---|
-| `App.tsx` | hooks + `AppSidebar` / `AppTopBar` |
-| `GatewayConsoleView` (2,000) | 133-line shell + `ConnectionPanel`, `ProvidersPanel`, `ManageProviderModal`, `McpPanel` |
-| `WorkspaceView` (1,770) | 620 + `MessageList`, `Composer`, `useChatStream` |
-| `AgentTreeCanvas` (2,500) | 1,610 + `NodeInspector`, `lib/agentTree/{layout,signals}` |
-| `ProjectFilesTree` | + `FilePreviewDock`, `lib/fileEvents` |
-| `CommandPalette` | + `lib/commandSearch` |
-| `gatewayClient.ts` (1,310) | 13 files in `lib/gateway/` |
-
-Still over the size target: `AgentTreeCanvas` (canvas JSX + pan/zoom), `ProjectFilesTree` (tree +
-changes list), `FileEditorModal`, `ThemeStudioModal`, `CommandPalette` (the 600-line command list),
-`ProvidersPanel` (connect + OAuth modals). Split them the same way: tests first, then one piece at a time.
+| `App.tsx` | shell + `useApprovalWatcher`, `FloatingApprovalToast`, `buildGlobalContextMenu`, `AppSidebar`, `AppTopBar` |
+| `GatewayConsoleView` (2,000) | thin shell + `ConnectionPanel`, `ProvidersPanel` (+ sections/modals), `ManageProviderModal`, `McpPanel`, `VirtualKeysPanel`, `UsageProjectsPanel` |
+| `WorkspaceView` (1,770) | shell + `MessageList`, `Composer` (+ skills/model/context/powerups), `WorkspaceTabBar`, `WorkspaceBannersAndUtilityBar`, `useChatStream`, lazy modals/drawers |
+| `AgentTreeCanvas` (2,500) | `AgentTreeCanvas` + `AgentTreeNodeCard`, `AgentTreeEdgeLayer`, `AgentTreeToolbar`, `AgentTreeStatsBar`, `NodeInspector`, `lib/agentTree/*` |
+| `ProjectFilesTree` / `FileEditorView` | `ExplorerTreeList`, `ExplorerChangesTab`, `ExplorerSearchTab`, `ExplorerModals`, `ExplorerGitHistoryModal`, `FileCodeViewer`, `FileEditorToolbar`, `FilePreviewDock`, `lib/files/*` |
+| `AgentsTeamsView` / `SkillsPanel` | `AgentCard`, `AgentProfileForm`, `TeamsTabPanel`, `TemplatesGallery`, `SkillsMarketplaceBrowser`, `SkillCard`, `SkillCreateModal` |
+| `ThemeStudioModal` / `types/theme.ts` | `ThemePresetsTab`, `ThemeAppearanceTab`, `ThemeCustomBuilderTab`, `lib/theme/themePresets.ts` |
+| `CommandPalette` | `CommandPalette` + `buildCommandItems`, `lib/workspace/commandSearch.ts` |
+| `gatewayClient.ts` (1,310) | `lib/gateway/` (14 resource modules + barrel `index.ts`) |

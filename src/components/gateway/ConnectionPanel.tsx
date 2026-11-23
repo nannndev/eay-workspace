@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useGateway } from '../../hooks/useGatewayConnection';
-import { useRoutingSettings, useCombos } from '../../hooks/gatewayQueries';
+import { useGateway } from '../../hooks/gateway/useGatewayConnection';
+import { useRoutingSettings, useCombos } from '../../hooks/gateway/gatewayQueries';
 import {
   ArrowDown,
   ArrowUp,
@@ -27,10 +27,10 @@ import {
   normalizeGatewayBaseUrl,
   saveCombo,
   updateRoutingSettings,
-} from '../../lib/gatewayClient';
-import { DEFAULT_BATTLE_URL, normalizeBattleBaseUrl } from '../../lib/battleLink';
-import { ProviderIcon } from '../ProviderIcon';
-import { CustomSelect } from '../CustomSelect';
+} from '../../lib/gateway';
+import { DEFAULT_BATTLE_URL, normalizeBattleBaseUrl } from '../../lib/workspace/battleLink';
+import { ProviderIcon } from './ProviderIcon';
+import { CustomSelect } from '../ui/CustomSelect';
 
 
 /** Gateway → Connection tab: daemon URL/tokens, routing strategy, provider priority, combos, Gemini client. */

@@ -14,9 +14,9 @@ import {
 } from 'lucide-react';
 import { GatewayConfig } from '../../types/gateway';
 import { execProjectTerminal } from '../../lib/gateway/projects';
-import { renderAnsiText, stripAnsi } from '../../lib/ansiParser';
+import { renderAnsiText, stripAnsi } from '../../lib/workspace/ansiParser';
 import { useContextMenu } from '../ui/ContextMenuProvider';
-import { useResizablePanel } from '../../hooks/useResizablePanel';
+import { useResizablePanel } from '../../hooks/ui/useResizablePanel';
 import { ResizeHandle } from '../ui/ResizeHandle';
 
 interface TerminalEntry {

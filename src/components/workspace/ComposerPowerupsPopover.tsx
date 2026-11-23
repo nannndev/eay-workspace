@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { FileCode, GitCompare, Plus, Slash, Trash2, X } from 'lucide-react';
-import { PromptTemplate } from '../../lib/promptLibrary';
+import { PromptTemplate } from '../../lib/workspace/promptLibrary';
 
 export interface MentionItem {
   id: string;

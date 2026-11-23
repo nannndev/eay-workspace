@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { useGateway } from '../../hooks/useGatewayConnection';
-import { useProviders } from '../../hooks/gatewayQueries';
+import { useGateway } from '../../hooks/gateway/useGatewayConnection';
+import { useProviders } from '../../hooks/gateway/gatewayQueries';
 import {
   ArrowDown,
   ArrowUp,
@@ -20,10 +20,10 @@ import {
   promoteProviderKey,
   reorderAccounts,
   toggleAccount,
-} from '../../lib/gatewayClient';
+} from '../../lib/gateway';
 import {
   ApiProviderCatalogItem,
-} from '../../lib/providerCatalog';
+} from '../../lib/gateway/providerCatalog';
 import { ListRowShimmer } from '../ui/Shimmer';
 
 

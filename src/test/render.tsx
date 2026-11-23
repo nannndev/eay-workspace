@@ -3,7 +3,7 @@ import { render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { GatewayConfig } from '../types/gateway';
-import { GatewayContext, GatewayConnection } from '../hooks/useGatewayConnection';
+import { GatewayContext, GatewayConnection } from '../hooks/gateway/useGatewayConnection';
 
 export const TEST_CONFIG: GatewayConfig = { baseUrl: 'http://gw.test', adminToken: '', virtualKey: '' };
 
