@@ -56,77 +56,174 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
 
   // OAuth Login Modal state
   const [oauthModal, setOauthModal] = useState<OAuthModalState | null>(null);
-  const oauthBaselineIdsRef = useRef<Set<string>>(new Set());
+  /** Provider accounts before the login started: id → refreshed_at (detects new and re-authorized accounts). */
+  const oauthBaselineRef = useRef<Map<string, number | null>>(new Map());
+  const activeSessionRef = useRef<string | null>(null);
+  const configRef = useRef(config);
+  configRef.current = config;
+  const refreshRef = useRef(onRefreshAll);
+  refreshRef.current = onRefreshAll;
+  const noticeRef = useRef(setNotice);
+  noticeRef.current = setNotice;
 
-  // Device login polling effect — auto-closes modal when done
+  const sessionId = oauthModal?.session?.session_id ?? null;
+  const sessionKind = oauthModal?.session?.kind ?? null;
+  const sessionInterval = oauthModal?.session?.interval;
+  const oauthProviderId = oauthModal?.provider.id ?? null;
+  const oauthProviderName = oauthModal?.provider.name ?? '';
+  activeSessionRef.current = sessionId;
+
+  /** Closes the modal once for `sid`; later calls (poll + watcher racing) are no-ops. */
+  const finishOAuth = useRef((sid: string, providerName: string, msg?: string) => {
+    if (activeSessionRef.current !== sid) return;
+    activeSessionRef.current = null;
+    setOauthModal(null);
+    void refreshRef.current();
+    noticeRef.current(msg ?? `Connected ${providerName} subscription account.`);
+  }).current;
+
+  /** Did the login land an account? New id → added; same id with newer refreshed_at → same user re-authorized. */
+  const detectLandedAccount = async (providerId: string, allowUpdated = true) => {
+    const latest = await listAccounts(configRef.current);
+    const baseline = oauthBaselineRef.current;
+    const mine = (latest.accounts || []).filter((a) => a.provider === providerId);
+    const added = mine.find((a) => !baseline.has(a.id));
+    if (added) return { kind: 'added' as const, account: added };
+    // Background token refreshes also bump refreshed_at, so only trust this once the login itself reported in.
+    if (!allowUpdated) return null;
+    const updated = mine.find((a) => {
+      const prev = baseline.get(a.id);
+      return a.refreshed_at != null && (prev == null || a.refreshed_at > prev);
+    });
+    if (updated) return { kind: 'updated' as const, account: updated };
+    return null;
+  };
+  const detectRef = useRef(detectLandedAccount);
+  detectRef.current = detectLandedAccount;
+
+  const landedMessage = (
+    providerName: string,
+    landed: Awaited<ReturnType<typeof detectLandedAccount>>
+  ) => {
+    if (!landed) return undefined;
+    const who = landed.account.email || landed.account.label || landed.account.id;
+    return landed.kind === 'added'
+      ? `Added ${providerName} account ${who}.`
+      : `${providerName} account ${who} was already connected — credentials refreshed. To add a different account, sign out of the provider in your browser (or use a private window) before authorizing.`;
+  };
+  const landedMessageRef = useRef(landedMessage);
+  landedMessageRef.current = landedMessage;
+
+  const pollNowRef = useRef<(() => void) | null>(null);
+
+  // Device login polling — one request at a time, keyed on the session (not the whole modal
+  // object) so re-renders/error updates never cancel a poll that already saved the account.
   useEffect(() => {
-    if (!oauthModal?.session || oauthModal.session.kind !== 'device') return;
-    if (oauthModal.pollStatus === 'done' || oauthModal.pollStatus === 'expired') return;
+    if (!sessionId || sessionKind !== 'device' || !oauthProviderId) return;
+    const sid = sessionId;
+    const providerId = oauthProviderId;
+    const providerName = oauthProviderName;
+    let intervalMs = Math.max(2000, (sessionInterval || 5) * 1000 + 350);
+    let stopped = false;
+    let inFlight = false;
+    let timer: number | undefined;
 
-    const providerId = oauthModal.provider.id;
-    const providerName = oauthModal.provider.name;
-    const sessionId = oauthModal.session.session_id;
-    const intervalMs = Math.max(2000, (oauthModal.session.interval || 4) * 1000);
-    let cancelled = false;
-
-    const timer = window.setInterval(async () => {
+    const finishFromAccounts = async (): Promise<boolean> => {
       try {
-        const res = await pollAccountLogin(config, providerId, sessionId);
-        if (cancelled) return;
-        if (res.status === 'done') {
-          setOauthModal(null);
-          await onRefreshAll();
-          setNotice(`Connected ${providerName} subscription account.`);
-        } else if (res.status === 'expired') {
-          setOauthModal((prev) =>
-            prev ? { ...prev, pollStatus: 'expired', error: 'Login session expired.' } : null
-          );
-        }
-      } catch (err) {
-        if (cancelled) return;
-        setOauthModal((prev) =>
-          prev
-            ? {
-                ...prev,
-                error: err instanceof Error ? err.message : 'Polling failed',
-              }
-            : null
-        );
+        const landed = await detectRef.current(providerId, true);
+        if (!landed) return false;
+        finishOAuth(sid, providerName, landedMessageRef.current(providerName, landed));
+        return true;
+      } catch {
+        return false;
       }
-    }, intervalMs);
-
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
     };
-  }, [oauthModal, config, onRefreshAll, setNotice]);
 
-  // Redirect login watcher — detects local callback completion & auto-closes modal
+    const tick = async () => {
+      if (stopped || inFlight || activeSessionRef.current !== sid) return;
+      inFlight = true;
+      window.clearTimeout(timer);
+      try {
+        const res = (await pollAccountLogin(configRef.current, providerId, sid)) as {
+          status: string;
+          interval?: number;
+          error?: string;
+        };
+        if (res.status === 'done') {
+          const landed = await detectRef.current(providerId, true).catch(() => null);
+          finishOAuth(sid, providerName, landedMessageRef.current(providerName, landed));
+          return;
+        }
+        if (res.status === 'expired') {
+          if (await finishFromAccounts()) return;
+          setOauthModal((prev) =>
+            prev?.session?.session_id === sid
+              ? { ...prev, pollStatus: 'expired', error: res.error || 'Login session expired.' }
+              : prev
+          );
+          return;
+        }
+        if (typeof res.interval === 'number') intervalMs = Math.max(intervalMs, res.interval * 1000 + 350);
+      } catch (err) {
+        // The session may already be consumed by a poll that saved the account.
+        if (await finishFromAccounts()) return;
+        if (stopped) return;
+        setOauthModal((prev) =>
+          prev?.session?.session_id === sid
+            ? { ...prev, error: err instanceof Error ? err.message : 'Polling failed' }
+            : prev
+        );
+      } finally {
+        inFlight = false;
+      }
+      if (!stopped && activeSessionRef.current === sid) {
+        timer = window.setTimeout(() => void tick(), intervalMs);
+      }
+    };
+
+    const triggerImmediate = () => {
+      if (!stopped && activeSessionRef.current === sid) void tick();
+    };
+    pollNowRef.current = triggerImmediate;
+
+    const onFocus = () => triggerImmediate();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') triggerImmediate();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+
+    timer = window.setTimeout(() => void tick(), intervalMs);
+    return () => {
+      stopped = true;
+      pollNowRef.current = null;
+      window.clearTimeout(timer);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [sessionId, sessionKind, sessionInterval, oauthProviderId, oauthProviderName, finishOAuth]);
+
+  // Account watcher for every login kind — closes the modal as soon as the account shows up
+  // (local redirect callback, or a device poll whose response was lost).
   useEffect(() => {
-    if (!oauthModal?.session || oauthModal.session.kind !== 'redirect') return;
-    const providerId = oauthModal.provider.id;
-    const providerName = oauthModal.provider.name;
-    let cancelled = false;
+    if (!sessionId || !oauthProviderId) return;
+    const sid = sessionId;
+    const providerId = oauthProviderId;
+    const providerName = oauthProviderName;
+    let stopped = false;
 
     const checkConnected = async () => {
       try {
-        const latest = await listAccounts(config);
-        if (cancelled) return;
-        const baseline = oauthBaselineIdsRef.current;
-        const added = (latest.accounts || []).some(
-          (a) => a.provider === providerId && !baseline.has(a.id)
-        );
-        if (added) {
-          setOauthModal(null);
-          await onRefreshAll();
-          setNotice(`Connected ${providerName} subscription account.`);
-        }
+        // Same-user re-auth is reported by the device poll / redirect callback; here only new ids count.
+        const landed = await detectRef.current(providerId, sessionKind !== 'device');
+        if (stopped || !landed) return;
+        finishOAuth(sid, providerName, landedMessageRef.current(providerName, landed));
       } catch {
-        // Ignore transient polling errors while user is completing browser login
+        // Ignore transient errors while the user is completing the browser login
       }
     };
 
-    const timer = window.setInterval(() => void checkConnected(), 1500);
+    const timer = window.setInterval(() => void checkConnected(), sessionKind === 'device' ? 3000 : 1500);
     const onFocus = () => void checkConnected();
     const onVisibility = () => {
       if (document.visibilityState === 'visible') void checkConnected();
@@ -135,12 +232,12 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
     document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
-      cancelled = true;
+      stopped = true;
       window.clearInterval(timer);
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [oauthModal?.session?.session_id, oauthModal?.session?.kind, oauthModal?.provider.id, oauthModal?.provider.name, config, onRefreshAll, setNotice]);
+  }, [sessionId, sessionKind, oauthProviderId, oauthProviderName, finishOAuth]);
 
   // Merge backend providers with built-in catalog so all 52 providers always display cleanly
   const mergedApiProviders = useMemo<MergedApiProvider[]>(() => {
@@ -276,9 +373,6 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
       );
       return;
     }
-    oauthBaselineIdsRef.current = new Set(
-      accounts.filter((a) => a.provider === provider.id).map((a) => a.id)
-    );
     setOauthModal({
       provider,
       session: null,
@@ -288,6 +382,13 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
       error: '',
     });
     try {
+      // Fresh snapshot (the cached query can lag) so a just-added account is never mistaken for the baseline.
+      const fresh = await listAccounts(config)
+        .then((r) => r.accounts || [])
+        .catch(() => accounts);
+      oauthBaselineRef.current = new Map(
+        fresh.filter((a) => a.provider === provider.id).map((a) => [a.id, a.refreshed_at ?? null])
+      );
       const session = await startAccountLogin(config, provider.id);
       setOauthModal((prev) => (prev ? { ...prev, session, loading: false } : null));
     } catch (err) {
@@ -448,6 +549,7 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
           setOauthModal((prev) => (prev ? { ...prev, callbackUrl: val } : null))
         }
         onCompleteOAuthCallback={handleCompleteOAuthCallback}
+        onPollDeviceNow={() => pollNowRef.current?.()}
       />
 
       {manageProvider && (

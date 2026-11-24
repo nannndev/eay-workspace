@@ -171,8 +171,15 @@ export const McpPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ onNoti
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold font-mono text-[var(--text-primary)]">
-                      {srv.name}
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-semibold font-mono text-[var(--text-primary)]">
+                        {srv.name}
+                      </span>
+                      {srv.account_label && (
+                        <span className="text-[10.5px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 truncate max-w-[260px]">
+                          {srv.account_label}
+                        </span>
+                      )}
                     </div>
                     <div className="text-xs font-mono text-[var(--text-muted)] truncate">
                       {srv.transport} · {srv.url || `${srv.command} ${(srv.args || []).join(' ')}`}

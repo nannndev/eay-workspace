@@ -65,10 +65,13 @@ export const McpCatalogSection: React.FC<McpCatalogSectionProps> = ({
   const [oauthUrl, setOauthUrl] = useState<string | null>(null);
   const [modalError, setModalError] = useState('');
 
-  const installedNames = useMemo(
-    () => new Set(installedServers.map((s) => s.name.toLowerCase())),
-    [installedServers]
-  );
+  const installedByName = useMemo(() => {
+    const map = new Map<string, GatewayMcpServer>();
+    for (const s of installedServers) {
+      map.set(s.name.toLowerCase(), s);
+    }
+    return map;
+  }, [installedServers]);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = { all: MCP_CATALOG.length };
@@ -92,7 +95,12 @@ export const McpCatalogSection: React.FC<McpCatalogSectionProps> = ({
     });
   }, [search, category]);
 
-  // Auto-close OAuth modal once the loopback callback saves the MCP server
+  // Auto-close OAuth modal once the loopback callback saves or updates the MCP server.
+  // Tracks the pre-OAuth `updated_at` so Reconfigure on an already-installed server (e.g. Cloudflare)
+  // waits for the NEW callback instead of closing immediately.
+  const oauthBaselineUpdatedAtRef = React.useRef<number | null>(null);
+  const [copiedOauthUrl, setCopiedOauthUrl] = useState(false);
+
   useEffect(() => {
     if (!activeItem || !oauthUrl) return;
     const targetName = activeItem.server.name.toLowerCase();
@@ -102,11 +110,22 @@ export const McpCatalogSection: React.FC<McpCatalogSectionProps> = ({
       try {
         const list = await listMcpServers(config);
         if (cancelled) return;
-        if (list.some((s) => s.name.toLowerCase() === targetName)) {
+        const found = list.find((s) => s.name.toLowerCase() === targetName);
+        if (!found) return;
+        const baseline = oauthBaselineUpdatedAtRef.current;
+        const isFresh =
+          baseline === null ||
+          (typeof found.updated_at === 'number' && found.updated_at > baseline);
+        if (isFresh) {
           setActiveItem(null);
           setOauthUrl(null);
+          oauthBaselineUpdatedAtRef.current = null;
           await onRefreshAll();
-          onNotice(`Connected ${activeItem.name} MCP server via OAuth.`);
+          onNotice(
+            baseline === null
+              ? `Connected ${activeItem.name} MCP server via OAuth.`
+              : `Reconfigured ${activeItem.name} MCP server via OAuth.`
+          );
         }
       } catch {
         // Ignore transient polling errors
@@ -220,6 +239,13 @@ export const McpCatalogSection: React.FC<McpCatalogSectionProps> = ({
     setBusy(true);
     setModalError('');
     try {
+      // Snapshot current `updated_at` before starting OAuth so Reconfigure waits for a new token.
+      const existingList = await listMcpServers(config).catch(() => installedServers);
+      const existing = existingList.find(
+        (s) => s.name.toLowerCase() === activeItem.server.name.toLowerCase()
+      );
+      oauthBaselineUpdatedAtRef.current = existing ? (existing.updated_at ?? Date.now() / 1000) : null;
+
       const res = await startMcpOAuth(config, activeItem.server.name, activeItem.server.url);
       setOauthUrl(res.auth_url);
       window.open(res.auth_url, '_blank', 'noopener,noreferrer');
@@ -308,7 +334,8 @@ export const McpCatalogSection: React.FC<McpCatalogSectionProps> = ({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {filtered.map((item) => {
-            const isInstalled = installedNames.has(item.server.name.toLowerCase());
+            const installedSrv = installedByName.get(item.server.name.toLowerCase());
+            const isInstalled = Boolean(installedSrv);
             const authKind = item.auth?.kind || 'none';
             return (
               <div
@@ -328,7 +355,13 @@ export const McpCatalogSection: React.FC<McpCatalogSectionProps> = ({
                           {item.name}
                         </div>
                         <div className="text-[11px] text-[var(--text-muted)] truncate">
-                          {item.tagline || item.category}
+                          {installedSrv?.account_label ? (
+                            <span className="font-mono text-emerald-400/90" title={`Connected as ${installedSrv.account_label}`}>
+                              {installedSrv.account_label}
+                            </span>
+                          ) : (
+                            item.tagline || item.category
+                          )}
                         </div>
                       </div>
                     </div>
@@ -516,8 +549,24 @@ export const McpCatalogSection: React.FC<McpCatalogSectionProps> = ({
                   </button>
 
                   {oauthUrl && (
-                    <div className="p-2.5 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[11px] text-[var(--text-secondary)]">
-                      Complete sign-in in the browser tab. This window will close automatically once connected.
+                    <div className="p-3 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] space-y-2 text-[11px] text-[var(--text-secondary)]">
+                      <div>
+                        Complete sign-in in the browser tab. This window will close automatically once connected.
+                      </div>
+                      <div className="text-[var(--text-muted)]">
+                        Want to switch accounts? Copy the sign-in link and open it in an <strong>Incognito / Private</strong> window.
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(oauthUrl);
+                          setCopiedOauthUrl(true);
+                          window.setTimeout(() => setCopiedOauthUrl(false), 1800);
+                        }}
+                        className="w-full py-1.5 px-2.5 rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent)] font-mono text-[11px] transition-colors cursor-pointer"
+                      >
+                        {copiedOauthUrl ? '✓ Copied OAuth Link (paste in Incognito)' : 'Copy OAuth Link (for Incognito / Switch Account)'}
+                      </button>
                     </div>
                   )}
 

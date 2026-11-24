@@ -1,5 +1,5 @@
-import React from 'react';
-import { ExternalLink, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { Check, Copy, ExternalLink, RefreshCw, X } from 'lucide-react';
 import { StartLoginResponse } from '../../lib/gateway';
 import { ApiProviderCatalogItem, OAuthProviderCatalogItem } from '../../lib/gateway/providerCatalog';
 
@@ -26,6 +26,7 @@ interface ProviderAuthModalsProps {
   onCloseOAuthModal: () => void;
   onOAuthCallbackUrlChange: (val: string) => void;
   onCompleteOAuthCallback: (e: React.FormEvent) => void;
+  onPollDeviceNow?: () => void;
 }
 
 export const ProviderAuthModals: React.FC<ProviderAuthModalsProps> = ({
@@ -42,7 +43,14 @@ export const ProviderAuthModals: React.FC<ProviderAuthModalsProps> = ({
   onCloseOAuthModal,
   onOAuthCallbackUrlChange,
   onCompleteOAuthCallback,
+  onPollDeviceNow,
 }) => {
+  const [copiedField, setCopiedField] = useState<'code' | 'url' | null>(null);
+  const copyText = (field: 'code' | 'url', text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedField(field);
+    window.setTimeout(() => setCopiedField(null), 1800);
+  };
   return (
     <>
       {/* API Provider Connect Modal */}
@@ -158,26 +166,73 @@ export const ProviderAuthModals: React.FC<ProviderAuthModalsProps> = ({
               ) : oauthModal.session?.kind === 'device' ? (
                 <div className="space-y-4">
                   <div className="text-[var(--text-secondary)]">
-                    Open the verification URL and enter the device code below. This window polls automatically.
+                    Open the verification URL and enter the device code below. This window polls automatically and closes once authorized.
                   </div>
                   {oauthModal.session.user_code && (
-                    <div className="p-4 rounded-[var(--radius-sm)] bg-[var(--bg-code)] border border-[var(--border-strong)] text-center font-mono text-2xl font-semibold tracking-widest text-[var(--text-primary)]">
-                      {oauthModal.session.user_code}
+                    <div className="relative p-4 rounded-[var(--radius-sm)] bg-[var(--bg-code)] border border-[var(--border-strong)] text-center">
+                      <div className="font-mono text-2xl font-semibold tracking-widest text-[var(--text-primary)]">
+                        {oauthModal.session.user_code}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => copyText('code', oauthModal.session?.user_code || '')}
+                        className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-mono rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                      >
+                        {copiedField === 'code' ? (
+                          <Check className="w-3 h-3 text-emerald-400" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                        <span>{copiedField === 'code' ? 'Code Copied' : 'Copy Code'}</span>
+                      </button>
                     </div>
                   )}
                   {oauthModal.session.verification_uri && (
-                    <a
-                      href={oauthModal.session.verification_uri}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 font-semibold rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)]"
-                    >
-                      <span>Open Verification Page</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
+                    <div className="space-y-2">
+                      <a
+                        href={oauthModal.session.verification_uri}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 font-semibold rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)]"
+                      >
+                        <span>Open Verification Page</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => copyText('url', oauthModal.session?.verification_uri || '')}
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] font-mono rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                      >
+                        {copiedField === 'url' ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {copiedField === 'url'
+                            ? 'Copied URL (open in Incognito for 2nd account)'
+                            : 'Copy Verification Link (for Incognito / 2nd Account)'}
+                        </span>
+                      </button>
+                      <div className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+                        Adding a 2nd {oauthModal.provider.name} account? Copy the link and open it in an <strong>Incognito / Private</strong> window (otherwise your browser re-authorizes the same signed-in account).
+                      </div>
+                    </div>
                   )}
-                  <div className="font-mono text-center text-[var(--text-muted)]">
-                    Status: {oauthModal.pollStatus}
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-[var(--border-subtle)]">
+                    <span className="font-mono text-[var(--text-muted)]">
+                      Status: {oauthModal.pollStatus}
+                    </span>
+                    {onPollDeviceNow && (
+                      <button
+                        type="button"
+                        onClick={onPollDeviceNow}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        <span>Check Now</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : oauthModal.session?.kind === 'redirect' ? (
@@ -186,15 +241,33 @@ export const ProviderAuthModals: React.FC<ProviderAuthModalsProps> = ({
                     Open the sign-in link in your browser. Local gateways finish automatically; for remote/Docker gateways, paste the final redirect URL below.
                   </div>
                   {oauthModal.session.auth_url && (
-                    <a
-                      href={oauthModal.session.auth_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 font-semibold rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)]"
-                    >
-                      <span>Open Browser Sign-In</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
+                    <div className="space-y-2">
+                      <a
+                        href={oauthModal.session.auth_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 font-semibold rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)]"
+                      >
+                        <span>Open Browser Sign-In</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => copyText('url', oauthModal.session?.auth_url || '')}
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] font-mono rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                      >
+                        {copiedField === 'url' ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {copiedField === 'url'
+                            ? 'Copied Sign-In Link (paste in Incognito)'
+                            : 'Copy Sign-In Link (for Incognito / Switch Account)'}
+                        </span>
+                      </button>
+                    </div>
                   )}
                   <div className="pt-2 border-t border-[var(--border-subtle)] space-y-2">
                     <label className="block text-[11px] text-[var(--text-muted)]">

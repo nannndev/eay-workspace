@@ -102,13 +102,26 @@ export const UsageProjectsPanel: React.FC<UsageProjectsPanelProps> = ({
     <div className="space-y-6">
       {/* KPI strip */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
-        {[
-          { label: 'Total Requests', value: stats ? stats.requests.toLocaleString() : '—' },
-          { label: 'Input Tokens', value: stats ? stats.input_tokens.toLocaleString() : '—' },
-          { label: 'Output Tokens', value: stats ? stats.output_tokens.toLocaleString() : '—' },
-          { label: 'Active Keys', value: stats ? String(stats.active_keys) : '—' },
-          { label: 'Errors', value: stats ? String(stats.errors) : '—' },
-        ].map((kpi) => (
+        {(() => {
+          const inp = stats?.input_tokens ?? 0;
+          const cached = stats?.cached_tokens ?? 0;
+          const uncached = Math.max(0, inp - cached);
+          const cachePct = inp > 0 ? Math.round((cached / inp) * 100) : 0;
+          return [
+            { label: 'Total Requests', value: stats ? stats.requests.toLocaleString() : '—' },
+            {
+              label: 'Input Tokens',
+              value: stats ? inp.toLocaleString() : '—',
+              sub:
+                stats && cached > 0
+                  ? `${uncached.toLocaleString()} uncached · ${cachePct}% cached`
+                  : undefined,
+            },
+            { label: 'Output Tokens', value: stats ? stats.output_tokens.toLocaleString() : '—' },
+            { label: 'Active Keys', value: stats ? String(stats.active_keys) : '—' },
+            { label: 'Errors', value: stats ? String(stats.errors) : '—' },
+          ];
+        })().map((kpi) => (
           <div
             key={kpi.label}
             className="p-4 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
@@ -117,6 +130,11 @@ export const UsageProjectsPanel: React.FC<UsageProjectsPanelProps> = ({
             <div className="text-xl font-semibold font-mono tabular-nums text-[var(--text-primary)] mt-1">
               {kpi.value}
             </div>
+            {'sub' in kpi && kpi.sub && (
+              <div className="text-[10.5px] font-mono tabular-nums text-[var(--text-muted)] mt-1 truncate">
+                {kpi.sub}
+              </div>
+            )}
           </div>
         ))}
       </div>

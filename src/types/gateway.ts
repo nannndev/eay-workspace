@@ -142,6 +142,8 @@ export interface GatewayMcpServer {
   command?: string;
   args?: string[];
   env?: Record<string, string>;
+  account_label?: string | null;
+  updated_at?: number;
 }
 
 export interface GatewayProviderExtraKey {
@@ -185,6 +187,8 @@ export interface GatewayAccount {
   plan?: string;
   cooling_until?: number | null;
   last_error?: string | null;
+  connected_at?: number | null;
+  refreshed_at?: number | null;
 }
 
 export interface GatewayAccountQuota {
@@ -396,6 +400,7 @@ export interface GatewayApproval {
 export interface GatewayStats {
   requests: number;
   input_tokens: number;
+  cached_tokens?: number;
   output_tokens: number;
   errors: number;
   active_keys: number;

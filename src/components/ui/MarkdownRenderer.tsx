@@ -7,10 +7,17 @@ import {
   tokenizeCodeLines,
 } from '../../lib/files/codeHighlighter';
 import { renderFileIcon } from '../../lib/files/fileIcons';
+import {
+  extractAuthActions,
+  InlineWidgetCard,
+  isGenerativeWidgetLang,
+  McpAuthActionCards,
+} from './GenerativeUiCards';
 
 interface MarkdownRendererProps {
   content: string;
   onOpenArtifact?: (artifact: Omit<CanvasArtifact, 'id' | 'updatedAt'>) => void;
+  onQuickReply?: (text: string) => void;
 }
 
 type Block =
@@ -139,9 +146,10 @@ function parseMarkdownBlocks(src: string): Block[] {
   return blocks;
 }
 
-function renderInline(text: string): React.ReactNode[] {
+function renderInline(text: string, depth = 0): React.ReactNode[] {
+  if (depth > 4) return [text];
   const tokens: React.ReactNode[] = [];
-  const regex = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\)|\*[^*]+\*)/g;
+  const regex = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)\s]+\)|\*[^*]+\*|https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"])/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let key = 0;
@@ -151,13 +159,13 @@ function renderInline(text: string): React.ReactNode[] {
       tokens.push(text.slice(lastIndex, match.index));
     }
     const raw = match[0];
-    if (raw.startsWith('**') && raw.endsWith('**')) {
+    if (raw.startsWith('**') && raw.endsWith('**') && raw.length > 4) {
       tokens.push(
         <strong key={key++} className="font-semibold text-[var(--text-primary)]">
-          {raw.slice(2, -2)}
+          {renderInline(raw.slice(2, -2), depth + 1)}
         </strong>
       );
-    } else if (raw.startsWith('`') && raw.endsWith('`')) {
+    } else if (raw.startsWith('`') && raw.endsWith('`') && raw.length > 2) {
       tokens.push(
         <code
           key={key++}
@@ -167,7 +175,7 @@ function renderInline(text: string): React.ReactNode[] {
         </code>
       );
     } else if (raw.startsWith('[')) {
-      const linkMatch = raw.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+      const linkMatch = raw.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/);
       if (linkMatch) {
         tokens.push(
           <a
@@ -175,16 +183,28 @@ function renderInline(text: string): React.ReactNode[] {
             href={linkMatch[2]}
             target="_blank"
             rel="noreferrer"
-            className="underline decoration-[var(--border-strong)] underline-offset-4 text-[var(--accent)] hover:opacity-80 transition-opacity"
+            className="underline decoration-[var(--border-strong)] underline-offset-4 text-[var(--accent)] hover:opacity-80 transition-opacity cursor-pointer"
           >
-            {linkMatch[1]}
+            {renderInline(linkMatch[1], depth + 1)}
           </a>
         );
       }
-    } else if (raw.startsWith('*') && raw.endsWith('*')) {
+    } else if (raw.startsWith('http://') || raw.startsWith('https://')) {
+      tokens.push(
+        <a
+          key={key++}
+          href={raw}
+          target="_blank"
+          rel="noreferrer"
+          className="underline decoration-[var(--border-strong)] underline-offset-4 text-[var(--accent)] hover:opacity-80 transition-opacity break-all cursor-pointer"
+        >
+          {raw}
+        </a>
+      );
+    } else if (raw.startsWith('*') && raw.endsWith('*') && raw.length > 2) {
       tokens.push(
         <em key={key++} className="italic">
-          {raw.slice(1, -1)}
+          {renderInline(raw.slice(1, -1), depth + 1)}
         </em>
       );
     }
@@ -359,14 +379,29 @@ function CodeBlockView({
   );
 }
 
-export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, onOpenArtifact }) => {
+export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
+  content,
+  onOpenArtifact,
+  onQuickReply,
+}) => {
   const blocks = useMemo(() => parseMarkdownBlocks(content), [content]);
+  const authActions = useMemo(() => extractAuthActions(content), [content]);
 
   return (
     <div className="space-y-3 text-[15px] leading-[1.65] text-[var(--text-primary)] break-words">
       {blocks.map((block, idx) => {
         switch (block.type) {
           case 'code':
+            if (isGenerativeWidgetLang(block.lang)) {
+              return (
+                <InlineWidgetCard
+                  key={idx}
+                  hint={block.hint}
+                  code={block.code}
+                  onOpenArtifact={onOpenArtifact}
+                />
+              );
+            }
             return (
               <CodeBlockView
                 key={idx}
@@ -463,6 +498,9 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, onO
             );
         }
       })}
+      {authActions.length > 0 && (
+        <McpAuthActionCards actions={authActions} onQuickReply={onQuickReply} />
+      )}
     </div>
   );
 };

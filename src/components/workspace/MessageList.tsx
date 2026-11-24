@@ -869,6 +869,7 @@ export const MessageList: React.FC<MessageListProps> = ({
                   <MarkdownRenderer
                     content={sanitizeAssistantOutput(msg.content)}
                     onOpenArtifact={handleOpenArtifact}
+                    onQuickReply={onPickStarter}
                   />
                 ) : !streamingThis ? (
                   <div className="p-3 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/60 flex flex-wrap items-center justify-between gap-2 text-xs">
