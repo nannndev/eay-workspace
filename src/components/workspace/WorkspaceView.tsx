@@ -527,6 +527,8 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
       skills: session.skills,
       mcpServers: session.mcpServers,
       reasoningEffort: session.reasoningEffort,
+      executionMode: session.executionMode,
+      webSearch: session.webSearch ?? session.mode === 'research',
       redactSecrets: session.redactSecrets,
       maxContextChars: session.maxContextChars,
       temperature: session.temperature,

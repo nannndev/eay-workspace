@@ -25,6 +25,7 @@ export interface StreamChatOptions {
   mcpServers?: string[];
   reasoningEffort?: ReasoningEffort;
   executionMode?: ExecutionMode;
+  webSearch?: boolean;
   redactSecrets?: boolean;
   maxContextChars?: number;
   temperature?: number;
@@ -46,6 +47,7 @@ export function buildChatRequestSpec(opts: Omit<StreamChatOptions, 'onToken' | '
   if (opts.teamId) headers['x-eay-team'] = opts.teamId;
   if (opts.skills && opts.skills.length > 0) headers['x-eay-skills'] = opts.skills.join(',');
   if (opts.mcpServers && opts.mcpServers.length > 0) headers['x-eay-mcp'] = opts.mcpServers.join(',');
+  if (opts.webSearch) headers['x-eay-web-search'] = 'true';
   if (opts.redactSecrets) headers['x-eay-redact'] = 'true';
   if (opts.executionMode === 'ask_writes') {
     headers['x-eay-tool-mode'] = 'all';

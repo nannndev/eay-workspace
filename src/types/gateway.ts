@@ -501,6 +501,8 @@ export interface WorkspaceSession {
   mcpServers: string[];
   reasoningEffort: ReasoningEffort;
   executionMode?: ExecutionMode;
+  /** Live web search & URL fetch (`x-eay-web-search: true`); defaults to true in `research` mode. */
+  webSearch?: boolean;
   redactSecrets: boolean;
   maxContextChars: number;
   temperature: number;

@@ -12,6 +12,7 @@ import {
   AtSign,
   BookMarked,
   FileText,
+  Globe,
   Paperclip,
   Sparkles,
   Square,
@@ -666,6 +667,36 @@ export const Composer: React.FC<ComposerProps> = ({
                   },
                 ]}
               />
+
+              {/* Web / Deep Search toggle */}
+              {(() => {
+                const webEnabled = session.webSearch ?? session.mode === 'research';
+                return (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateSession((prev) => ({
+                        ...prev,
+                        webSearch: !(prev.webSearch ?? prev.mode === 'research'),
+                      }))
+                    }
+                    aria-pressed={webEnabled}
+                    title={
+                      webEnabled
+                        ? 'Web & Deep Search ON (x-eay-web-search: true · uses connected search providers or built-in DuckDuckGo + Jina Reader)'
+                        : 'Enable Web & Deep Search (live internet search & URL page reading)'
+                    }
+                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-sm)] text-xs border transition-colors cursor-pointer ${
+                      webEnabled
+                        ? 'bg-[var(--accent-soft)] border-[var(--accent)]/50 text-[var(--accent)] font-medium'
+                        : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                    }`}
+                  >
+                    <Globe className="w-3.5 h-3.5" />
+                    <span>Web</span>
+                  </button>
+                );
+              })()}
 
               {/* Context / Headers popover (Skills, Team, MCP, Guardrails) */}
               <ComposerContextPopover

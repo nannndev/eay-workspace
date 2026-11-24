@@ -159,6 +159,7 @@ export function useChatStream(
           mcpServers: session.mcpServers,
           reasoningEffort: session.reasoningEffort,
           executionMode: session.executionMode,
+          webSearch: session.webSearch ?? session.mode === 'research',
           redactSecrets: session.redactSecrets,
           maxContextChars: session.maxContextChars,
           temperature: session.temperature,

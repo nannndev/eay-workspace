@@ -12,6 +12,7 @@ import {
   Crown,
   ExternalLink,
   GitBranch,
+  Globe,
   Loader2,
   MinusCircle,
   RefreshCw,
@@ -573,6 +574,15 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
                                     <ChevronRight className="w-3 h-3" />
                                   )}
                                 </button>
+                              ) : ev.meta?.action === 'Searched Web' ||
+                                ev.meta?.action === 'Fetched' ? (
+                                <span className="mt-0.5">
+                                  <Globe
+                                    className={`w-3.5 h-3.5 text-sky-400 shrink-0 ${
+                                      isStreaming && idx === arr.length - 1 ? 'animate-pulse' : ''
+                                    }`}
+                                  />
+                                </span>
                               ) : (
                                 <span className="mt-0.5">
                                   <PhaseIcon
