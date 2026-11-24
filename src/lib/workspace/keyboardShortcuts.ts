@@ -13,11 +13,18 @@ export type ShortcutCategory =
 
 export type AppShortcutActionId =
   | 'command-palette'
+  | 'quick-open-file'
   | 'toggle-sidebar'
   | 'toggle-canvas'
   | 'theme-studio'
   | 'terminal-mode'
-  | 'shortcuts-help';
+  | 'shortcuts-help'
+  | 'nav-1'
+  | 'nav-2'
+  | 'nav-3'
+  | 'nav-4'
+  | 'nav-5'
+  | 'nav-6';
 
 export interface ShortcutDefinition {
   id: string;
@@ -55,6 +62,76 @@ export const APP_SHORTCUTS: readonly ShortcutDefinition[] = [
     mod: 'mod',
     appAction: 'command-palette',
     keywords: ['search', 'jump', 'quick', 'palette', 'find'],
+  },
+  {
+    id: 'global:quick-open-file',
+    category: 'Files & Editor',
+    label: 'Quick Open File',
+    description: 'Jump directly to any open or project file (VS Code style)',
+    key: 'p',
+    mod: 'mod',
+    appAction: 'quick-open-file',
+    keywords: ['file', 'open', 'fuzzy', 'jump', 'editor'],
+  },
+  {
+    id: 'global:nav-1',
+    category: 'Terminal & Navigation',
+    label: 'Go to Workspace',
+    description: 'Switch directly to the Workspace chat & editor view',
+    key: '1',
+    mod: 'mod',
+    appAction: 'nav-1',
+    keywords: ['workspace', 'chat', 'nav'],
+  },
+  {
+    id: 'global:nav-2',
+    category: 'Terminal & Navigation',
+    label: 'Go to Agents & Teams',
+    description: 'Switch directly to Agents & Teams',
+    key: '2',
+    mod: 'mod',
+    appAction: 'nav-2',
+    keywords: ['agents', 'teams', 'nav'],
+  },
+  {
+    id: 'global:nav-3',
+    category: 'Terminal & Navigation',
+    label: 'Go to Agent Tree',
+    description: 'Switch directly to Agent Tree & live activity',
+    key: '3',
+    mod: 'mod',
+    appAction: 'nav-3',
+    keywords: ['tree', 'activity', 'nav'],
+  },
+  {
+    id: 'global:nav-4',
+    category: 'Terminal & Navigation',
+    label: 'Go to Skills',
+    description: 'Switch directly to Skills & Marketplace',
+    key: '4',
+    mod: 'mod',
+    appAction: 'nav-4',
+    keywords: ['skills', 'marketplace', 'nav'],
+  },
+  {
+    id: 'global:nav-5',
+    category: 'Terminal & Navigation',
+    label: 'Go to MCP',
+    description: 'Switch directly to MCP Servers & Marketplace',
+    key: '5',
+    mod: 'mod',
+    appAction: 'nav-5',
+    keywords: ['mcp', 'servers', 'nav'],
+  },
+  {
+    id: 'global:nav-6',
+    category: 'Terminal & Navigation',
+    label: 'Go to Gateway & Routing',
+    description: 'Switch directly to Gateway, Providers & Usage',
+    key: '6',
+    mod: 'mod',
+    appAction: 'nav-6',
+    keywords: ['gateway', 'providers', 'usage', 'nav'],
   },
   {
     id: 'global:toggle-sidebar',

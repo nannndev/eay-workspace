@@ -191,6 +191,7 @@ interface MessageListProps {
   onSelectBranch?: (sessionId: string) => void;
   onOpenGatewaySettings?: () => void;
   onOpenFile?: (path: string, preferDiff?: boolean) => void;
+  onApplyToFile?: (payload: { pathHint: string; code: string; lang: string }) => void;
   messagesEndRef: React.RefObject<HTMLDivElement | null>;
   /** Put a starter prompt in the composer. */
   onPickStarter: (prompt: string) => void;
@@ -223,6 +224,7 @@ export const MessageList: React.FC<MessageListProps> = ({
   onSelectBranch,
   onOpenGatewaySettings,
   onOpenFile,
+  onApplyToFile,
   messagesEndRef,
   onPickStarter,
   onOpenArtifact: handleOpenArtifact,
@@ -870,6 +872,7 @@ export const MessageList: React.FC<MessageListProps> = ({
                     content={sanitizeAssistantOutput(msg.content)}
                     onOpenArtifact={handleOpenArtifact}
                     onQuickReply={onPickStarter}
+                    onApplyToFile={onApplyToFile}
                   />
                 ) : !streamingThis ? (
                   <div className="p-3 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/60 flex flex-wrap items-center justify-between gap-2 text-xs">

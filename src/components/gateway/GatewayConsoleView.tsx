@@ -5,6 +5,7 @@ import { useNavigate, useParams } from 'react-router';
 import { ConnectionPanel } from './ConnectionPanel';
 import { ProvidersPanel } from './ProvidersPanel';
 import { X } from 'lucide-react';
+import { emitToast } from '../ui/ToastProvider';
 import { GatewayProject } from '../../types/gateway';
 import { VirtualKeysPanel } from './VirtualKeysPanel';
 import { UsageProjectsPanel } from './UsageProjectsPanel';
@@ -34,7 +35,11 @@ export const GatewayConsoleView: React.FC<GatewayConsoleViewProps> = ({
     ? (params.tab as GatewayTab)
     : 'connection';
   const setTab = (next: GatewayTab) => navigate(`/gateway/${next}`);
-  const [notice, setNotice] = useState('');
+  const [notice, setNoticeRaw] = useState('');
+  const setNotice = (msg: string) => {
+    setNoticeRaw(msg);
+    if (msg) emitToast(msg, /fail|error|offline/i.test(msg) ? 'error' : 'success');
+  };
 
 
   const isConnected = health.status === 'ok';
@@ -66,11 +71,10 @@ export const GatewayConsoleView: React.FC<GatewayConsoleViewProps> = ({
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] transition-colors whitespace-nowrap shrink-0 ${
-                  tab === t.id
+                className={`px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] transition-colors whitespace-nowrap shrink-0 ${tab === t.id
                     ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
+                  }`}
               >
                 {t.label}
               </button>

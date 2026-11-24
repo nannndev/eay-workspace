@@ -19,6 +19,7 @@ import { isApprovalActive } from '../../lib/agents/approvalTimer';
 import { ChatStreamController, useChatStream } from '../../hooks/workspace/useChatStream';
 import { useChatSoundEffects } from '../../hooks/workspace/useChatSoundEffects';
 import { MessageList } from './MessageList';
+import { emitToast } from '../ui/ToastProvider';
 import { Composer } from './Composer';
 import {
   SessionScrubberBar,
@@ -739,6 +740,26 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
                   workspaceFiles
                     ? (path, preferDiff) => {
                         void workspaceFiles.openFile(path, { preferDiff, activateTab: true });
+                      }
+                    : undefined
+                }
+                onApplyToFile={
+                  workspaceFiles && (workspaceFiles.hasGatewayRoot || workspaceFiles.isLocalMode)
+                    ? async ({ pathHint, code }) => {
+                        const cleanHint = pathHint.trim().replace(/^['"`]|['"`]$/g, '');
+                        const looksLikePath = cleanHint.length > 0 && (cleanHint.includes('/') || cleanHint.includes('.'));
+                        const targetPath = looksLikePath
+                          ? cleanHint
+                          : workspaceFiles.activeWorkspaceTab !== 'chat'
+                          ? workspaceFiles.activeWorkspaceTab
+                          : workspaceFiles.openFiles[0]?.path || '';
+                        if (!targetPath) {
+                          emitToast('Open a project file first (or include a file path on the code block) to apply changes.', 'info');
+                          return;
+                        }
+                        await workspaceFiles.openFile(targetPath, { preferDiff: true, activateTab: true });
+                        workspaceFiles.updateDraft(targetPath, code);
+                        emitToast(`Applied snippet to ${targetPath} — review diff & save.`, 'success');
                       }
                     : undefined
                 }

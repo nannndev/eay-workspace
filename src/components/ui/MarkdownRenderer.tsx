@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, PanelRightOpen, Play } from 'lucide-react';
+import { Check, Copy, FileCheck2, PanelRightOpen, Play } from 'lucide-react';
 import { CanvasArtifact, CanvasArtifactKind } from '../../types/gateway';
 import {
   detectCodeBlockLanguage,
@@ -18,6 +18,7 @@ interface MarkdownRendererProps {
   content: string;
   onOpenArtifact?: (artifact: Omit<CanvasArtifact, 'id' | 'updatedAt'>) => void;
   onQuickReply?: (text: string) => void;
+  onApplyToFile?: (payload: { pathHint: string; code: string; lang: string }) => void;
 }
 
 type Block =
@@ -222,13 +223,16 @@ function CodeBlockView({
   hint,
   code,
   onOpenArtifact,
+  onApplyToFile,
 }: {
   lang: string;
   hint: string;
   code: string;
   onOpenArtifact?: (artifact: Omit<CanvasArtifact, 'id' | 'updatedAt'>) => void;
+  onApplyToFile?: (payload: { pathHint: string; code: string; lang: string }) => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const [applied, setApplied] = useState(false);
 
   const handleCopy = () => {
     navigator.clipboard.writeText(code);
@@ -247,33 +251,33 @@ function CodeBlockView({
     (normalizedLang === 'html'
       ? 'index.html'
       : normalizedLang === 'svg'
-      ? 'graphic.svg'
-      : normalizedLang === 'csv'
-      ? 'data.csv'
-      : normalizedLang === 'tsv'
-      ? 'data.tsv'
-      : normalizedLang === 'json' || normalizedLang === 'jsonc'
-      ? 'data.json'
-      : normalizedLang === 'tsx'
-      ? 'Component.tsx'
-      : normalizedLang === 'ts'
-      ? 'module.ts'
-      : normalizedLang === 'md' || normalizedLang === 'markdown'
-      ? 'notes.md'
-      : `snippet.${normalizedLang || 'txt'}`);
+        ? 'graphic.svg'
+        : normalizedLang === 'csv'
+          ? 'data.csv'
+          : normalizedLang === 'tsv'
+            ? 'data.tsv'
+            : normalizedLang === 'json' || normalizedLang === 'jsonc'
+              ? 'data.json'
+              : normalizedLang === 'tsx'
+                ? 'Component.tsx'
+                : normalizedLang === 'ts'
+                  ? 'module.ts'
+                  : normalizedLang === 'md' || normalizedLang === 'markdown'
+                    ? 'notes.md'
+                    : `snippet.${normalizedLang || 'txt'}`);
 
   const artifactKind: CanvasArtifactKind =
     normalizedLang === 'svg'
       ? 'svg'
       : normalizedLang === 'csv' || normalizedLang === 'tsv'
-      ? 'csv'
-      : normalizedLang === 'html'
-      ? 'html'
-      : normalizedLang === 'json' || normalizedLang === 'jsonc'
-      ? 'json'
-      : normalizedLang === 'md' || normalizedLang === 'markdown'
-      ? 'markdown'
-      : 'code';
+        ? 'csv'
+        : normalizedLang === 'html'
+          ? 'html'
+          : normalizedLang === 'json' || normalizedLang === 'jsonc'
+            ? 'json'
+            : normalizedLang === 'md' || normalizedLang === 'markdown'
+              ? 'markdown'
+              : 'code';
 
   const langInfo = useMemo(
     () => detectCodeBlockLanguage(lang || hint || 'text', code),
@@ -305,6 +309,21 @@ function CodeBlockView({
           <span className="tabular-nums">{codeLines.length}L</span>
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          {onApplyToFile && !isDiffBlock && code.trim().length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                onApplyToFile({ pathHint: hint, code, lang });
+                setApplied(true);
+                window.setTimeout(() => setApplied(false), 1800);
+              }}
+              title={hint ? `Apply code to ${hint} (opens diff)` : 'Apply code to active open file (opens diff)'}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-[var(--radius-sm)] text-[var(--accent)] hover:bg-[var(--accent)]/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {applied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <FileCheck2 className="w-3.5 h-3.5" />}
+              <span>{applied ? 'Applied' : 'Apply'}</span>
+            </button>
+          )}
           {onOpenArtifact && (
             <button
               type="button"
@@ -339,19 +358,19 @@ function CodeBlockView({
               ? line.startsWith('+') && !line.startsWith('+++')
                 ? 'var(--diff-add-bg)'
                 : line.startsWith('-') && !line.startsWith('---')
-                ? 'var(--diff-del-bg)'
-                : line.startsWith('@@')
-                ? 'var(--diff-hunk-bg)'
-                : undefined
+                  ? 'var(--diff-del-bg)'
+                  : line.startsWith('@@')
+                    ? 'var(--diff-hunk-bg)'
+                    : undefined
               : undefined;
             const diffTextColor = isDiffBlock
               ? line.startsWith('+') && !line.startsWith('+++')
                 ? 'var(--diff-add-text)'
                 : line.startsWith('-') && !line.startsWith('---')
-                ? 'var(--diff-del-text)'
-                : line.startsWith('@@')
-                ? 'var(--diff-hunk-text)'
-                : undefined
+                  ? 'var(--diff-del-text)'
+                  : line.startsWith('@@')
+                    ? 'var(--diff-hunk-text)'
+                    : undefined
               : undefined;
 
             return (
@@ -383,6 +402,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
   content,
   onOpenArtifact,
   onQuickReply,
+  onApplyToFile,
 }) => {
   const blocks = useMemo(() => parseMarkdownBlocks(content), [content]);
   const authActions = useMemo(() => extractAuthActions(content), [content]);
@@ -409,6 +429,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
                 hint={block.hint}
                 code={block.code}
                 onOpenArtifact={onOpenArtifact}
+                onApplyToFile={onApplyToFile}
               />
             );
           case 'heading': {
@@ -416,8 +437,8 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
               block.level === 1
                 ? 'text-xl font-semibold tracking-tight pt-2'
                 : block.level === 2
-                ? 'text-lg font-semibold tracking-tight pt-1.5'
-                : 'text-base font-semibold pt-1';
+                  ? 'text-lg font-semibold tracking-tight pt-1.5'
+                  : 'text-base font-semibold pt-1';
             return (
               <div key={idx} className={cls}>
                 {renderInline(block.text)}
