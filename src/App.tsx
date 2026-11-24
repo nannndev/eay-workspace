@@ -326,8 +326,8 @@ export default function App() {
     appearance.motionPreset === 'snappy'
       ? { type: 'spring' as const, stiffness: 480, damping: 38, mass: 0.85 }
       : appearance.motionPreset === 'reduced'
-        ? { duration: 0.01 }
-        : { type: 'spring' as const, stiffness: 340, damping: 32, mass: 0.9 };
+      ? { duration: 0.01 }
+      : { type: 'spring' as const, stiffness: 340, damping: 32, mass: 0.9 };
   const viewDuration =
     appearance.motionPreset === 'snappy' ? 0.12 : appearance.motionPreset === 'reduced' ? 0.01 : 0.18;
 
@@ -364,338 +364,338 @@ export default function App() {
 
   return (
     <ToastProvider>
-      <ContextMenuProvider getDefaultPayload={getDefaultContextMenuPayload}>
-        <div className="workspace-app-shell h-screen w-screen flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-          <motion.aside
-            key="workspace-sidebar"
-            initial={false}
-            animate={{ width: sidebarOpen ? sidebarResize.size : 56 }}
-            transition={sidebarResize.isDragging ? { duration: 0 } : sidebarTransition}
-            className="shrink-0 overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]"
-          >
-            <div className="h-full w-full min-w-0">
-              <AppSidebar
-                navSection={navSection}
-                onNavigate={setNavSection}
-                collapsed={!sidebarOpen}
-                onCollapse={() => setSidebarOpen(false)}
-                onExpand={() => setSidebarOpen(true)}
-                isTerminal={theme.isTerminal}
-                themeName={theme.activeTheme.name}
-                health={gw.health}
-                approvalsCount={approvals.length}
-                approvals={approvals}
-                liveEvents={gw.liveEvents}
-                subagentTree={subagentTree}
-                activeRunsBySession={chatStream.activeRunsBySession}
-                projects={projects}
-                activeProjectId={activeProjectId}
-                sessions={ws.sessions}
-                activeSessionId={activeSession.id}
-                gatewaySessions={gatewaySessions}
-                onSelectProject={selectProject}
-                onSelectSession={(projectId, sessionId) => {
-                  setActiveProjectId(projectId);
-                  selectSession(sessionId);
-                }}
-                onNewSession={(projectId) => {
-                  selectProject(projectId);
-                  newSession(activeSession?.mode || 'vibe', { projectId });
-                }}
-                onForkSession={(sessionId) => {
-                  const branchId = ws.forkSession(sessionId);
-                  if (branchId) openSession(branchId);
-                }}
-                onRenameSession={ws.renameSession}
-                onDeleteSession={(id) => {
-                  const next = ws.deleteSession(id, activeProjectId);
-                  if (next) navigate(`/workspace/${next}`, { replace: true });
-                }}
-                onOpenGatewaySession={openGatewaySession}
-                onRenameGatewaySession={async (id, title) => {
-                  await renameGatewaySession(config, id, title).catch(() => { });
-                  queryClient.invalidateQueries({ queryKey: gwKey(config, 'gatewaySessions') });
-                }}
-                onDeleteGatewaySession={async (id) => {
-                  await deleteGatewaySession(config, id).catch(() => { });
-                  queryClient.invalidateQueries({ queryKey: gwKey(config, 'gatewaySessions') });
-                }}
-                onOpenProjectModal={openProjectModal}
-                onOpenThemeStudio={() => setThemeModalOpen(true)}
-                onToggleTerminalMode={theme.toggleTerminalMode}
-              />
-            </div>
-          </motion.aside>
-          {sidebarOpen && (
-            <ResizeHandle
-              orientation="vertical"
-              isDragging={sidebarResize.isDragging}
-              {...sidebarResize.handleProps}
-              label="Resize sidebar (double-click to reset)"
-            />
-          )}
-
-          <div className="flex-1 flex flex-col min-w-0 min-h-0">
-            <AppTopBar
-              navSection={navSection}
-              sidebarOpen={sidebarOpen}
-              onOpenSidebar={() => setSidebarOpen(true)}
-              isTerminal={theme.isTerminal}
-              projectName={activeProject?.name}
-              sessionTitle={activeSession.title}
-              artifactCount={activeSession.artifacts.length}
-              showCanvas={showCanvas}
-              onToggleCanvas={() => setShowCanvas((v) => !v)}
-              showFiles={showFiles}
-              onToggleFiles={() => setShowFiles((v) => !v)}
-              changesCount={projectChangesCount}
-              onOpenCommandPalette={() => setCommandPaletteOpen(true)}
-              onOpenShortcutsModal={() => setShortcutsModalOpen(true)}
-              onOpenThemeStudio={() => setThemeModalOpen(true)}
-              activeTheme={theme.activeTheme}
-              customThemes={theme.customThemes}
-              appearance={appearance}
-              onSelectTheme={theme.selectTheme}
-              onToggleTerminalMode={theme.toggleTerminalMode}
-              onSelectTransitionPattern={(pattern) => theme.updateAppearance({ themeTransition: pattern })}
-            />
-
-            <div className="flex-1 flex min-h-0">
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={navSection}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -4 }}
-                  transition={{ duration: viewDuration, ease: [0.16, 1, 0.3, 1] }}
-                  className="flex-1 flex flex-col min-h-0 overflow-hidden"
-                >
-                  <Routes>
-                    <Route path="/" element={<Navigate to={`/workspace/${activeSession.id}`} replace />} />
-                    <Route
-                      path="/workspace/:sessionId?"
-                      element={
-                        // Unknown or missing id → canonical URL of the session actually shown.
-                        sessionMatch?.params.sessionId !== activeSession.id ? (
-                          <Navigate to={`/workspace/${activeSession.id}`} replace />
-                        ) : (
-                          <WorkspaceView
-                            session={activeSession}
-                            allSessions={ws.sessions}
-                            projectName={activeProject?.name ?? null}
-                            appearance={appearance}
-                            onUpdateAppearance={theme.updateAppearance}
-                            showCanvas={showCanvas}
-                            onToggleCanvas={setShowCanvas}
-                            onUpdateSession={updateActiveSession}
-                            onUpdateSessionById={ws.updateSessionById}
-                            onSelectSession={(sessionId) => {
-                              const target = ws.sessions.find((s) => s.id === sessionId);
-                              if (target) setActiveProjectId(target.projectId);
-                              selectSession(sessionId);
-                            }}
-                            onForkSession={(opts) => {
-                              const branchId = ws.forkSession(activeSession.id, opts);
-                              if (branchId) openSession(branchId);
-                            }}
-                            onImportJsonSession={(imported) => {
-                              const nextId = ws.importJsonSession(imported);
-                              setActiveProjectId(imported.projectId);
-                              openSession(nextId);
-                            }}
-                            chatStream={chatStream}
-                            onOpenGatewaySettings={() => setNavSection('gateway')}
-                            pendingPrompt={pendingPrompt}
-                            onConsumePendingPrompt={consumePendingPrompt}
-                            workspaceFiles={workspaceFiles}
-                            onOpenFileInCanvas={openFileInCanvas}
-                            onSendFileToChat={sendFileToChat}
-                          />
-                        )
-                      }
-                    />
-                    <Route
-                      path="/agents"
-                      element={
-                        <Suspense fallback={ViewLoadingFallback}>
-                          <AgentsTeamsView onLaunchAgentSession={launchChat} />
-                        </Suspense>
-                      }
-                    />
-                    <Route
-                      path="/activity"
-                      element={
-                        <Suspense fallback={ViewLoadingFallback}>
-                          <ActivityView onLaunchChat={launchChat} />
-                        </Suspense>
-                      }
-                    />
-                    <Route
-                      path="/skills"
-                      element={
-                        <Suspense fallback={ViewLoadingFallback}>
-                          <SkillsView />
-                        </Suspense>
-                      }
-                    />
-                    <Route
-                      path="/mcp"
-                      element={
-                        <Suspense fallback={ViewLoadingFallback}>
-                          <McpView />
-                        </Suspense>
-                      }
-                    />
-                    <Route
-                      path="/gateway/mcp"
-                      element={<Navigate to="/mcp" replace />}
-                    />
-                    <Route
-                      path="/gateway/:tab?"
-                      element={
-                        <Suspense fallback={ViewLoadingFallback}>
-                          <GatewayConsoleView onOpenProjectModal={openProjectModal} />
-                        </Suspense>
-                      }
-                    />
-                    <Route path="*" element={<Navigate to="/" replace />} />
-                  </Routes>
-                </motion.div>
-              </AnimatePresence>
-              {showFiles && (
-                <>
-                  <ResizeHandle
-                    orientation="vertical"
-                    isDragging={filesResize.isDragging}
-                    {...filesResize.handleProps}
-                    label="Resize files explorer (double-click to reset)"
-                  />
-                  <aside
-                    style={{ width: filesResize.size }}
-                    className="shrink-0 border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 flex flex-col min-h-0"
-                  >
-                    <Suspense
-                      fallback={
-                        <div className="p-3 text-xs font-mono text-[var(--text-muted)]">
-                          Loading explorer…
-                        </div>
-                      }
-                    >
-                      <ProjectFilesTree
-                        controller={workspaceFiles}
-                        onSendToChat={sendFileToChat}
-                        onOpenProjectModal={() => openProjectModal(null)}
-                      />
-                    </Suspense>
-                  </aside>
-                </>
-              )}
-            </div>
-          </div>
-
-          {themeModalOpen && (
-            <Suspense fallback={null}>
-              <ThemeStudioModal
-                isOpen={themeModalOpen}
-                onClose={() => setThemeModalOpen(false)}
-                activeTheme={theme.activeTheme}
-                customThemes={theme.customThemes}
-                appearance={appearance}
-                onSelectTheme={theme.selectTheme}
-                onUpdateAppearance={theme.updateAppearance}
-                onPreviewTransition={theme.previewTransition}
-                onSaveCustomTheme={theme.saveCustomTheme}
-                onDeleteCustomTheme={theme.deleteCustomTheme}
-              />
-            </Suspense>
-          )}
-
-          {projectModal.open && (
-            <Suspense fallback={null}>
-              <ProjectModal
-                isOpen={projectModal.open}
-                editingProject={projectModal.editing}
-                config={config}
-                onClose={() => setProjectModal({ open: false, editing: null })}
-                onSave={saveProject}
-                listDirs={(path) => listGatewayDirs(config, path)}
-              />
-            </Suspense>
-          )}
-
-          {commandPaletteOpen && (
-            <Suspense fallback={null}>
-              <CommandPalette
-                isOpen={commandPaletteOpen}
-                onClose={() => setCommandPaletteOpen(false)}
-                navSection={navSection}
-                sidebarOpen={sidebarOpen}
-                showCanvas={showCanvas}
-                activeProjectId={activeProjectId}
-                projects={projects}
-                sessions={ws.sessions}
-                activeSession={activeSession}
-                gatewaySessions={gatewaySessions}
-                agents={agents}
-                teams={teams}
-                subagentTree={subagentTree}
-                activeTheme={theme.activeTheme}
-                customThemes={theme.customThemes}
-                appearance={appearance}
-                onSelectProject={selectProject}
-                onCreateProject={() => openProjectModal(null)}
-                onSelectSession={selectSession}
-                onOpenGatewaySession={openGatewaySession}
-                onNewSession={newSession}
-                onNavigate={setNavSection}
-                onToggleSidebar={() => setSidebarOpen((v) => !v)}
-                onToggleCanvas={() => setShowCanvas((v) => !v)}
-                onOpenThemeStudio={() => setThemeModalOpen(true)}
-                onOpenShortcutsModal={() => setShortcutsModalOpen(true)}
-                onSelectTheme={theme.selectTheme}
-                onUpdateAppearance={theme.updateAppearance}
-                onUpdateActiveSession={updateActiveSession}
-                onRefreshGateway={refreshAll}
-              />
-            </Suspense>
-          )}
-
-          {shortcutsModalOpen && (
-            <Suspense fallback={null}>
-              <KeyboardShortcutsModal
-                isOpen={shortcutsModalOpen}
-                onClose={() => setShortcutsModalOpen(false)}
-                appShortcuts={APP_SHORTCUTS}
-                onRunAction={runAppShortcutAction}
-                motionPreset={appearance.motionPreset}
-              />
-            </Suspense>
-          )}
-
-          <QuickOpenFileModal
-            isOpen={quickOpenOpen}
-            onClose={() => setQuickOpenOpen(false)}
-            workspaceFiles={workspaceFiles}
-            onSelectFile={(path) => {
-              setNavSection('workspace');
-              void workspaceFiles.openFile(path, { activateTab: true });
-            }}
-          />
-
-          <FloatingApprovalToast
-            visible={navSection !== 'workspace' && navSection !== 'activity'}
+    <ContextMenuProvider getDefaultPayload={getDefaultContextMenuPayload}>
+    <div className="workspace-app-shell h-screen w-screen flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <motion.aside
+        key="workspace-sidebar"
+        initial={false}
+        animate={{ width: sidebarOpen ? sidebarResize.size : 56 }}
+        transition={sidebarResize.isDragging ? { duration: 0 } : sidebarTransition}
+        className="shrink-0 overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+      >
+        <div className="h-full w-full min-w-0">
+          <AppSidebar
+            navSection={navSection}
+            onNavigate={setNavSection}
+            collapsed={!sidebarOpen}
+            onCollapse={() => setSidebarOpen(false)}
+            onExpand={() => setSidebarOpen(true)}
+            isTerminal={theme.isTerminal}
+            themeName={theme.activeTheme.name}
+            health={gw.health}
+            approvalsCount={approvals.length}
             approvals={approvals}
-            nowMs={nowMs}
-            approvalSoundOn={approvalSoundOn}
-            onToggleSound={toggleApprovalSound}
-            onInspect={() => setNavSection('activity')}
-            onAnswer={async (id, approved) => {
-              await answerApproval(config, id, approved).catch(() => { });
-              await queryClient.invalidateQueries({ queryKey: gwKey(config, 'approvals') });
+            liveEvents={gw.liveEvents}
+            subagentTree={subagentTree}
+            activeRunsBySession={chatStream.activeRunsBySession}
+            projects={projects}
+            activeProjectId={activeProjectId}
+            sessions={ws.sessions}
+            activeSessionId={activeSession.id}
+            gatewaySessions={gatewaySessions}
+            onSelectProject={selectProject}
+            onSelectSession={(projectId, sessionId) => {
+              setActiveProjectId(projectId);
+              selectSession(sessionId);
             }}
+            onNewSession={(projectId) => {
+              selectProject(projectId);
+              newSession(activeSession?.mode || 'vibe', { projectId });
+            }}
+            onForkSession={(sessionId) => {
+              const branchId = ws.forkSession(sessionId);
+              if (branchId) openSession(branchId);
+            }}
+            onRenameSession={ws.renameSession}
+            onDeleteSession={(id) => {
+              const next = ws.deleteSession(id, activeProjectId);
+              if (next) navigate(`/workspace/${next}`, { replace: true });
+            }}
+            onOpenGatewaySession={openGatewaySession}
+            onRenameGatewaySession={async (id, title) => {
+              await renameGatewaySession(config, id, title).catch(() => {});
+              queryClient.invalidateQueries({ queryKey: gwKey(config, 'gatewaySessions') });
+            }}
+            onDeleteGatewaySession={async (id) => {
+              await deleteGatewaySession(config, id).catch(() => {});
+              queryClient.invalidateQueries({ queryKey: gwKey(config, 'gatewaySessions') });
+            }}
+            onOpenProjectModal={openProjectModal}
+            onOpenThemeStudio={() => setThemeModalOpen(true)}
+            onToggleTerminalMode={theme.toggleTerminalMode}
           />
         </div>
-      </ContextMenuProvider>
+      </motion.aside>
+      {sidebarOpen && (
+        <ResizeHandle
+          orientation="vertical"
+          isDragging={sidebarResize.isDragging}
+          {...sidebarResize.handleProps}
+          label="Resize sidebar (double-click to reset)"
+        />
+      )}
+
+      <div className="flex-1 flex flex-col min-w-0 min-h-0">
+        <AppTopBar
+          navSection={navSection}
+          sidebarOpen={sidebarOpen}
+          onOpenSidebar={() => setSidebarOpen(true)}
+          isTerminal={theme.isTerminal}
+          projectName={activeProject?.name}
+          sessionTitle={activeSession.title}
+          artifactCount={activeSession.artifacts.length}
+          showCanvas={showCanvas}
+          onToggleCanvas={() => setShowCanvas((v) => !v)}
+          showFiles={showFiles}
+          onToggleFiles={() => setShowFiles((v) => !v)}
+          changesCount={projectChangesCount}
+          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+          onOpenShortcutsModal={() => setShortcutsModalOpen(true)}
+          onOpenThemeStudio={() => setThemeModalOpen(true)}
+          activeTheme={theme.activeTheme}
+          customThemes={theme.customThemes}
+          appearance={appearance}
+          onSelectTheme={theme.selectTheme}
+          onToggleTerminalMode={theme.toggleTerminalMode}
+          onSelectTransitionPattern={(pattern) => theme.updateAppearance({ themeTransition: pattern })}
+        />
+
+        <div className="flex-1 flex min-h-0">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={navSection}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: viewDuration, ease: [0.16, 1, 0.3, 1] }}
+              className="flex-1 flex flex-col min-h-0 overflow-hidden"
+            >
+              <Routes>
+                <Route path="/" element={<Navigate to={`/workspace/${activeSession.id}`} replace />} />
+                <Route
+                  path="/workspace/:sessionId?"
+                  element={
+                    // Unknown or missing id → canonical URL of the session actually shown.
+                    sessionMatch?.params.sessionId !== activeSession.id ? (
+                      <Navigate to={`/workspace/${activeSession.id}`} replace />
+                    ) : (
+                <WorkspaceView
+                  session={activeSession}
+                  allSessions={ws.sessions}
+                  projectName={activeProject?.name ?? null}
+                  appearance={appearance}
+                  onUpdateAppearance={theme.updateAppearance}
+                  showCanvas={showCanvas}
+                  onToggleCanvas={setShowCanvas}
+                  onUpdateSession={updateActiveSession}
+                  onUpdateSessionById={ws.updateSessionById}
+                  onSelectSession={(sessionId) => {
+                    const target = ws.sessions.find((s) => s.id === sessionId);
+                    if (target) setActiveProjectId(target.projectId);
+                    selectSession(sessionId);
+                  }}
+                  onForkSession={(opts) => {
+                    const branchId = ws.forkSession(activeSession.id, opts);
+                    if (branchId) openSession(branchId);
+                  }}
+                  onImportJsonSession={(imported) => {
+                    const nextId = ws.importJsonSession(imported);
+                    setActiveProjectId(imported.projectId);
+                    openSession(nextId);
+                  }}
+                  chatStream={chatStream}
+                  onOpenGatewaySettings={() => setNavSection('gateway')}
+                  pendingPrompt={pendingPrompt}
+                  onConsumePendingPrompt={consumePendingPrompt}
+                  workspaceFiles={workspaceFiles}
+                  onOpenFileInCanvas={openFileInCanvas}
+                  onSendFileToChat={sendFileToChat}
+                />
+                    )
+                  }
+                />
+                <Route
+                  path="/agents"
+                  element={
+                    <Suspense fallback={ViewLoadingFallback}>
+                      <AgentsTeamsView onLaunchAgentSession={launchChat} />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="/activity"
+                  element={
+                    <Suspense fallback={ViewLoadingFallback}>
+                      <ActivityView onLaunchChat={launchChat} />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="/skills"
+                  element={
+                    <Suspense fallback={ViewLoadingFallback}>
+                      <SkillsView />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="/mcp"
+                  element={
+                    <Suspense fallback={ViewLoadingFallback}>
+                      <McpView />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="/gateway/mcp"
+                  element={<Navigate to="/mcp" replace />}
+                />
+                <Route
+                  path="/gateway/:tab?"
+                  element={
+                    <Suspense fallback={ViewLoadingFallback}>
+                      <GatewayConsoleView onOpenProjectModal={openProjectModal} />
+                    </Suspense>
+                  }
+                />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </motion.div>
+          </AnimatePresence>
+          {showFiles && (
+            <>
+              <ResizeHandle
+                orientation="vertical"
+                isDragging={filesResize.isDragging}
+                {...filesResize.handleProps}
+                label="Resize files explorer (double-click to reset)"
+              />
+              <aside
+                style={{ width: filesResize.size }}
+                className="shrink-0 border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 flex flex-col min-h-0"
+              >
+                <Suspense
+                  fallback={
+                    <div className="p-3 text-xs font-mono text-[var(--text-muted)]">
+                      Loading explorer…
+                    </div>
+                  }
+                >
+                  <ProjectFilesTree
+                    controller={workspaceFiles}
+                    onSendToChat={sendFileToChat}
+                    onOpenProjectModal={() => openProjectModal(null)}
+                  />
+                </Suspense>
+              </aside>
+            </>
+          )}
+        </div>
+      </div>
+
+      {themeModalOpen && (
+        <Suspense fallback={null}>
+          <ThemeStudioModal
+            isOpen={themeModalOpen}
+            onClose={() => setThemeModalOpen(false)}
+            activeTheme={theme.activeTheme}
+            customThemes={theme.customThemes}
+            appearance={appearance}
+            onSelectTheme={theme.selectTheme}
+            onUpdateAppearance={theme.updateAppearance}
+            onPreviewTransition={theme.previewTransition}
+            onSaveCustomTheme={theme.saveCustomTheme}
+            onDeleteCustomTheme={theme.deleteCustomTheme}
+          />
+        </Suspense>
+      )}
+
+      {projectModal.open && (
+        <Suspense fallback={null}>
+          <ProjectModal
+            isOpen={projectModal.open}
+            editingProject={projectModal.editing}
+            config={config}
+            onClose={() => setProjectModal({ open: false, editing: null })}
+            onSave={saveProject}
+            listDirs={(path) => listGatewayDirs(config, path)}
+          />
+        </Suspense>
+      )}
+
+      {commandPaletteOpen && (
+        <Suspense fallback={null}>
+          <CommandPalette
+            isOpen={commandPaletteOpen}
+            onClose={() => setCommandPaletteOpen(false)}
+            navSection={navSection}
+            sidebarOpen={sidebarOpen}
+            showCanvas={showCanvas}
+            activeProjectId={activeProjectId}
+            projects={projects}
+            sessions={ws.sessions}
+            activeSession={activeSession}
+            gatewaySessions={gatewaySessions}
+            agents={agents}
+            teams={teams}
+            subagentTree={subagentTree}
+            activeTheme={theme.activeTheme}
+            customThemes={theme.customThemes}
+            appearance={appearance}
+            onSelectProject={selectProject}
+            onCreateProject={() => openProjectModal(null)}
+            onSelectSession={selectSession}
+            onOpenGatewaySession={openGatewaySession}
+            onNewSession={newSession}
+            onNavigate={setNavSection}
+            onToggleSidebar={() => setSidebarOpen((v) => !v)}
+            onToggleCanvas={() => setShowCanvas((v) => !v)}
+            onOpenThemeStudio={() => setThemeModalOpen(true)}
+            onOpenShortcutsModal={() => setShortcutsModalOpen(true)}
+            onSelectTheme={theme.selectTheme}
+            onUpdateAppearance={theme.updateAppearance}
+            onUpdateActiveSession={updateActiveSession}
+            onRefreshGateway={refreshAll}
+          />
+        </Suspense>
+      )}
+
+      {shortcutsModalOpen && (
+        <Suspense fallback={null}>
+          <KeyboardShortcutsModal
+            isOpen={shortcutsModalOpen}
+            onClose={() => setShortcutsModalOpen(false)}
+            appShortcuts={APP_SHORTCUTS}
+            onRunAction={runAppShortcutAction}
+            motionPreset={appearance.motionPreset}
+          />
+        </Suspense>
+      )}
+
+      <QuickOpenFileModal
+        isOpen={quickOpenOpen}
+        onClose={() => setQuickOpenOpen(false)}
+        workspaceFiles={workspaceFiles}
+        onSelectFile={(path) => {
+          setNavSection('workspace');
+          void workspaceFiles.openFile(path, { activateTab: true });
+        }}
+      />
+
+      <FloatingApprovalToast
+        visible={navSection !== 'workspace' && navSection !== 'activity'}
+        approvals={approvals}
+        nowMs={nowMs}
+        approvalSoundOn={approvalSoundOn}
+        onToggleSound={toggleApprovalSound}
+        onInspect={() => setNavSection('activity')}
+        onAnswer={async (id, approved) => {
+          await answerApproval(config, id, approved).catch(() => {});
+          await queryClient.invalidateQueries({ queryKey: gwKey(config, 'approvals') });
+        }}
+      />
+    </div>
+    </ContextMenuProvider>
     </ToastProvider>
   );
 }

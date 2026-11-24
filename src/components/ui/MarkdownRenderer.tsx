@@ -251,33 +251,33 @@ function CodeBlockView({
     (normalizedLang === 'html'
       ? 'index.html'
       : normalizedLang === 'svg'
-        ? 'graphic.svg'
-        : normalizedLang === 'csv'
-          ? 'data.csv'
-          : normalizedLang === 'tsv'
-            ? 'data.tsv'
-            : normalizedLang === 'json' || normalizedLang === 'jsonc'
-              ? 'data.json'
-              : normalizedLang === 'tsx'
-                ? 'Component.tsx'
-                : normalizedLang === 'ts'
-                  ? 'module.ts'
-                  : normalizedLang === 'md' || normalizedLang === 'markdown'
-                    ? 'notes.md'
-                    : `snippet.${normalizedLang || 'txt'}`);
+      ? 'graphic.svg'
+      : normalizedLang === 'csv'
+      ? 'data.csv'
+      : normalizedLang === 'tsv'
+      ? 'data.tsv'
+      : normalizedLang === 'json' || normalizedLang === 'jsonc'
+      ? 'data.json'
+      : normalizedLang === 'tsx'
+      ? 'Component.tsx'
+      : normalizedLang === 'ts'
+      ? 'module.ts'
+      : normalizedLang === 'md' || normalizedLang === 'markdown'
+      ? 'notes.md'
+      : `snippet.${normalizedLang || 'txt'}`);
 
   const artifactKind: CanvasArtifactKind =
     normalizedLang === 'svg'
       ? 'svg'
       : normalizedLang === 'csv' || normalizedLang === 'tsv'
-        ? 'csv'
-        : normalizedLang === 'html'
-          ? 'html'
-          : normalizedLang === 'json' || normalizedLang === 'jsonc'
-            ? 'json'
-            : normalizedLang === 'md' || normalizedLang === 'markdown'
-              ? 'markdown'
-              : 'code';
+      ? 'csv'
+      : normalizedLang === 'html'
+      ? 'html'
+      : normalizedLang === 'json' || normalizedLang === 'jsonc'
+      ? 'json'
+      : normalizedLang === 'md' || normalizedLang === 'markdown'
+      ? 'markdown'
+      : 'code';
 
   const langInfo = useMemo(
     () => detectCodeBlockLanguage(lang || hint || 'text', code),
@@ -358,19 +358,19 @@ function CodeBlockView({
               ? line.startsWith('+') && !line.startsWith('+++')
                 ? 'var(--diff-add-bg)'
                 : line.startsWith('-') && !line.startsWith('---')
-                  ? 'var(--diff-del-bg)'
-                  : line.startsWith('@@')
-                    ? 'var(--diff-hunk-bg)'
-                    : undefined
+                ? 'var(--diff-del-bg)'
+                : line.startsWith('@@')
+                ? 'var(--diff-hunk-bg)'
+                : undefined
               : undefined;
             const diffTextColor = isDiffBlock
               ? line.startsWith('+') && !line.startsWith('+++')
                 ? 'var(--diff-add-text)'
                 : line.startsWith('-') && !line.startsWith('---')
-                  ? 'var(--diff-del-text)'
-                  : line.startsWith('@@')
-                    ? 'var(--diff-hunk-text)'
-                    : undefined
+                ? 'var(--diff-del-text)'
+                : line.startsWith('@@')
+                ? 'var(--diff-hunk-text)'
+                : undefined
               : undefined;
 
             return (
@@ -437,8 +437,8 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
               block.level === 1
                 ? 'text-xl font-semibold tracking-tight pt-2'
                 : block.level === 2
-                  ? 'text-lg font-semibold tracking-tight pt-1.5'
-                  : 'text-base font-semibold pt-1';
+                ? 'text-lg font-semibold tracking-tight pt-1.5'
+                : 'text-base font-semibold pt-1';
             return (
               <div key={idx} className={cls}>
                 {renderInline(block.text)}
