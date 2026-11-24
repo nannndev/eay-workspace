@@ -12,11 +12,14 @@ import {
 import { useGateway } from '../../hooks/gateway/useGatewayConnection';
 import { useMcpServers } from '../../hooks/gateway/gatewayQueries';
 import { CustomSelect } from '../ui/CustomSelect';
+import { McpCatalogSection } from './McpCatalogSection';
+import { MCP_CATALOG } from '../../lib/gateway/mcpCatalog';
 
-/** Gateway → MCP tab: register/import MCP servers, toggle them, and run a tool directly. */
+/** Gateway → MCP tab: 256-plugin MCP marketplace + register/import custom MCP servers & direct tool runner. */
 export const McpPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ onNotice: setNotice }) => {
   const { config, isConnected, refresh: onRefreshAll } = useGateway();
   const { data: mcpServers = [] } = useMcpServers();
+  const [subTab, setSubTab] = useState<'catalog' | 'installed'>('catalog');
   // MCP form & Direct Tool Runner state
   const [mcpName, setMcpName] = useState('');
   const [mcpTransport, setMcpTransport] = useState<'http' | 'stdio'>('http');
@@ -110,6 +113,44 @@ export const McpPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ onNoti
   };
 
   return (
+    <div className="space-y-5">
+      {/* Sub-tabs: Marketplace Catalog vs Installed & Custom */}
+      <div className="flex items-center gap-1.5 border-b border-[var(--border-subtle)] pb-3">
+        <button
+          type="button"
+          onClick={() => setSubTab('catalog')}
+          className={`px-3 py-1.5 text-xs rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
+            subTab === 'catalog'
+              ? 'bg-[var(--bg-elevated)] border-[var(--border-strong)] text-[var(--text-primary)] font-medium'
+              : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          MCP Catalog{' '}
+          <span className="font-mono text-[10px] opacity-70 tabular-nums">{MCP_CATALOG.length}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('installed')}
+          className={`px-3 py-1.5 text-xs rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
+            subTab === 'installed'
+              ? 'bg-[var(--bg-elevated)] border-[var(--border-strong)] text-[var(--text-primary)] font-medium'
+              : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          Installed &amp; Custom{' '}
+          <span className="font-mono text-[10px] opacity-70 tabular-nums">{mcpServers.length}</span>
+        </button>
+      </div>
+
+      {subTab === 'catalog' ? (
+        <McpCatalogSection
+          config={config}
+          isConnected={isConnected}
+          installedServers={mcpServers}
+          onRefreshAll={onRefreshAll}
+          onNotice={setNotice}
+        />
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 space-y-3">
           {mcpServers.length === 0 ? (
@@ -389,5 +430,7 @@ export const McpPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ onNoti
           </div>
         </div>
       </div>
+      )}
+    </div>
   );
 };

@@ -78,3 +78,20 @@ export async function callMcpTool(
     }
   );
 }
+
+export async function startMcpOAuth(
+  config: GatewayConfig,
+  name: string,
+  url: string
+): Promise<{
+  kind: 'redirect';
+  server_name: string;
+  auth_url: string;
+  redirect_uri: string;
+  auto_callback?: boolean;
+}> {
+  return gwFetch(config, '/gateway/mcp/oauth/start', {
+    method: 'POST',
+    body: JSON.stringify({ name, url }),
+  });
+}
