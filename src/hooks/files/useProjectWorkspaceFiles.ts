@@ -133,6 +133,40 @@ export function useProjectWorkspaceFiles({
   const diskCacheRef = useRef<Map<string, string>>(new Map());
   const [diskSnapshotVersion, setDiskSnapshotVersion] = useState(0);
 
+  // Per-project workspace state cache so switching Project A → Project B → Project A
+  // restores open editor tabs, unsaved drafts, split/peek panes, view modes, and expanded folders.
+  interface ProjectFilesSnapshot {
+    dirs: Record<string, ProjectFileEntry[]>;
+    expanded: Set<string>;
+    openFiles: OpenEditorFile[];
+    activeWorkspaceTab: 'chat' | string;
+    splitFilePath: string | null;
+    peekFilePath: string | null;
+    fileViewModes: Record<string, FileViewMode>;
+    baselines: Map<string, string>;
+    diskCache: Map<string, string>;
+  }
+  const projectSnapshotsRef = useRef<Map<string, ProjectFilesSnapshot>>(new Map());
+  const activeProjectKeyRef = useRef<string | null>(null);
+  const latestStateRef = useRef({
+    dirs,
+    expanded,
+    openFiles,
+    activeWorkspaceTab,
+    splitFilePath,
+    peekFilePath,
+    fileViewModes,
+  });
+  latestStateRef.current = {
+    dirs,
+    expanded,
+    openFiles,
+    activeWorkspaceTab,
+    splitFilePath,
+    peekFilePath,
+    fileViewModes,
+  };
+
   const isLocalMode = Boolean(localFolderName);
   const hasGatewayRoot = Boolean(project?.id && project?.root);
 
@@ -199,22 +233,66 @@ export function useProjectWorkspaceFiles({
     setError,
   });
 
-  // Reset state when switching gateway projects
+  // Preserve & restore per-project editor tabs and explorer state when switching gateway projects.
+  const projectKey = project?.id && project?.root ? `${project.id}:${project.root}` : null;
   useEffect(() => {
     if (localFolderName && !project?.root) return;
-    setDirs({});
-    setExpanded(new Set());
-    setOpenFiles([]);
-    setActiveWorkspaceTab('chat');
-    setSplitFilePath(null);
-    setPeekFilePath(null);
-    setFileViewModes({});
+    const prevKey = activeProjectKeyRef.current;
+    if (prevKey === projectKey) {
+      // Same project (e.g. callback identity refresh): keep open files untouched.
+      if (projectKey && Object.keys(latestStateRef.current.dirs).length === 0) {
+        void loadDir('');
+        void loadGitChanges();
+      }
+      return;
+    }
+
+    // Save outgoing project's open tabs, unsaved drafts, and explorer state.
+    if (prevKey) {
+      const cur = latestStateRef.current;
+      projectSnapshotsRef.current.set(prevKey, {
+        dirs: cur.dirs,
+        expanded: new Set(cur.expanded),
+        openFiles: cur.openFiles,
+        activeWorkspaceTab: cur.activeWorkspaceTab,
+        splitFilePath: cur.splitFilePath,
+        peekFilePath: cur.peekFilePath,
+        fileViewModes: cur.fileViewModes,
+        baselines: new Map(baselinesRef.current),
+        diskCache: new Map(diskCacheRef.current),
+      });
+    }
+
+    activeProjectKeyRef.current = projectKey;
     resetGitState();
     setError('');
     setGatewayFilesUnsupported(false);
-    baselinesRef.current.clear();
-    diskCacheRef.current.clear();
-    setDiskSnapshotVersion(0);
+
+    const saved = projectKey ? projectSnapshotsRef.current.get(projectKey) : undefined;
+    if (saved) {
+      setDirs(saved.dirs);
+      setExpanded(new Set(saved.expanded));
+      setOpenFiles(saved.openFiles);
+      setActiveWorkspaceTab(saved.activeWorkspaceTab);
+      setSplitFilePath(saved.splitFilePath);
+      setPeekFilePath(saved.peekFilePath);
+      setFileViewModes(saved.fileViewModes);
+      baselinesRef.current = new Map(saved.baselines);
+      diskCacheRef.current = new Map(saved.diskCache);
+      setDiskSnapshotVersion((v) => v + 1);
+    } else {
+      setDirs({});
+      setExpanded(new Set());
+      setOpenFiles([]);
+      setActiveWorkspaceTab('chat');
+      setSplitFilePath(null);
+      setPeekFilePath(null);
+      setFileViewModes({});
+      baselinesRef.current.clear();
+      diskCacheRef.current.clear();
+      setDiskSnapshotVersion(0);
+    }
+
     if (project?.id && project?.root) {
       setLocalFolderName(null);
       localFilesMapRef.current.clear();
@@ -222,7 +300,7 @@ export function useProjectWorkspaceFiles({
       void loadGitChanges();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project?.id, project?.root, loadDir, loadGitChanges, resetGitState]);
+  }, [projectKey, loadDir, loadGitChanges, resetGitState]);
 
   const handlePickLocalFolder = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const list = e.target.files;

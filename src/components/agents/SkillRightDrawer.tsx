@@ -86,7 +86,7 @@ export const SkillRightDrawer: React.FC<SkillRightDrawerProps> = ({
           animate={{ opacity: 1, x: 0, scale: 1 }}
           exit={{ opacity: 0, x: 14, scale: 0.985 }}
           transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-          className="lg:col-span-5"
+          className="lg:col-span-5 lg:sticky lg:top-6 lg:self-start"
         >
           {previewingMarket ? (
             <div className="p-5 rounded-[var(--radius-base)] border border-[var(--accent)]/60 bg-[var(--bg-surface)] shadow-xl space-y-4">
