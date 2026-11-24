@@ -12,7 +12,6 @@ import {
   Loader2,
   Maximize2,
   PanelLeft,
-  Pencil,
   RefreshCw,
   RotateCcw,
   Save,
@@ -44,8 +43,6 @@ interface FileEditorToolbarProps {
   isBinary: boolean;
   hasAnyDiff: boolean;
   diffStats: { added: number; removed: number } | null;
-  editing: boolean;
-  onToggleEditing: () => void;
   isDirty: boolean;
   onRevertDraft: () => void;
   canSave: boolean;
@@ -93,8 +90,6 @@ export const FileEditorToolbar: React.FC<FileEditorToolbarProps> = ({
   isBinary,
   hasAnyDiff,
   diffStats,
-  editing,
-  onToggleEditing,
   isDirty,
   onRevertDraft,
   canSave,
@@ -231,22 +226,9 @@ export const FileEditorToolbar: React.FC<FileEditorToolbarProps> = ({
           )}
         </div>
 
-        {/* Code-specific edit/search/wrap controls */}
+        {/* Code-specific save/search/wrap controls */}
         {viewMode === 'code' && !isBinary && (
           <>
-            <button
-              type="button"
-              onClick={onToggleEditing}
-              className={`h-7 px-2 rounded-[var(--radius-sm)] border text-[11px] inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                editing
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
-                  : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-              }`}
-            >
-              <Pencil className="w-3 h-3" />
-              <span>{editing ? 'Done' : 'Edit'}</span>
-            </button>
-
             {isDirty && (
               <>
                 <button
@@ -275,34 +257,30 @@ export const FileEditorToolbar: React.FC<FileEditorToolbarProps> = ({
               </>
             )}
 
-            {!editing && (
-              <>
-                <button
-                  type="button"
-                  onClick={onToggleFind}
-                  title="Find in file (Ctrl+F)"
-                  className={`h-7 w-7 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] inline-flex items-center justify-center transition-colors ${
-                    findOpen
-                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-                  }`}
-                >
-                  <Search className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={onToggleWrap}
-                  title="Toggle word wrap (Alt+Z)"
-                  className={`h-7 w-7 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] inline-flex items-center justify-center transition-colors ${
-                    wrap
-                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-                  }`}
-                >
-                  <WrapText className="w-3.5 h-3.5" />
-                </button>
-              </>
-            )}
+            <button
+              type="button"
+              onClick={onToggleFind}
+              title="Find in file (Ctrl+F)"
+              className={`h-7 w-7 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] inline-flex items-center justify-center transition-colors ${
+                findOpen
+                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+              }`}
+            >
+              <Search className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={onToggleWrap}
+              title="Toggle word wrap (Alt+Z)"
+              className={`h-7 w-7 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] inline-flex items-center justify-center transition-colors ${
+                wrap
+                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+              }`}
+            >
+              <WrapText className="w-3.5 h-3.5" />
+            </button>
           </>
         )}
 

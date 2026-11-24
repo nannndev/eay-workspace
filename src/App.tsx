@@ -341,75 +341,66 @@ export default function App() {
   return (
     <ContextMenuProvider getDefaultPayload={getDefaultContextMenuPayload}>
     <div className="workspace-app-shell h-screen w-screen flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      <AnimatePresence initial={false}>
-        {sidebarOpen && (
-          <motion.aside
-            key="workspace-sidebar"
-            initial={{ width: 0, opacity: 0 }}
-            animate={{ width: sidebarResize.size, opacity: 1 }}
-            exit={{ width: 0, opacity: 0 }}
-            transition={sidebarResize.isDragging ? { duration: 0 } : sidebarTransition}
-            className="shrink-0 overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]"
-          >
-            <motion.div
-              initial={{ x: -16 }}
-              animate={{ x: 0 }}
-              exit={{ x: -16 }}
-              transition={sidebarTransition}
-              className="h-full w-full min-w-0"
-            >
-              <AppSidebar
-                navSection={navSection}
-                onNavigate={setNavSection}
-                onCollapse={() => setSidebarOpen(false)}
-                isTerminal={theme.isTerminal}
-                themeName={theme.activeTheme.name}
-                health={gw.health}
-                approvalsCount={approvals.length}
-                approvals={approvals}
-                liveEvents={gw.liveEvents}
-                subagentTree={subagentTree}
-                activeRunsBySession={chatStream.activeRunsBySession}
-                projects={projects}
-                activeProjectId={activeProjectId}
-                sessions={ws.sessions}
-                activeSessionId={activeSession.id}
-                gatewaySessions={gatewaySessions}
-                onSelectProject={selectProject}
-                onSelectSession={(projectId, sessionId) => {
-                  setActiveProjectId(projectId);
-                  selectSession(sessionId);
-                }}
-                onNewSession={(projectId) => {
-                  selectProject(projectId);
-                  newSession(activeSession?.mode || 'vibe', { projectId });
-                }}
-                onForkSession={(sessionId) => {
-                  const branchId = ws.forkSession(sessionId);
-                  if (branchId) openSession(branchId);
-                }}
-                onRenameSession={ws.renameSession}
-                onDeleteSession={(id) => {
-                  const next = ws.deleteSession(id, activeProjectId);
-                  if (next) navigate(`/workspace/${next}`, { replace: true });
-                }}
-                onOpenGatewaySession={openGatewaySession}
-                onRenameGatewaySession={async (id, title) => {
-                  await renameGatewaySession(config, id, title).catch(() => {});
-                  queryClient.invalidateQueries({ queryKey: gwKey(config, 'gatewaySessions') });
-                }}
-                onDeleteGatewaySession={async (id) => {
-                  await deleteGatewaySession(config, id).catch(() => {});
-                  queryClient.invalidateQueries({ queryKey: gwKey(config, 'gatewaySessions') });
-                }}
-                onOpenProjectModal={openProjectModal}
-                onOpenThemeStudio={() => setThemeModalOpen(true)}
-                onToggleTerminalMode={theme.toggleTerminalMode}
-              />
-            </motion.div>
-          </motion.aside>
-        )}
-      </AnimatePresence>
+      <motion.aside
+        key="workspace-sidebar"
+        initial={false}
+        animate={{ width: sidebarOpen ? sidebarResize.size : 56 }}
+        transition={sidebarResize.isDragging ? { duration: 0 } : sidebarTransition}
+        className="shrink-0 overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+      >
+        <div className="h-full w-full min-w-0">
+          <AppSidebar
+            navSection={navSection}
+            onNavigate={setNavSection}
+            collapsed={!sidebarOpen}
+            onCollapse={() => setSidebarOpen(false)}
+            onExpand={() => setSidebarOpen(true)}
+            isTerminal={theme.isTerminal}
+            themeName={theme.activeTheme.name}
+            health={gw.health}
+            approvalsCount={approvals.length}
+            approvals={approvals}
+            liveEvents={gw.liveEvents}
+            subagentTree={subagentTree}
+            activeRunsBySession={chatStream.activeRunsBySession}
+            projects={projects}
+            activeProjectId={activeProjectId}
+            sessions={ws.sessions}
+            activeSessionId={activeSession.id}
+            gatewaySessions={gatewaySessions}
+            onSelectProject={selectProject}
+            onSelectSession={(projectId, sessionId) => {
+              setActiveProjectId(projectId);
+              selectSession(sessionId);
+            }}
+            onNewSession={(projectId) => {
+              selectProject(projectId);
+              newSession(activeSession?.mode || 'vibe', { projectId });
+            }}
+            onForkSession={(sessionId) => {
+              const branchId = ws.forkSession(sessionId);
+              if (branchId) openSession(branchId);
+            }}
+            onRenameSession={ws.renameSession}
+            onDeleteSession={(id) => {
+              const next = ws.deleteSession(id, activeProjectId);
+              if (next) navigate(`/workspace/${next}`, { replace: true });
+            }}
+            onOpenGatewaySession={openGatewaySession}
+            onRenameGatewaySession={async (id, title) => {
+              await renameGatewaySession(config, id, title).catch(() => {});
+              queryClient.invalidateQueries({ queryKey: gwKey(config, 'gatewaySessions') });
+            }}
+            onDeleteGatewaySession={async (id) => {
+              await deleteGatewaySession(config, id).catch(() => {});
+              queryClient.invalidateQueries({ queryKey: gwKey(config, 'gatewaySessions') });
+            }}
+            onOpenProjectModal={openProjectModal}
+            onOpenThemeStudio={() => setThemeModalOpen(true)}
+            onToggleTerminalMode={theme.toggleTerminalMode}
+          />
+        </div>
+      </motion.aside>
       {sidebarOpen && (
         <ResizeHandle
           orientation="vertical"

@@ -5,13 +5,23 @@ import {
   ExternalLink,
   KeyRound,
   LogIn,
+  Pause,
+  Play,
   Plug,
   Search,
   Server,
+  Trash2,
   X,
 } from 'lucide-react';
 import { GatewayConfig, GatewayMcpServer } from '../../types/gateway';
-import { listMcpServers, listMcpServerTools, saveMcpServer, startMcpOAuth } from '../../lib/gateway';
+import {
+  deleteMcpServer,
+  listMcpServers,
+  listMcpServerTools,
+  saveMcpServer,
+  startMcpOAuth,
+  toggleMcpServer,
+} from '../../lib/gateway';
 import {
   MCP_CATALOG,
   MCP_CATEGORIES,
@@ -19,12 +29,16 @@ import {
   McpCategory,
 } from '../../lib/gateway/mcpCatalog';
 
+type AuthFilter = 'all' | 'installed' | 'link' | 'key' | 'local' | 'none';
+const CATALOG_PAGE_SIZE = 36;
+
 interface McpCatalogSectionProps {
   config: GatewayConfig;
   isConnected: boolean;
   installedServers: GatewayMcpServer[];
   onRefreshAll: () => Promise<void>;
   onNotice: (msg: string) => void;
+  onOpenInstalledTab?: () => void;
 }
 
 function PluginAvatar({ item }: { item: McpCatalogItem }) {
@@ -55,9 +69,12 @@ export const McpCatalogSection: React.FC<McpCatalogSectionProps> = ({
   installedServers,
   onRefreshAll,
   onNotice,
+  onOpenInstalledTab,
 }) => {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<McpCategory>('all');
+  const [authFilter, setAuthFilter] = useState<AuthFilter>('all');
+  const [visibleLimit, setVisibleLimit] = useState(CATALOG_PAGE_SIZE);
   const [activeItem, setActiveItem] = useState<McpCatalogItem | null>(null);
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
   const [manualToken, setManualToken] = useState('');
@@ -135,8 +152,14 @@ export const McpCatalogSection: React.FC<McpCatalogSectionProps> = ({
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return MCP_CATALOG.filter((item) => {
+    const list = MCP_CATALOG.filter((item) => {
       if (category !== 'all' && item.category !== category) return false;
+      const authKind = item.auth?.kind || 'none';
+      if (authFilter === 'installed') {
+        if (!installedByName.has(item.server.name.toLowerCase())) return false;
+      } else if (authFilter !== 'all' && authKind !== authFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         item.name.toLowerCase().includes(q) ||
@@ -145,7 +168,33 @@ export const McpCatalogSection: React.FC<McpCatalogSectionProps> = ({
         item.description.toLowerCase().includes(q)
       );
     });
-  }, [search, category]);
+    // Pin installed servers first when browsing without an active search query
+    if (!q && authFilter === 'all') {
+      return [...list].sort((a, b) => {
+        const ai = installedByName.has(a.server.name.toLowerCase()) ? 0 : 1;
+        const bi = installedByName.has(b.server.name.toLowerCase()) ? 0 : 1;
+        return ai - bi;
+      });
+    }
+    return list;
+  }, [search, category, authFilter, installedByName]);
+
+  useEffect(() => {
+    setVisibleLimit(CATALOG_PAGE_SIZE);
+  }, [search, category, authFilter]);
+
+  const visibleItems = useMemo(
+    () => (search.trim() ? filtered : filtered.slice(0, visibleLimit)),
+    [filtered, search, visibleLimit]
+  );
+
+  const catalogByServerName = useMemo(() => {
+    const map = new Map<string, McpCatalogItem>();
+    for (const item of MCP_CATALOG) {
+      map.set(item.server.name.toLowerCase(), item);
+    }
+    return map;
+  }, []);
 
   // Auto-close OAuth modal once the loopback callback saves or updates the MCP server.
   // Tracks the pre-OAuth `updated_at` so Reconfigure on an already-installed server (e.g. Cloudflare)
@@ -333,82 +382,274 @@ export const McpCatalogSection: React.FC<McpCatalogSectionProps> = ({
     }
   };
 
+  const activeInstalledServer = activeItem
+    ? installedByName.get(activeItem.server.name.toLowerCase()) || null
+    : null;
+
+  const handleToggleInstalledInModal = async () => {
+    if (!activeInstalledServer || !activeItem) return;
+    setBusy(true);
+    setModalError('');
+    try {
+      await toggleMcpServer(config, activeInstalledServer.name, !activeInstalledServer.enabled);
+      await onRefreshAll();
+      onNotice(
+        activeInstalledServer.enabled
+          ? `Paused ${activeItem.name} MCP server.`
+          : `Enabled ${activeItem.name} MCP server.`
+      );
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : 'Failed to update MCP server.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDisconnectInModal = async () => {
+    if (!activeInstalledServer || !activeItem) return;
+    setBusy(true);
+    setModalError('');
+    try {
+      await deleteMcpServer(config, activeInstalledServer.name);
+      setActiveItem(null);
+      await onRefreshAll();
+      onNotice(`Disconnected ${activeItem.name} MCP server.`);
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : 'Failed to disconnect MCP server.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
-      {/* Header + Search */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-semibold text-[var(--text-primary)] m-0">
-            MCP Marketplace ({MCP_CATALOG.length} integrations)
-          </h2>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5 m-0">
-            1-click install for remote OAuth 2.0 MCP servers (Linear, Notion, Stripe, Sentry, Supabase), API-key tools, and local apps (Figma Desktop).
-          </p>
+      {/* Connected Servers Quick Strip */}
+      {installedServers.length > 0 && (
+        <div className="p-3 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+              Connected Servers
+            </span>
+            {onOpenInstalledTab && (
+              <button
+                type="button"
+                onClick={onOpenInstalledTab}
+                className="text-[11px] font-mono text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors cursor-pointer"
+              >
+                Manage &amp; run tools →
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {installedServers.map((srv) => {
+              const probe = liveStatus[srv.name.toLowerCase()];
+              const catalogMatch = catalogByServerName.get(srv.name.toLowerCase());
+              const dotClass = !srv.enabled
+                ? 'bg-[var(--text-muted)]/50'
+                : probe?.state === 'connected'
+                ? 'bg-emerald-400'
+                : probe?.state === 'disconnected'
+                ? 'bg-amber-400'
+                : 'bg-emerald-400/60';
+              const statusText = !srv.enabled
+                ? 'paused'
+                : probe?.state === 'connected'
+                ? `${probe.toolCount ?? 0} tools`
+                : probe?.state === 'disconnected'
+                ? 'unreachable'
+                : 'ready';
+              return (
+                <button
+                  key={srv.name}
+                  type="button"
+                  onClick={() => {
+                    if (catalogMatch) {
+                      openInstallModal(catalogMatch);
+                    } else {
+                      onOpenInstalledTab?.();
+                    }
+                  }}
+                  title={srv.account_label ? `${srv.name} (${srv.account_label})` : srv.name}
+                  className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)] text-xs transition-colors cursor-pointer"
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotClass}`} />
+                  <span className="font-medium text-[var(--text-primary)]">
+                    {catalogMatch?.name || srv.name}
+                  </span>
+                  <span className="text-[10.5px] font-mono text-[var(--text-muted)] tabular-nums">
+                    {statusText}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+      )}
+
+      {/* Search + Auth Filter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="relative flex-1 min-w-[240px] max-w-md">
+          <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search 256 MCP apps (figma, linear, stripe...)"
-            className="pl-8 pr-3 py-1.5 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--border-strong)] w-64"
+            placeholder={`Search ${MCP_CATALOG.length} integrations (linear, figma, stripe, postgres...)`}
+            className="w-full pl-9 pr-8 py-2 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)] transition-colors"
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Clear MCP search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        {/* Auth / Status quick filter */}
+        <div className="inline-flex items-center gap-0.5 p-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] overflow-x-auto max-w-full">
+          {(
+            [
+              { id: 'all', label: 'All' },
+              { id: 'installed', label: `Installed (${installedServers.length})` },
+              { id: 'link', label: 'OAuth' },
+              { id: 'key', label: 'API Key' },
+              { id: 'local', label: 'Local' },
+              { id: 'none', label: 'No Auth' },
+            ] as const
+          ).map((f) => {
+            const active = authFilter === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setAuthFilter(f.id)}
+                className={`px-2.5 py-1 text-[11px] rounded-[calc(var(--radius-sm)-2px)] transition-colors cursor-pointer whitespace-nowrap ${
+                  active
+                    ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {f.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Category Pills */}
-      <div className="flex items-center gap-1.5 flex-wrap">
-        {MCP_CATEGORIES.map((cat) => (
-          <button
-            key={cat.id}
-            type="button"
-            onClick={() => setCategory(cat.id)}
-            className={`px-2.5 py-1 text-xs rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
-              category === cat.id
-                ? 'bg-[var(--bg-elevated)] border-[var(--border-strong)] text-[var(--text-primary)] font-medium'
-                : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            {cat.label}{' '}
-            <span className="font-mono text-[10px] opacity-70 tabular-nums">
-              {categoryCounts[cat.id] || 0}
-            </span>
-          </button>
-        ))}
+      {/* Category Underline Tabs */}
+      <div className="flex items-center gap-1 overflow-x-auto border-b border-[var(--border-subtle)] pb-px">
+        {MCP_CATEGORIES.map((cat) => {
+          const active = category === cat.id;
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => setCategory(cat.id)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-2 text-xs border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                active
+                  ? 'border-[var(--accent)] text-[var(--text-primary)] font-medium'
+                  : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <span>{cat.label}</span>
+              <span className="font-mono text-[10px] opacity-65 tabular-nums">
+                {categoryCounts[cat.id] || 0}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Grid of MCP Plugins */}
       {filtered.length === 0 ? (
-        <div className="p-8 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-center text-xs text-[var(--text-muted)]">
-          No MCP plugins match &ldquo;{search}&rdquo;.
+        <div className="p-8 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-center space-y-2">
+          <div className="text-xs text-[var(--text-muted)]">
+            No MCP integrations match
+            {search ? ` “${search}”` : ''}
+            {authFilter !== 'all' ? ` in ${authFilter}` : ''}.
+          </div>
+          {(search || authFilter !== 'all' || category !== 'all') && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setAuthFilter('all');
+                setCategory('all');
+              }}
+              className="text-xs text-[var(--accent)] hover:underline cursor-pointer"
+            >
+              Reset filters
+            </button>
+          )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {filtered.map((item) => {
-            const installedSrv = installedByName.get(item.server.name.toLowerCase());
-            const isInstalled = Boolean(installedSrv);
-            const authKind = item.auth?.kind || 'none';
-            return (
-              <div
-                key={item.slug}
-                className={`p-3.5 rounded-[var(--radius-base)] border bg-[var(--bg-surface)] flex flex-col justify-between gap-3 ${
-                  isInstalled ? 'border-emerald-500/35' : 'border-[var(--border-subtle)]'
-                }`}
-              >
-                <div className="space-y-1.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {visibleItems.map((item) => {
+              const installedSrv = installedByName.get(item.server.name.toLowerCase());
+              const isInstalled = Boolean(installedSrv);
+              const authKind = item.auth?.kind || 'none';
+              const probe = liveStatus[item.server.name.toLowerCase()];
+
+              const authLabel =
+                authKind === 'link'
+                  ? 'OAuth 2.0'
+                  : authKind === 'key'
+                  ? 'API Key'
+                  : authKind === 'local'
+                  ? 'Local App'
+                  : 'No Auth';
+
+              return (
+                <div
+                  key={item.slug}
+                  className={`p-4 rounded-[var(--radius-base)] border bg-[var(--bg-surface)] flex flex-col justify-between gap-3 transition-colors ${
+                    isInstalled
+                      ? 'border-emerald-500/35 hover:border-emerald-500/55'
+                      : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
+                  }`}
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-start gap-2.5 min-w-0">
                       <div className="w-8 h-8 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
                         <PluginAvatar item={item} />
                       </div>
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold text-[var(--text-primary)] truncate">
-                          {item.name}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                            {item.name}
+                          </div>
+                          {isInstalled && (
+                            <span
+                              className={`w-2 h-2 rounded-full shrink-0 ${
+                                installedSrv && !installedSrv.enabled
+                                  ? 'bg-[var(--text-muted)]/50'
+                                  : probe?.state === 'disconnected'
+                                  ? 'bg-amber-400'
+                                  : 'bg-emerald-400'
+                              }`}
+                              title={
+                                installedSrv && !installedSrv.enabled
+                                  ? 'Paused'
+                                  : probe?.state === 'connected'
+                                  ? `Connected (${probe.toolCount ?? 0} tools)`
+                                  : probe?.state === 'disconnected'
+                                  ? probe.error || 'Disconnected'
+                                  : 'Installed'
+                              }
+                            />
+                          )}
                         </div>
                         <div className="text-[11px] text-[var(--text-muted)] truncate">
                           {installedSrv?.account_label ? (
-                            <span className="font-mono text-emerald-400/90" title={`Connected as ${installedSrv.account_label}`}>
+                            <span
+                              className="font-mono text-emerald-400/90"
+                              title={`Connected as ${installedSrv.account_label}`}
+                            >
                               {installedSrv.account_label}
                             </span>
                           ) : (
@@ -417,88 +658,84 @@ export const McpCatalogSection: React.FC<McpCatalogSectionProps> = ({
                         </div>
                       </div>
                     </div>
-                    {isInstalled ? (
-                      (() => {
-                        const probe = liveStatus[item.server.name.toLowerCase()];
-                        if (installedSrv && !installedSrv.enabled) {
-                          return (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] text-[var(--text-muted)] shrink-0">
-                              Paused
-                            </span>
-                          );
-                        }
-                        if (probe?.state === 'connected') {
-                          return (
-                            <span
-                              title={`Live MCP connection verified (${probe.toolCount ?? 0} tools)`}
-                              className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 shrink-0"
-                            >
-                              <CheckCircle2 className="w-3 h-3" />
-                              Connected · {probe.toolCount ?? 0} tools
-                            </span>
-                          );
-                        }
-                        if (probe?.state === 'disconnected') {
-                          return (
-                            <span
-                              title={probe.error || 'Server configured but unreachable'}
-                              className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 shrink-0"
-                            >
-                              <AlertTriangle className="w-3 h-3" />
-                              Disconnected
-                            </span>
-                          );
-                        }
-                        return (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300/80 shrink-0">
-                            <CheckCircle2 className="w-3 h-3" />
+
+                    <p className="text-xs text-[var(--text-secondary)] line-clamp-2 m-0 leading-relaxed">
+                      {item.description}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[var(--border-subtle)]/60">
+                    {/* Unboxed status or auth/transport metadata */}
+                    <div className="text-[11px] font-mono text-[var(--text-muted)] truncate tabular-nums">
+                      {isInstalled ? (
+                        installedSrv && !installedSrv.enabled ? (
+                          <span>Paused</span>
+                        ) : probe?.state === 'connected' ? (
+                          <span className="inline-flex items-center gap-1 text-emerald-400">
+                            <CheckCircle2 className="w-3 h-3 shrink-0" />
+                            <span>Connected · {probe.toolCount ?? 0} tools</span>
+                          </span>
+                        ) : probe?.state === 'disconnected' ? (
+                          <span
+                            title={probe.error || 'Server configured but unreachable'}
+                            className="inline-flex items-center gap-1 text-amber-300"
+                          >
+                            <AlertTriangle className="w-3 h-3 shrink-0" />
+                            <span>Disconnected</span>
+                          </span>
+                        ) : (
+                          <span className="text-emerald-300/80">
                             {probe?.state === 'checking' ? 'Checking...' : 'Installed'}
                           </span>
-                        );
-                      })()
-                    ) : (
-                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] text-[var(--text-muted)] shrink-0">
-                        {authKind === 'link'
-                          ? 'OAuth'
-                          : authKind === 'key'
-                          ? 'API Key'
-                          : authKind === 'local'
-                          ? 'Local App'
-                          : item.server.transport}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-[var(--text-secondary)] line-clamp-2 m-0 leading-relaxed">
-                    {item.description}
-                  </p>
-                </div>
+                        )
+                      ) : (
+                        <span>
+                          {authLabel} · {item.server.transport}
+                        </span>
+                      )}
+                    </div>
 
-                <div className="flex items-center justify-between gap-2 pt-1 border-t border-[var(--border-subtle)]/60">
-                  <span className="text-[10px] font-mono text-[var(--text-muted)] truncate">
-                    {item.server.name}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => openInstallModal(item)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-[var(--radius-sm)] border transition-colors cursor-pointer shrink-0 ${
-                      isInstalled
-                        ? 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                        : 'border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:border-[var(--accent)]'
-                    }`}
-                  >
-                    {authKind === 'link' ? (
-                      <LogIn className="w-3 h-3" />
-                    ) : authKind === 'key' ? (
-                      <KeyRound className="w-3 h-3" />
-                    ) : (
-                      <Plug className="w-3 h-3" />
-                    )}
-                    <span>{isInstalled ? 'Reconfigure' : authKind === 'link' ? 'Sign In' : 'Connect'}</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => openInstallModal(item)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-[var(--radius-sm)] border transition-colors cursor-pointer shrink-0 ${
+                        isInstalled
+                          ? 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                          : 'border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)]'
+                      }`}
+                    >
+                      {authKind === 'link' ? (
+                        <LogIn className="w-3 h-3" />
+                      ) : authKind === 'key' ? (
+                        <KeyRound className="w-3 h-3" />
+                      ) : (
+                        <Plug className="w-3 h-3" />
+                      )}
+                      <span>
+                        {isInstalled ? 'Manage' : authKind === 'link' ? 'Sign In' : 'Connect'}
+                      </span>
+                    </button>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+
+          {/* Pagination footer */}
+          <div className="flex items-center justify-between pt-1 text-[11px] font-mono text-[var(--text-muted)] tabular-nums">
+            <span>
+              Showing {visibleItems.length} of {filtered.length} integrations
+            </span>
+            {!search.trim() && visibleItems.length < filtered.length && (
+              <button
+                type="button"
+                onClick={() => setVisibleLimit((n) => n + CATALOG_PAGE_SIZE)}
+                className="px-3 py-1.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+              >
+                Show {Math.min(CATALOG_PAGE_SIZE, filtered.length - visibleItems.length)} more
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -688,6 +925,44 @@ export const McpCatalogSection: React.FC<McpCatalogSectionProps> = ({
 
               {modalError && (
                 <div className="text-red-400 font-mono text-[11px] break-words">{modalError}</div>
+              )}
+
+              {activeInstalledServer && (
+                <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2">
+                  <div className="text-[11px] font-mono text-[var(--text-muted)] truncate">
+                    {activeInstalledServer.account_label ||
+                      (activeInstalledServer.enabled ? 'Currently enabled' : 'Currently paused')}
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleToggleInstalledInModal()}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer disabled:opacity-40"
+                    >
+                      {activeInstalledServer.enabled ? (
+                        <>
+                          <Pause className="w-3 h-3" />
+                          <span>Pause</span>
+                        </>
+                      ) : (
+                        <>
+                          <Play className="w-3 h-3" />
+                          <span>Enable</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleDisconnectInModal()}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] rounded-[var(--radius-sm)] border border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20 cursor-pointer disabled:opacity-40"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>Disconnect</span>
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
           </div>

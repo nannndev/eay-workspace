@@ -138,4 +138,24 @@ describe('Composer', () => {
       expect(screen.getByText('/review')).toBeTruthy();
     });
   });
+
+  it('defaults to Clean mode with Tools popover and switches cleanly to Pro mode and back', async () => {
+    localStorage.removeItem('eay_composer_bar_mode');
+    stubGatewayData();
+    renderWithGateway(<ComposerHarness />);
+
+    const toolsBtn = screen.getByRole('button', { name: 'Composer tools and settings' });
+    expect(toolsBtn.textContent).toContain('Tools');
+    expect(screen.queryByRole('button', { name: 'Inspect request payload' })).toBeNull();
+
+    await userEvent.click(toolsBtn);
+    await userEvent.click(screen.getByRole('button', { name: 'High' }));
+    expect(toolsBtn.textContent).toContain('Think High');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Pro' }));
+    expect(screen.getByRole('button', { name: 'Inspect request payload' })).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Switch to Clean composer bar' }));
+    expect(screen.getByRole('button', { name: 'Composer tools and settings' })).toBeTruthy();
+  });
 });

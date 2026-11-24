@@ -211,9 +211,9 @@ export const SkillsMarketplaceBrowser: React.FC<SkillsMarketplaceBrowserProps> =
         </div>
       </div>
 
-      {/* Topics quick pills */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)] mr-0.5">
+      {/* Topics quick filter */}
+      <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+        <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)] mr-1 shrink-0">
           Topics
         </span>
         {MARKETPLACE_TOPICS.map((cat) => {
@@ -224,10 +224,10 @@ export const SkillsMarketplaceBrowser: React.FC<SkillsMarketplaceBrowserProps> =
               type="button"
               disabled={!isConnected}
               onClick={() => onSelectTopic(active ? '' : cat.query)}
-              className={`px-2 py-0.5 text-[11px] rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
+              className={`px-2 py-1 text-[11px] rounded-[var(--radius-sm)] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 active
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
               }`}
             >
               {cat.label}
@@ -294,9 +294,14 @@ export const SkillsMarketplaceBrowser: React.FC<SkillsMarketplaceBrowserProps> =
                           </td>
                           <td className="px-3 py-2.5 min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-semibold font-mono text-[var(--text-primary)]">
+                              <button
+                                type="button"
+                                disabled={!isConnected || !isGitHubRepo || isFetching}
+                                onClick={() => onPreviewItem(item)}
+                                className="font-semibold font-mono text-[var(--text-primary)] hover:text-[var(--accent)] transition-colors cursor-pointer disabled:cursor-default text-left"
+                              >
                                 {item.name}
-                              </span>
+                              </button>
                               <span className="text-[11px] font-mono text-[var(--text-muted)] truncate max-w-[200px]">
                                 {item.source}
                               </span>
@@ -309,8 +314,8 @@ export const SkillsMarketplaceBrowser: React.FC<SkillsMarketplaceBrowserProps> =
                                 </span>
                               )}
                               {isInstalled && (
-                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-mono text-emerald-300">
-                                  <Check className="w-2.5 h-2.5" />
+                                <span className="inline-flex items-center gap-0.5 text-[10.5px] font-mono text-emerald-400">
+                                  <Check className="w-3 h-3" />
                                   installed
                                 </span>
                               )}
@@ -403,9 +408,14 @@ export const SkillsMarketplaceBrowser: React.FC<SkillsMarketplaceBrowserProps> =
                     <div className="space-y-1.5 min-w-0">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-xs font-semibold font-mono text-[var(--text-primary)] truncate">
+                          <button
+                            type="button"
+                            disabled={!isConnected || !isGitHubRepo || isFetching}
+                            onClick={() => onPreviewItem(item)}
+                            className="text-xs font-semibold font-mono text-[var(--text-primary)] hover:text-[var(--accent)] truncate transition-colors cursor-pointer disabled:cursor-default text-left"
+                          >
                             +{item.name}
-                          </span>
+                          </button>
                           {item.isOfficial && (
                             <BadgeCheck
                               className="w-3.5 h-3.5 text-sky-400 shrink-0"
@@ -414,15 +424,15 @@ export const SkillsMarketplaceBrowser: React.FC<SkillsMarketplaceBrowserProps> =
                           )}
                         </div>
                         {isInstalled && (
-                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-mono text-emerald-300 shrink-0">
-                            <Check className="w-2.5 h-2.5" />
+                          <span className="inline-flex items-center gap-0.5 text-[10.5px] font-mono text-emerald-400 shrink-0">
+                            <Check className="w-3 h-3" />
                             installed
                           </span>
                         )}
                       </div>
 
                       {stats?.description ? (
-                        <p className="text-[11px] text-[var(--text-secondary)] line-clamp-2 m-0 leading-relaxed">
+                        <p className="text-xs text-[var(--text-secondary)] line-clamp-2 m-0 leading-relaxed">
                           {stats.description}
                         </p>
                       ) : (
@@ -431,63 +441,73 @@ export const SkillsMarketplaceBrowser: React.FC<SkillsMarketplaceBrowserProps> =
                         </p>
                       )}
 
-                      {/* Rich GitHub & Marketplace Stats Row */}
-                      <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono text-[var(--text-muted)] pt-0.5">
+                      {/* Unboxed GitHub & Marketplace Metadata Line */}
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-mono text-[var(--text-muted)] pt-0.5 tabular-nums">
                         {isGitHubRepo ? (
                           <a
                             href={stats?.github_url || `https://github.com/${item.source}`}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
+                            className="inline-flex items-center gap-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
                             title={`Open github.com/${item.source}`}
                           >
-                            <GitHubMark className="w-2.5 h-2.5 shrink-0" />
-                            <span className="truncate max-w-[140px]">{item.source}</span>
+                            <GitHubMark className="w-3 h-3 shrink-0" />
+                            <span className="truncate max-w-[150px]">{item.source}</span>
                           </a>
                         ) : (
-                          <span className="px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
-                            {item.source}
-                          </span>
+                          <span className="truncate max-w-[150px]">{item.source}</span>
                         )}
 
                         {stats && stats.stars > 0 && (
-                          <span
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/25 text-amber-300 tabular-nums"
-                            title={`${stats.stars.toLocaleString()} GitHub stars`}
-                          >
-                            <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
-                            <span>{formatCompact(stats.stars)}</span>
-                          </span>
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span
+                              className="inline-flex items-center gap-1 text-amber-300"
+                              title={`${stats.stars.toLocaleString()} GitHub stars`}
+                            >
+                              <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
+                              <span>{formatCompact(stats.stars)}</span>
+                            </span>
+                          </>
                         )}
 
                         {stats && stats.forks > 0 && (
-                          <span
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-secondary)] tabular-nums"
-                            title={`${stats.forks.toLocaleString()} GitHub forks`}
-                          >
-                            <GitFork className="w-2.5 h-2.5" />
-                            <span>{formatCompact(stats.forks)}</span>
-                          </span>
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span
+                              className="inline-flex items-center gap-1 text-[var(--text-secondary)]"
+                              title={`${stats.forks.toLocaleString()} GitHub forks`}
+                            >
+                              <GitFork className="w-2.5 h-2.5" />
+                              <span>{formatCompact(stats.forks)}</span>
+                            </span>
+                          </>
                         )}
 
                         {item.installs ? (
-                          <span
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-secondary)] tabular-nums"
-                            title={`${item.installs.toLocaleString()} installs on skills.sh`}
-                          >
-                            <Download className="w-2.5 h-2.5" />
-                            <span>{formatCompact(item.installs)}</span>
-                          </span>
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span
+                              className="inline-flex items-center gap-1 text-[var(--text-secondary)]"
+                              title={`${item.installs.toLocaleString()} installs on skills.sh`}
+                            >
+                              <Download className="w-2.5 h-2.5" />
+                              <span>{formatCompact(item.installs)}</span>
+                            </span>
+                          </>
                         ) : null}
 
                         {updatedAgo && (
-                          <span
-                            className="inline-flex items-center gap-1 text-[var(--text-muted)] tabular-nums"
-                            title={`Last pushed ${stats?.pushed_at}`}
-                          >
-                            <Clock className="w-2.5 h-2.5" />
-                            <span>{updatedAgo}</span>
-                          </span>
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span
+                              className="inline-flex items-center gap-1"
+                              title={`Last pushed ${stats?.pushed_at}`}
+                            >
+                              <Clock className="w-2.5 h-2.5" />
+                              <span>{updatedAgo}</span>
+                            </span>
+                          </>
                         )}
                       </div>
                     </div>

@@ -89,7 +89,7 @@ export const SkillRightDrawer: React.FC<SkillRightDrawerProps> = ({
           className="lg:col-span-5 lg:sticky lg:top-6 lg:self-start"
         >
           {previewingMarket ? (
-            <div className="p-5 rounded-[var(--radius-base)] border border-[var(--accent)]/60 bg-[var(--bg-surface)] shadow-xl space-y-4">
+            <div className="p-5 rounded-[var(--radius-base)] border border-[var(--border-strong)] bg-[var(--bg-surface)] space-y-4">
               <div className="flex items-start justify-between gap-2 pb-3 border-b border-[var(--border-subtle)]">
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-[var(--accent)]">
@@ -106,7 +106,7 @@ export const SkillRightDrawer: React.FC<SkillRightDrawerProps> = ({
                         previewingMarket.item.repo_stats?.description}
                     </div>
                   )}
-                  <div className="flex flex-wrap items-center gap-2 mt-2 text-[10px] font-mono text-[var(--text-muted)]">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-2 text-[10.5px] font-mono text-[var(--text-muted)] tabular-nums">
                     <a
                       href={
                         previewingMarket.detail?.github_url ||
@@ -122,23 +122,31 @@ export const SkillRightDrawer: React.FC<SkillRightDrawerProps> = ({
                     </a>
                     {previewingMarket.item.repo_stats &&
                       previewingMarket.item.repo_stats.stars > 0 && (
-                        <span className="inline-flex items-center gap-0.5 text-amber-300 tabular-nums">
-                          <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
-                          {formatCompact(previewingMarket.item.repo_stats.stars)}
-                        </span>
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="inline-flex items-center gap-0.5 text-amber-300">
+                            <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
+                            {formatCompact(previewingMarket.item.repo_stats.stars)}
+                          </span>
+                        </>
                       )}
                     {previewingMarket.item.repo_stats &&
                       previewingMarket.item.repo_stats.forks > 0 && (
-                        <span className="inline-flex items-center gap-0.5 tabular-nums">
-                          <GitFork className="w-2.5 h-2.5" />
-                          {formatCompact(previewingMarket.item.repo_stats.forks)}
-                        </span>
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="inline-flex items-center gap-0.5">
+                            <GitFork className="w-2.5 h-2.5" />
+                            {formatCompact(previewingMarket.item.repo_stats.forks)}
+                          </span>
+                        </>
                       )}
                     {previewingMarket.detail && (
                       <>
+                        <span aria-hidden="true">·</span>
                         <span>
                           ~{estimateTokens(previewingMarket.detail.prompt).toLocaleString()} tok
                         </span>
+                        <span aria-hidden="true">·</span>
                         <a
                           href={previewingMarket.detail.source_url}
                           target="_blank"

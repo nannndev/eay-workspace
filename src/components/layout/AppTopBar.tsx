@@ -1,5 +1,4 @@
 import React from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   Command,
   Copy,
@@ -14,7 +13,6 @@ import {
 } from 'lucide-react';
 import { NavSection } from '../../types/gateway';
 import { AppearancePreferences, ThemeTransitionPattern, WorkspaceTheme } from '../../types/theme';
-import { EayLogo } from '../ui/EayLogo';
 import { ThemeSwitcherDropdown } from '../theme/ThemeSwitcherDropdown';
 import { useContextMenu } from '../ui/ContextMenuProvider';
 
@@ -156,28 +154,6 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
     >
       {/* Breadcrumb */}
       <div className="flex items-center gap-2.5 min-w-0">
-        <AnimatePresence initial={false}>
-          {!props.sidebarOpen && (
-            <motion.div
-              key="sidebar-open-btn"
-              initial={{ opacity: 0, scale: 0.85, x: -6 }}
-              animate={{ opacity: 1, scale: 1, x: 0 }}
-              exit={{ opacity: 0, scale: 0.85, x: -6 }}
-              transition={{ duration: 0.16 }}
-              className="flex items-center gap-2 shrink-0"
-            >
-              <button
-                type="button"
-                onClick={props.onOpenSidebar}
-                title="Expand sidebar (Cmd+B)"
-                className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors shrink-0"
-              >
-                <PanelLeftOpen className="w-4 h-4" />
-              </button>
-              <EayLogo size={20} terminal={props.isTerminal} />
-            </motion.div>
-          )}
-        </AnimatePresence>
         <div className="flex items-center gap-2 text-sm min-w-0">
           {props.projectName && (
             <>

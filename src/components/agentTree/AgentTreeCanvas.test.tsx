@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AgentTreeCanvas } from './AgentTreeCanvas';
 import { GatewaySubagentRun } from '../../types/gateway';
@@ -61,5 +61,37 @@ describe('AgentTreeCanvas', () => {
     fireEvent.pointerMove(canvas, { clientX: 140, clientY: 130 });
     fireEvent.pointerUp(canvas);
     expect(screen.getAllByText(/researcher/i).length).toBeGreaterThan(0);
+  });
+
+  it('prevents browser page zoom on Ctrl+wheel / trackpad pinch and zooms only the canvas', () => {
+    const { container } = render(
+      <AgentTreeCanvas {...props} subagentTree={[run({ id: 'r1', role: 'researcher' })]} />
+    );
+    const canvas = container.querySelector('.cursor-grab') as HTMLElement;
+    expect(canvas).toBeTruthy();
+
+    const zoomReadout = () =>
+      Number(screen.getByTitle(/Reset zoom to 100%/i).textContent?.replace('%', ''));
+    const beforeZoom = zoomReadout();
+
+    const pinchIn = new WheelEvent('wheel', {
+      deltaY: -40,
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    let notCancelled = true;
+    act(() => {
+      notCancelled = canvas.dispatchEvent(pinchIn);
+    });
+
+    // Non-passive listener must call preventDefault() so the browser UI never zooms
+    expect(notCancelled).toBe(false);
+    expect(pinchIn.defaultPrevented).toBe(true);
+    expect(zoomReadout()).toBeGreaterThan(beforeZoom);
+
+    // Keyboard '0' resets canvas zoom to 100%
+    fireEvent.keyDown(window, { key: '0' });
+    expect(zoomReadout()).toBe(100);
   });
 });

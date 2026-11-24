@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import {
   ArrowDownUp,
   ArrowLeftRight,
@@ -20,11 +20,12 @@ interface CanvasHudAndMinimapProps {
   inspectorOpen: boolean;
   hasCollapsedBranches: boolean;
   onZoomDelta: (delta: number) => void;
+  onResetZoom: () => void;
   onFitToView: () => void;
   onFocusSelected: (nodeId: string) => void;
   onToggleCollapseAll: () => void;
   onToggleOrientation: () => void;
-  onPanToWorldPoint: (worldX: number, worldY: number) => void;
+  onPanToWorldPoint: (worldX: number, worldY: number, dragging?: boolean) => void;
 }
 
 const MINIMAP_W = 168;
@@ -39,12 +40,14 @@ export const CanvasHudAndMinimap: React.FC<CanvasHudAndMinimapProps> = ({
   inspectorOpen,
   hasCollapsedBranches,
   onZoomDelta,
+  onResetZoom,
   onFitToView,
   onFocusSelected,
   onToggleCollapseAll,
   onToggleOrientation,
   onPanToWorldPoint,
 }) => {
+  const minimapDraggingRef = useRef(false);
   const miniScale = Math.min(
     (MINIMAP_W - 12) / Math.max(1, layout.bounds.width),
     (MINIMAP_H - 12) / Math.max(1, layout.bounds.height)
@@ -52,13 +55,16 @@ export const CanvasHudAndMinimap: React.FC<CanvasHudAndMinimapProps> = ({
   const miniOffsetX = (MINIMAP_W - layout.bounds.width * miniScale) / 2;
   const miniOffsetY = (MINIMAP_H - layout.bounds.height * miniScale) / 2;
 
-  const handleMinimapClick = (e: React.MouseEvent<SVGSVGElement>) => {
+  const panFromMinimapEvent = (
+    e: React.PointerEvent<SVGSVGElement>,
+    dragging: boolean
+  ) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const mx = e.clientX - rect.left - miniOffsetX;
     const my = e.clientY - rect.top - miniOffsetY;
     const worldX = mx / Math.max(0.001, miniScale);
     const worldY = my / Math.max(0.001, miniScale);
-    onPanToWorldPoint(worldX, worldY);
+    onPanToWorldPoint(worldX, worldY, dragging);
   };
 
   return (
@@ -73,15 +79,16 @@ export const CanvasHudAndMinimap: React.FC<CanvasHudAndMinimapProps> = ({
           <button
             type="button"
             onClick={() => onZoomDelta(-0.14)}
-            title="Zoom out"
+            title="Zoom out (-)"
+            aria-label="Zoom out"
             className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
           >
             <Minus className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
-            onClick={onFitToView}
-            title="Reset zoom to fit view"
+            onClick={onResetZoom}
+            title="Reset zoom to 100% (0)"
             className="px-2 py-1 text-[11px] font-mono tabular-nums text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] rounded-[var(--radius-sm)] cursor-pointer"
           >
             {Math.round(camera.zoom * 100)}%
@@ -89,7 +96,8 @@ export const CanvasHudAndMinimap: React.FC<CanvasHudAndMinimapProps> = ({
           <button
             type="button"
             onClick={() => onZoomDelta(0.14)}
-            title="Zoom in"
+            title="Zoom in (+)"
+            aria-label="Zoom in"
             className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -98,7 +106,8 @@ export const CanvasHudAndMinimap: React.FC<CanvasHudAndMinimapProps> = ({
           <button
             type="button"
             onClick={onFitToView}
-            title="Fit tree to view (or double-click canvas)"
+            title="Fit tree to view (F or double-click canvas)"
+            aria-label="Fit tree to view"
             className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
           >
             <Maximize2 className="w-3.5 h-3.5" />
@@ -152,9 +161,26 @@ export const CanvasHudAndMinimap: React.FC<CanvasHudAndMinimapProps> = ({
           <svg
             width={MINIMAP_W}
             height={MINIMAP_H}
-            onClick={handleMinimapClick}
-            className="cursor-pointer block"
-            aria-label="Tree minimap — click to pan"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              minimapDraggingRef.current = true;
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+              panFromMinimapEvent(e, false);
+            }}
+            onPointerMove={(e) => {
+              if (!minimapDraggingRef.current) return;
+              e.stopPropagation();
+              panFromMinimapEvent(e, true);
+            }}
+            onPointerUp={(e) => {
+              minimapDraggingRef.current = false;
+              e.currentTarget.releasePointerCapture?.(e.pointerId);
+            }}
+            onPointerCancel={() => {
+              minimapDraggingRef.current = false;
+            }}
+            className="cursor-pointer block touch-none"
+            aria-label="Tree minimap — click or drag to pan"
           >
             {layout.edges.map((edge) => (
               <line

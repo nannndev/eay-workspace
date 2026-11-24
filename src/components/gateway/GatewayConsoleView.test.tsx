@@ -26,7 +26,6 @@ describe('GatewayConsoleView', () => {
     ['connection', /Daemon Connection/],
     ['providers', /DeepSeek/],
     ['keys', /ci-key/],
-    ['mcp', /^demo$/],
     ['projects', /Demo Project/],
   ])('renders the %s tab with gateway data', async (tab, text) => {
     renderTab(tab);
@@ -41,6 +40,5 @@ describe('GatewayConsoleView', () => {
   it('shows list counts in the tab bar', async () => {
     renderTab('connection');
     expect(await screen.findByRole('button', { name: 'Virtual Keys (1)' })).toBeTruthy();
-    expect(await screen.findByRole('button', { name: 'MCP (1)' })).toBeTruthy();
   });
 });

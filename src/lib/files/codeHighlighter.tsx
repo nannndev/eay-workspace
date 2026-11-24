@@ -674,7 +674,7 @@ function highlightSearchInText(
     nodes.push(
       <mark
         key={`${keyPrefix}_m${matchIdx++}`}
-        className={`text-inherit rounded-[2px] px-[1px] ${
+        className={`text-inherit rounded-[2px] ${
           isActiveLine
             ? 'bg-[var(--editor-find-active-bg)]'
             : 'bg-[var(--editor-find-bg)]'

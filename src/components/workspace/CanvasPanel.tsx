@@ -8,7 +8,6 @@ import {
   FileDiff,
   FilePlus2,
   FileText,
-  Pencil,
   RotateCcw,
   SendHorizontal,
   Trash2,
@@ -18,8 +17,9 @@ import {
 } from 'lucide-react';
 import { CanvasArtifact, CanvasArtifactKind, WorkspaceMode } from '../../types/gateway';
 import { DiffViewer } from '../files/DiffViewer';
+import { EditorCursorPosition, FileCodeViewer } from '../files/FileCodeViewer';
 import { FileRichPreview } from '../files/FileRichPreview';
-import { FilePreviewKind, detectLanguage, renderHighlightedLine } from '../../lib/files/codeHighlighter';
+import { FilePreviewKind, detectLanguage } from '../../lib/files/codeHighlighter';
 import { computeLineDiff, getDiffStats } from '../../lib/files/diffEngine';
 import { getFileMimeType, isBinaryPreviewFile, renderFileIcon } from '../../lib/files/fileIcons';
 import { CustomSelect } from '../ui/CustomSelect';
@@ -69,10 +69,10 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
   onSendArtifactToPrompt,
   onClose,
 }) => {
-  const [viewMode, setViewMode] = useState<'read' | 'edit' | 'diff' | 'preview'>('read');
+  const [viewMode, setViewMode] = useState<'code' | 'diff' | 'preview'>('code');
   const [wrap, setWrap] = useState(false);
   const [copied, setCopied] = useState(false);
-  const gutterRef = useRef<HTMLDivElement>(null);
+  const [cursorPos, setCursorPos] = useState<EditorCursorPosition>({ line: 1, col: 1 });
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const lastAutoSwitchedIdRef = useRef<string | null>(null);
 
@@ -155,9 +155,9 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
     if (isBinaryArtifact && viewMode !== 'preview') {
       setViewMode('preview');
     } else if (viewMode === 'preview' && !canLivePreview) {
-      setViewMode('read');
+      setViewMode('code');
     } else if (viewMode === 'diff' && !hasChanges) {
-      setViewMode('read');
+      setViewMode('code');
     }
   }, [active, effectivePreviewKind, isBinaryArtifact, canLivePreview, viewMode, hasChanges]);
 
@@ -193,7 +193,7 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
         content,
         mimeType,
       });
-      setViewMode(lang.previewKind !== 'none' ? 'preview' : 'read');
+      setViewMode(lang.previewKind !== 'none' ? 'preview' : 'code');
     }
     e.target.value = '';
   };
@@ -234,7 +234,7 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
 </html>`,
       });
     }
-    setViewMode('edit');
+    setViewMode('code');
   };
 
   const handleCopy = () => {
@@ -446,7 +446,7 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
             </div>
 
             <div className="flex items-center gap-1 shrink-0 flex-wrap">
-              {/* View Switcher: Preview | Code | Edit | Diff */}
+              {/* View Switcher: Preview | Code | Diff */}
               <div className="flex items-center gap-0.5 p-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
                 {canLivePreview && (
                   <button
@@ -463,32 +463,18 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
                   </button>
                 )}
                 {!isBinaryArtifact && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('read')}
-                      className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-[var(--radius-sm)] transition-colors whitespace-nowrap ${
-                        viewMode === 'read'
-                          ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
-                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                      }`}
-                    >
-                      <Code2 className="w-3 h-3" />
-                      <span>Code</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('edit')}
-                      className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-[var(--radius-sm)] transition-colors whitespace-nowrap ${
-                        viewMode === 'edit'
-                          ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
-                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                      }`}
-                    >
-                      <Pencil className="w-3 h-3" />
-                      <span>Edit</span>
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('code')}
+                    className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-[var(--radius-sm)] transition-colors whitespace-nowrap ${
+                      viewMode === 'code'
+                        ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <Code2 className="w-3 h-3" />
+                    <span>Code</span>
+                  </button>
                 )}
                 {hasChanges && !isBinaryArtifact && (
                   <button
@@ -520,7 +506,7 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
                 </button>
               )}
 
-              {viewMode === 'read' && !isBinaryArtifact && (
+              {viewMode === 'code' && !isBinaryArtifact && (
                 <button
                   type="button"
                   onClick={() => setWrap((v) => !v)}
@@ -587,7 +573,7 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
                 dataUrl={active.dataUrl}
                 mimeType={active.mimeType}
                 previewKind={effectivePreviewKind}
-                onOpenCode={!isBinaryArtifact ? () => setViewMode('read') : undefined}
+                onOpenCode={!isBinaryArtifact ? () => setViewMode('code') : undefined}
               />
             ) : viewMode === 'diff' && hasChanges ? (
               <DiffViewer
@@ -597,82 +583,17 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
                 after={active.content}
                 compact
               />
-            ) : viewMode === 'edit' && !isBinaryArtifact ? (
-              <div className="flex-1 flex min-h-0 overflow-hidden font-mono text-[12.5px] leading-[1.65]">
-                <div
-                  ref={gutterRef}
-                  aria-hidden="true"
-                  className="w-11 shrink-0 py-3 pr-2.5 text-right text-[11px] text-[var(--text-muted)] select-none tabular-nums border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]/50 overflow-hidden"
-                >
-                  {lines.map((_, idx) => (
-                    <div key={idx} className="leading-[1.65]">
-                      {idx + 1}
-                    </div>
-                  ))}
-                </div>
-                <textarea
-                  value={active.content}
-                  onChange={(e) => onUpdateArtifact(active.id, { content: e.target.value })}
-                  onScroll={(e) => {
-                    if (gutterRef.current) gutterRef.current.scrollTop = e.currentTarget.scrollTop;
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Tab') {
-                      e.preventDefault();
-                      const el = e.currentTarget;
-                      const start = el.selectionStart;
-                      const end = el.selectionEnd;
-                      const next =
-                        active.content.slice(0, start) + '  ' + active.content.slice(end);
-                      onUpdateArtifact(active.id, { content: next });
-                      requestAnimationFrame(() => {
-                        el.selectionStart = el.selectionEnd = start + 2;
-                      });
-                    }
-                  }}
-                  spellCheck={active.kind === 'markdown'}
-                  className="flex-1 h-full resize-none py-3 px-3.5 bg-transparent text-[var(--text-primary)] outline-none leading-[1.65] whitespace-pre overflow-auto"
-                />
-              </div>
             ) : (
-              /* Highlighted IDE Read View */
-              <div className="flex-1 min-h-0 overflow-auto py-2 font-mono text-[12.5px] leading-[1.65]">
-                <div className={wrap ? 'w-full' : 'min-w-max w-full'}>
-                  {lines.map((line, idx) => {
-                    const lineNo = idx + 1;
-                    const changeKind = lineChangeMap.get(lineNo);
-                    return (
-                      <div
-                        key={idx}
-                        className="flex items-stretch hover:bg-[var(--editor-line-highlight)]"
-                      >
-                        <span className="relative w-11 shrink-0 pr-2.5 pl-1.5 text-right text-[11px] text-[var(--text-muted)] select-none tabular-nums border-r border-[var(--border-subtle)]/60">
-                          {changeKind && (
-                            <span
-                              aria-hidden="true"
-                              style={{
-                                backgroundColor:
-                                  changeKind === 'add'
-                                    ? 'var(--diff-add-text)'
-                                    : '#f59e0b',
-                              }}
-                              className="absolute right-0 top-0 bottom-0 w-[2px]"
-                            />
-                          )}
-                          {lineNo}
-                        </span>
-                        <span
-                          className={`flex-1 pl-3.5 pr-4 text-[var(--text-primary)] ${
-                            wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre'
-                          }`}
-                        >
-                          {renderHighlightedLine(line, langInfo.id)}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+              <FileCodeViewer
+                draftContent={active.content}
+                lines={lines}
+                langId={langInfo.id}
+                wrap={wrap}
+                lineChangeMap={lineChangeMap}
+                ariaLabel={`Edit ${active.title}`}
+                onUpdateDraft={(next) => onUpdateArtifact(active.id, { content: next })}
+                onCursorChange={setCursorPos}
+              />
             )}
           </div>
 
@@ -684,7 +605,17 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
                 ? ` · ${active.mimeType || 'Binary asset'}`
                 : ` · ${lines.length} lines · ${active.content.length} chars${hasChanges ? ' · edited' : ''}`}
             </span>
-            <span className="shrink-0">{langInfo.label}</span>
+            <span className="shrink-0 flex items-center gap-2">
+              {!isBinaryArtifact && viewMode === 'code' && (
+                <>
+                  <span>
+                    Ln {cursorPos.line}, Col {cursorPos.col}
+                  </span>
+                  <span>·</span>
+                </>
+              )}
+              <span>{langInfo.label}</span>
+            </span>
           </div>
         </>
       )}

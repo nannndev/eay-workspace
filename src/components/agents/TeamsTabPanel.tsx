@@ -431,7 +431,7 @@ export const TeamsTabPanel: React.FC<TeamsTabPanelProps> = ({
                         }
                       }}
                       options={[
-                        { value: '', label: 'No project (global)' },
+                        { value: '', label: 'Global (all projects)' },
                         ...projects.map((p) => ({
                           value: p.id,
                           label: p.name,

@@ -35,11 +35,14 @@ import {
   SessionStatusInfo,
 } from './sidebarStatus';
 import { SidebarProjectGroup, SidebarProjectGroupItem } from './SidebarProjectGroup';
+import { SidebarMiniRail } from './SidebarMiniRail';
 
 interface AppSidebarProps {
   navSection: NavSection;
   onNavigate: (section: NavSection) => void;
+  collapsed?: boolean;
   onCollapse: () => void;
+  onExpand?: () => void;
   isTerminal: boolean;
   themeName: string;
   health: GatewayHealth;
@@ -214,11 +217,41 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
     })),
     {
       id: null,
-      name: 'No project',
+      name: 'General',
       project: null,
       isHidden: false,
     },
   ];
+
+  if (props.collapsed) {
+    return (
+      <SidebarMiniRail
+        navItems={NAV_ITEMS}
+        navSection={navSection}
+        onNavigate={props.onNavigate}
+        onExpand={props.onExpand}
+        isTerminal={props.isTerminal}
+        themeName={props.themeName}
+        health={health}
+        approvalsCount={props.approvalsCount}
+        groups={groups}
+        activeProjectId={activeProjectId}
+        sessions={props.sessions}
+        activeSessionId={props.activeSessionId}
+        gatewaySessions={props.gatewaySessions}
+        source={source}
+        onToggleSource={() => setSource((s) => (s === 'local' ? 'gateway' : 'local'))}
+        sessionStatusMap={sessionStatusMap}
+        onSelectProject={props.onSelectProject}
+        onSelectSession={props.onSelectSession}
+        onNewSession={props.onNewSession}
+        onOpenGatewaySession={props.onOpenGatewaySession}
+        onOpenProjectModal={props.onOpenProjectModal}
+        onOpenThemeStudio={props.onOpenThemeStudio}
+        onToggleTerminalMode={props.onToggleTerminalMode}
+      />
+    );
+  }
 
   return (
     <div className="w-full h-full min-w-0 flex flex-col">

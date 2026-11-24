@@ -98,11 +98,29 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
   const [inspectorTab, setInspectorTab] = useState<'overview' | 'trace'>('overview');
 
   // Pan & Zoom camera state
+  const MIN_ZOOM = 0.25;
+  const MAX_ZOOM = 2.2;
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [viewportSize, setViewportSize] = useState({ w: 1000, h: 640 });
   const [camera, setCamera] = useState({ x: 0, y: 0, zoom: 0.92 });
   const [isDragging, setIsDragging] = useState(false);
+  const [isInteracting, setIsInteracting] = useState(false);
+  const wheelIdleTimerRef = useRef<number | null>(null);
+  const pointerInsideRef = useRef(false);
+  const didDragRef = useRef(false);
   const dragOriginRef = useRef<{ x: number; y: number; camX: number; camY: number } | null>(null);
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchStateRef = useRef<{
+    dist: number;
+    midX: number;
+    midY: number;
+    zoom: number;
+    camX: number;
+    camY: number;
+  } | null>(null);
+  const gestureStartZoomRef = useRef<number>(0.92);
+  const cameraRef = useRef(camera);
+  cameraRef.current = camera;
 
   // Simulation preview toggle + play/pause stepper
   const [simulationActive, setSimulationActive] = useState<boolean>(() => !isConnected);
@@ -236,6 +254,151 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
     }
   }, []);
 
+  const zoomAroundPoint = useCallback(
+    (nextZoomRaw: number, clientOffsetX: number, clientOffsetY: number) => {
+      setCamera((prev) => {
+        const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number(nextZoomRaw.toFixed(4))));
+        const ratio = nextZoom / prev.zoom;
+        return {
+          zoom: nextZoom,
+          x: clientOffsetX - (clientOffsetX - prev.x) * ratio,
+          y: clientOffsetY - (clientOffsetY - prev.y) * ratio,
+        };
+      });
+    },
+    []
+  );
+
+  const zoomByCenter = useCallback(
+    (factorOrAbsolute: { factor?: number; absolute?: number }) => {
+      const el = viewportRef.current;
+      const vw = el?.clientWidth || viewportSize.w;
+      const vh = el?.clientHeight || viewportSize.h;
+      const cx = (vw - (inspectorOpen ? 160 : 0)) / 2;
+      const cy = vh / 2;
+      setIsInteracting(false);
+      setCamera((prev) => {
+        const target =
+          factorOrAbsolute.absolute !== undefined
+            ? factorOrAbsolute.absolute
+            : prev.zoom * (factorOrAbsolute.factor ?? 1);
+        const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number(target.toFixed(4))));
+        const ratio = nextZoom / prev.zoom;
+        return {
+          zoom: nextZoom,
+          x: cx - (cx - prev.x) * ratio,
+          y: cy - (cy - prev.y) * ratio,
+        };
+      });
+    },
+    [inspectorOpen, viewportSize.h, viewportSize.w]
+  );
+
+  // Non-passive native wheel & Safari gesture interception so pinch/Ctrl+scroll
+  // zooms ONLY the Agent Tree canvas and never zooms the whole browser UI.
+  useEffect(() => {
+    if (viewMode !== 'graph') return;
+    const el = viewportRef.current;
+    if (!el) return;
+
+    const markLiveInteraction = () => {
+      setIsInteracting(true);
+      if (wheelIdleTimerRef.current !== null) {
+        window.clearTimeout(wheelIdleTimerRef.current);
+      }
+      wheelIdleTimerRef.current = window.setTimeout(() => {
+        setIsInteracting(false);
+        wheelIdleTimerRef.current = null;
+      }, 140);
+    };
+
+    const onNativeWheel = (e: WheelEvent) => {
+      // Allow scrollable overlays inside the viewport if any exist in the future,
+      // otherwise always capture wheel/pinch events for the canvas.
+      e.preventDefault();
+      e.stopPropagation();
+      markLiveInteraction();
+
+      const unitMultiplier =
+        e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+      const dx = e.deltaX * unitMultiplier;
+      const dy = e.deltaY * unitMultiplier;
+
+      const rect = el.getBoundingClientRect();
+      const cursorX = e.clientX - rect.left;
+      const cursorY = e.clientY - rect.top;
+
+      // Trackpad pinch (browsers set ctrlKey=true) or explicit Ctrl/Cmd + wheel -> smooth zoom
+      if (e.ctrlKey || e.metaKey) {
+        const clamped = Math.max(-120, Math.min(120, dy));
+        const factor = Math.exp(-clamped * 0.01);
+        zoomAroundPoint(cameraRef.current.zoom * factor, cursorX, cursorY);
+        return;
+      }
+
+      // Trackpad 2-finger pan (horizontal/diagonal movement) -> pan smoothly
+      if (Math.abs(dx) > 0) {
+        setCamera((prev) => ({
+          ...prev,
+          x: prev.x - dx,
+          y: prev.y - dy,
+        }));
+        return;
+      }
+
+      // Pure vertical mouse wheel / scroll -> smooth cursor-anchored zoom
+      const clamped = Math.max(-180, Math.min(180, dy));
+      const factor = Math.exp(-clamped * 0.0022);
+      zoomAroundPoint(cameraRef.current.zoom * factor, cursorX, cursorY);
+    };
+
+    type SafariGestureEvent = Event & {
+      scale?: number;
+      clientX?: number;
+      clientY?: number;
+    };
+
+    const onGestureStart = (ev: Event) => {
+      const e = ev as SafariGestureEvent;
+      e.preventDefault();
+      gestureStartZoomRef.current = cameraRef.current.zoom;
+      markLiveInteraction();
+    };
+
+    const onGestureChange = (ev: Event) => {
+      const e = ev as SafariGestureEvent;
+      e.preventDefault();
+      markLiveInteraction();
+      const scale = typeof e.scale === 'number' && Number.isFinite(e.scale) ? e.scale : 1;
+      const rect = el.getBoundingClientRect();
+      const cursorX =
+        typeof e.clientX === 'number' ? e.clientX - rect.left : rect.width / 2;
+      const cursorY =
+        typeof e.clientY === 'number' ? e.clientY - rect.top : rect.height / 2;
+      zoomAroundPoint(gestureStartZoomRef.current * scale, cursorX, cursorY);
+    };
+
+    const onGestureEnd = (ev: Event) => {
+      ev.preventDefault();
+    };
+
+    el.addEventListener('wheel', onNativeWheel, { passive: false });
+    el.addEventListener('gesturestart', onGestureStart, { passive: false });
+    el.addEventListener('gesturechange', onGestureChange, { passive: false });
+    el.addEventListener('gestureend', onGestureEnd, { passive: false });
+
+    return () => {
+      el.removeEventListener('wheel', onNativeWheel);
+      el.removeEventListener('gesturestart', onGestureStart);
+      el.removeEventListener('gesturechange', onGestureChange);
+      el.removeEventListener('gestureend', onGestureEnd);
+      if (wheelIdleTimerRef.current !== null) {
+        window.clearTimeout(wheelIdleTimerRef.current);
+        wheelIdleTimerRef.current = null;
+      }
+    };
+  }, [viewMode, zoomAroundPoint]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -244,11 +407,41 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
           setInspectorOpen(false);
           setSelectedNodeId(null);
         }
+        return;
+      }
+
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+      if (isTyping || viewMode !== 'graph') return;
+
+      // Capture Cmd/Ctrl + (+/-/0) while pointer is over canvas so browser zoom doesn't hijack it,
+      // and support single-key +, -, 0, F shortcuts.
+      const isMod = e.ctrlKey || e.metaKey;
+      if (isMod && !pointerInsideRef.current) return;
+
+      if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        zoomByCenter({ factor: 1.18 });
+      } else if (e.key === '-' || e.key === '_') {
+        e.preventDefault();
+        zoomByCenter({ factor: 1 / 1.18 });
+      } else if (e.key === '0') {
+        e.preventDefault();
+        zoomByCenter({ absolute: 1 });
+      } else if (!isMod && (e.key === 'f' || e.key === 'F')) {
+        e.preventDefault();
+        setIsInteracting(false);
+        fitToView();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [quickSpawnOpen, inspectorOpen]);
+  }, [quickSpawnOpen, inspectorOpen, viewMode, zoomByCenter, fitToView]);
 
   const focusNode = useCallback(
     (nodeId: string) => {
@@ -480,47 +673,94 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('[data-node-card="true"]')) return;
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    // Start 2-finger touch pinch if two pointers are down
+    if (activePointersRef.current.size === 2) {
+      const pts = Array.from(activePointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+      const rect = viewportRef.current?.getBoundingClientRect();
+      const midX = (pts[0].x + pts[1].x) / 2 - (rect?.left ?? 0);
+      const midY = (pts[0].y + pts[1].y) / 2 - (rect?.top ?? 0);
+      pinchStateRef.current = {
+        dist,
+        midX,
+        midY,
+        zoom: cameraRef.current.zoom,
+        camX: cameraRef.current.x,
+        camY: cameraRef.current.y,
+      };
+      dragOriginRef.current = null;
+      setIsDragging(true);
+      setIsInteracting(true);
+      didDragRef.current = true;
+      return;
+    }
+
+    didDragRef.current = false;
     setIsDragging(true);
+    setIsInteracting(true);
     dragOriginRef.current = {
       x: e.clientX,
       y: e.clientY,
-      camX: camera.x,
-      camY: camera.y,
+      camX: cameraRef.current.x,
+      camY: cameraRef.current.y,
     };
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    // Handle 2-finger touch pinch zoom + pan
+    if (activePointersRef.current.size === 2 && pinchStateRef.current) {
+      const pts = Array.from(activePointersRef.current.values());
+      const nextDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+      const rect = viewportRef.current?.getBoundingClientRect();
+      const nextMidX = (pts[0].x + pts[1].x) / 2 - (rect?.left ?? 0);
+      const nextMidY = (pts[0].y + pts[1].y) / 2 - (rect?.top ?? 0);
+      const start = pinchStateRef.current;
+      const nextZoom = Math.max(
+        MIN_ZOOM,
+        Math.min(MAX_ZOOM, Number((start.zoom * (nextDist / start.dist)).toFixed(4)))
+      );
+      const ratio = nextZoom / start.zoom;
+      const nextX = nextMidX - (start.midX - start.camX) * ratio;
+      const nextY = nextMidY - (start.midY - start.camY) * ratio;
+      if (Number.isFinite(nextX) && Number.isFinite(nextY)) {
+        setCamera({ zoom: nextZoom, x: nextX, y: nextY });
+      }
+      return;
+    }
+
     const origin = dragOriginRef.current;
     if (!isDragging || !origin || typeof origin.camX !== 'number') return;
-    const nextX = origin.camX + (e.clientX - origin.x);
-    const nextY = origin.camY + (e.clientY - origin.y);
+    const dx = e.clientX - origin.x;
+    const dy = e.clientY - origin.y;
+    if (Math.hypot(dx, dy) > 4) {
+      didDragRef.current = true;
+    }
+    const nextX = origin.camX + dx;
+    const nextY = origin.camY + dy;
     if (!Number.isFinite(nextX) || !Number.isFinite(nextY)) return;
     setCamera((prev) => ({ ...prev, x: nextX, y: nextY }));
   };
 
-  const handlePointerUp = () => {
-    setIsDragging(false);
-    dragOriginRef.current = null;
-  };
-
-  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    const el = viewportRef.current;
-    if (!el) return;
-    e.preventDefault();
-    const rect = el.getBoundingClientRect();
-    const cursorX = e.clientX - rect.left;
-    const cursorY = e.clientY - rect.top;
-    const factor = e.deltaY < 0 ? 1.09 : 0.91;
-
-    setCamera((prev) => {
-      const nextZoom = Math.max(0.35, Math.min(1.75, Number((prev.zoom * factor).toFixed(3))));
-      const ratio = nextZoom / prev.zoom;
-      return {
-        zoom: nextZoom,
-        x: cursorX - (cursorX - prev.x) * ratio,
-        y: cursorY - (cursorY - prev.y) * ratio,
-      };
-    });
+  const handlePointerUp = (e?: React.PointerEvent<HTMLDivElement>) => {
+    if (e) {
+      activePointersRef.current.delete(e.pointerId);
+    } else {
+      activePointersRef.current.clear();
+    }
+    if (activePointersRef.current.size < 2) {
+      pinchStateRef.current = null;
+    }
+    if (activePointersRef.current.size === 0) {
+      setIsDragging(false);
+      setIsInteracting(false);
+      dragOriginRef.current = null;
+    }
   };
 
   return (
@@ -588,28 +828,38 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
         {viewMode === 'graph' ? (
           <div
             ref={viewportRef}
+            onPointerEnter={() => {
+              pointerInsideRef.current = true;
+            }}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
-            onPointerLeave={handlePointerUp}
-            onWheel={handleWheel}
+            onPointerLeave={(e) => {
+              pointerInsideRef.current = false;
+              handlePointerUp(e);
+            }}
             onDoubleClick={(e) => {
               if ((e.target as HTMLElement).closest('[data-node-card="true"]')) return;
+              setIsInteracting(false);
               fitToView();
             }}
             onClick={() => {
+              if (didDragRef.current) {
+                didDragRef.current = false;
+                return;
+              }
               setSelectedNodeId(null);
               setInspectorOpen(false);
             }}
-            className={`relative flex-1 h-full overflow-hidden select-none ${
+            className={`relative flex-1 h-full overflow-hidden select-none touch-none overscroll-none ${
               isDragging ? 'cursor-grabbing' : 'cursor-grab'
             }`}
             style={{
               backgroundColor: 'var(--bg-canvas)',
               backgroundImage:
                 'radial-gradient(circle, var(--border-strong) 1px, transparent 1px)',
-              backgroundSize: `${Math.round(24 * camera.zoom)}px ${Math.round(24 * camera.zoom)}px`,
+              backgroundSize: `${Math.max(10, Math.round(24 * camera.zoom))}px ${Math.max(10, Math.round(24 * camera.zoom))}px`,
               backgroundPosition: `${camera.x}px ${camera.y}px`,
             }}
           >
@@ -719,12 +969,15 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
 
             {/* Transformed Graph Stage */}
             <div
-              className="absolute top-0 left-0 origin-top-left"
+              className="absolute top-0 left-0 origin-top-left will-change-transform"
               style={{
                 width: layout.bounds.width,
                 height: layout.bounds.height,
                 transform: `translate3d(${camera.x}px, ${camera.y}px, 0) scale(${camera.zoom})`,
-                transition: isDragging ? 'none' : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
+                transition:
+                  isDragging || isInteracting
+                    ? 'none'
+                    : 'transform 200ms cubic-bezier(0.16, 1, 0.3, 1)',
               }}
             >
               <TreeEdgesLayer
@@ -764,24 +1017,26 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
               inspectorOpen={inspectorOpen}
               hasCollapsedBranches={collapsedIds.size > 0}
               onZoomDelta={(delta) =>
-                setCamera((c) => ({
-                  ...c,
-                  zoom: Math.max(0.35, Math.min(1.75, Number((c.zoom + delta).toFixed(2)))),
-                }))
+                zoomByCenter({ factor: delta > 0 ? 1.18 : 1 / 1.18 })
               }
-              onFitToView={fitToView}
+              onResetZoom={() => zoomByCenter({ absolute: 1 })}
+              onFitToView={() => {
+                setIsInteracting(false);
+                fitToView();
+              }}
               onFocusSelected={focusNode}
               onToggleCollapseAll={handleToggleCollapseAll}
               onToggleOrientation={() =>
                 setOrientation((o) => (o === 'vertical' ? 'horizontal' : 'vertical'))
               }
-              onPanToWorldPoint={(worldX, worldY) =>
+              onPanToWorldPoint={(worldX, worldY, draggingMinimap) => {
+                setIsInteracting(Boolean(draggingMinimap));
                 setCamera((prev) => ({
                   ...prev,
                   x: viewportSize.w / 2 - worldX * prev.zoom,
                   y: viewportSize.h / 2 - worldY * prev.zoom,
-                }))
-              }
+                }));
+              }}
             />
           </div>
         ) : (

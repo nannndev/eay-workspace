@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Play, Server, Trash2, Wrench } from 'lucide-react';
+import { Play, Plus, Server, Store, Trash2, Wrench } from 'lucide-react';
 import { GatewayMcpCallResult } from '../../types/gateway';
 import {
   callMcpTool,
@@ -15,11 +15,19 @@ import { CustomSelect } from '../ui/CustomSelect';
 import { McpCatalogSection } from './McpCatalogSection';
 import { MCP_CATALOG } from '../../lib/gateway/mcpCatalog';
 
-/** Gateway → MCP tab: 256-plugin MCP marketplace + register/import custom MCP servers & direct tool runner. */
-export const McpPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ onNotice: setNotice }) => {
+interface McpPanelProps {
+  onNotice: (msg: string) => void;
+  defaultTab?: 'catalog' | 'installed';
+}
+
+/** MCP panel: 256-plugin MCP marketplace + register/import custom MCP servers & direct tool runner. */
+export const McpPanel: React.FC<McpPanelProps> = ({
+  onNotice: setNotice,
+  defaultTab = 'installed',
+}) => {
   const { config, isConnected, refresh: onRefreshAll } = useGateway();
   const { data: mcpServers = [] } = useMcpServers();
-  const [subTab, setSubTab] = useState<'catalog' | 'installed'>('catalog');
+  const [subTab, setSubTab] = useState<'catalog' | 'installed'>(defaultTab);
   // MCP form & Direct Tool Runner state
   const [mcpName, setMcpName] = useState('');
   const [mcpTransport, setMcpTransport] = useState<'http' | 'stdio'>('http');
@@ -115,31 +123,50 @@ export const McpPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ onNoti
   return (
     <div className="space-y-5">
       {/* Sub-tabs: Marketplace Catalog vs Installed & Custom */}
-      <div className="flex items-center gap-1.5 border-b border-[var(--border-subtle)] pb-3">
-        <button
-          type="button"
-          onClick={() => setSubTab('catalog')}
-          className={`px-3 py-1.5 text-xs rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
-            subTab === 'catalog'
-              ? 'bg-[var(--bg-elevated)] border-[var(--border-strong)] text-[var(--text-primary)] font-medium'
-              : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-          }`}
-        >
-          MCP Catalog{' '}
-          <span className="font-mono text-[10px] opacity-70 tabular-nums">{MCP_CATALOG.length}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setSubTab('installed')}
-          className={`px-3 py-1.5 text-xs rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
-            subTab === 'installed'
-              ? 'bg-[var(--bg-elevated)] border-[var(--border-strong)] text-[var(--text-primary)] font-medium'
-              : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-          }`}
-        >
-          Installed &amp; Custom{' '}
-          <span className="font-mono text-[10px] opacity-70 tabular-nums">{mcpServers.length}</span>
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex items-center gap-1 p-1 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+          <button
+            type="button"
+            onClick={() => setSubTab('catalog')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] transition-colors cursor-pointer whitespace-nowrap ${
+              subTab === 'catalog'
+                ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <Store className="w-3.5 h-3.5 text-[var(--accent)]" />
+            <span>Catalog</span>
+            <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+              {MCP_CATALOG.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('installed')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] transition-colors cursor-pointer whitespace-nowrap ${
+              subTab === 'installed'
+                ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <Server className="w-3.5 h-3.5 text-[var(--accent)]" />
+            <span>Installed &amp; Custom</span>
+            <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+              {mcpServers.length}
+            </span>
+          </button>
+        </div>
+
+        {subTab === 'catalog' && (
+          <button
+            type="button"
+            onClick={() => setSubTab('installed')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Custom Server / JSON</span>
+          </button>
+        )}
       </div>
 
       {subTab === 'catalog' ? (
@@ -149,43 +176,62 @@ export const McpPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ onNoti
           installedServers={mcpServers}
           onRefreshAll={onRefreshAll}
           onNotice={setNotice}
+          onOpenInstalledTab={() => setSubTab('installed')}
         />
       ) : (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 space-y-3">
           {mcpServers.length === 0 ? (
-            <div className="p-8 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-center">
-              <Server className="w-6 h-6 text-[var(--text-muted)] mx-auto mb-2" />
-              <div className="text-sm font-medium text-[var(--text-primary)]">
-                No external MCP servers configured
+            <div className="p-8 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-center space-y-3">
+              <Server className="w-6 h-6 text-[var(--text-muted)] mx-auto" />
+              <div>
+                <div className="text-sm font-medium text-[var(--text-primary)]">
+                  No external MCP servers configured
+                </div>
+                <p className="text-xs text-[var(--text-muted)] mt-1">
+                  Register local stdio or remote Streamable HTTP MCP servers, or pick from the 1-click catalog.
+                </p>
               </div>
-              <p className="text-xs text-[var(--text-muted)] mt-1">
-                Register local stdio or remote Streamable HTTP MCP servers to expose tools via x-eay-mcp.
-              </p>
+              <button
+                type="button"
+                onClick={() => setSubTab('catalog')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 cursor-pointer"
+              >
+                <Store className="w-3.5 h-3.5" />
+                <span>Browse {MCP_CATALOG.length} MCP Integrations</span>
+              </button>
             </div>
           ) : (
             mcpServers.map((srv) => (
               <div
                 key={srv.name}
-                className="p-4 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2.5"
+                className="p-4 rounded-[var(--radius-base)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] bg-[var(--bg-surface)] space-y-2.5 transition-colors"
               >
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
+                      <span
+                        className={`w-2 h-2 rounded-full shrink-0 ${
+                          srv.enabled ? 'bg-emerald-400' : 'bg-[var(--text-muted)]/50'
+                        }`}
+                      />
                       <span className="text-sm font-semibold font-mono text-[var(--text-primary)]">
                         {srv.name}
                       </span>
                       {srv.account_label && (
-                        <span className="text-[10.5px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 truncate max-w-[260px]">
-                          {srv.account_label}
-                        </span>
+                        <>
+                          <span className="text-[var(--text-muted)] text-xs" aria-hidden="true">·</span>
+                          <span className="text-[11px] font-mono text-emerald-400 truncate max-w-[260px]">
+                            {srv.account_label}
+                          </span>
+                        </>
                       )}
                     </div>
-                    <div className="text-xs font-mono text-[var(--text-muted)] truncate">
+                    <div className="text-xs font-mono text-[var(--text-muted)] truncate mt-0.5 pl-4">
                       {srv.transport} · {srv.url || `${srv.command} ${(srv.args || []).join(' ')}`}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
                       onClick={async () => {
@@ -206,10 +252,12 @@ export const McpPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ onNoti
                           setNotice(err instanceof Error ? err.message : 'Failed to list tools.');
                         }
                       }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
                     >
                       <Wrench className="w-3 h-3" />
-                      <span>Tools</span>
+                      <span>
+                        Tools{mcpToolsMap[srv.name] ? ` (${mcpToolsMap[srv.name].length})` : ''}
+                      </span>
                     </button>
                     <button
                       type="button"
@@ -217,7 +265,11 @@ export const McpPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ onNoti
                         await toggleMcpServer(config, srv.name, !srv.enabled);
                         await onRefreshAll();
                       }}
-                      className="px-2.5 py-1 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      className={`px-2.5 py-1 text-xs rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
+                        srv.enabled
+                          ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
                     >
                       {srv.enabled ? 'Enabled' : 'Paused'}
                     </button>
@@ -228,7 +280,7 @@ export const McpPanel: React.FC<{ onNotice: (msg: string) => void }> = ({ onNoti
                         await onRefreshAll();
                       }}
                       aria-label={`Delete MCP server ${srv.name}`}
-                      className="p-1 text-[var(--text-muted)] hover:text-red-400"
+                      className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-red-400 hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

@@ -38,6 +38,7 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
 }) => {
   const [leftTab, setLeftTab] = useState<'installed' | 'marketplace'>('installed');
   const [installedSearch, setInstalledSearch] = useState('');
+  const [installedStatusFilter, setInstalledStatusFilter] = useState<'all' | 'enabled' | 'paused'>('all');
   const [expandedSkillName, setExpandedSkillName] = useState<string | null>(null);
 
   // Editor state (collapsed by default — opens on "+ New Skill", "Edit", "Import SKILL.md", or "Customize")
@@ -77,14 +78,17 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
 
   const filteredInstalled = useMemo(() => {
     const q = installedSearch.trim().toLowerCase();
-    if (!q) return skills;
-    return skills.filter(
-      (sk) =>
+    return skills.filter((sk) => {
+      if (installedStatusFilter === 'enabled' && !sk.enabled) return false;
+      if (installedStatusFilter === 'paused' && sk.enabled) return false;
+      if (!q) return true;
+      return (
         sk.name.toLowerCase().includes(q) ||
         (sk.description || '').toLowerCase().includes(q) ||
         sk.prompt.toLowerCase().includes(q)
-    );
-  }, [skills, installedSearch]);
+      );
+    });
+  }, [skills, installedSearch, installedStatusFilter]);
 
   const runMarketplaceSearch = useCallback(
     async (
@@ -325,26 +329,30 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
             <button
               type="button"
               onClick={() => setLeftTab('installed')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] transition-colors cursor-pointer whitespace-nowrap ${
                 leftTab === 'installed'
                   ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" />
-              <span>Installed ({skills.length})</span>
+              <span>Installed</span>
+              <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+                {skills.length}
+              </span>
             </button>
             <button
               type="button"
               onClick={() => setLeftTab('marketplace')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] transition-colors cursor-pointer whitespace-nowrap ${
                 leftTab === 'marketplace'
                   ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <Store className="w-3.5 h-3.5 text-[var(--accent)]" />
-              <span>Marketplace (skills.sh)</span>
+              <span>Marketplace</span>
+              <span className="font-mono text-[10px] text-[var(--text-muted)]">skills.sh</span>
             </button>
           </div>
 
@@ -388,6 +396,8 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
             filteredInstalled={filteredInstalled}
             installedSearch={installedSearch}
             onInstalledSearchChange={setInstalledSearch}
+            statusFilter={installedStatusFilter}
+            onStatusFilterChange={setInstalledStatusFilter}
             expandedSkillName={expandedSkillName}
             onToggleExpand={setExpandedSkillName}
             editingSkillName={editingSkillName}

@@ -13,7 +13,7 @@ import { CSVPreview, isSupportedCsvFile } from './CSVPreview';
 import { ImagePreview, isSupportedImageFile } from './ImagePreview';
 import { MarkdownPreview, isSupportedMarkdownFile } from './MarkdownPreview';
 import { FileEditorToolbar, SaveNotice } from './FileEditorToolbar';
-import { FileCodeViewer } from './FileCodeViewer';
+import { EditorCursorPosition, FileCodeViewer } from './FileCodeViewer';
 
 interface FileEditorViewProps {
   activeFile: OpenEditorFile;
@@ -92,7 +92,7 @@ export const FileEditorView: React.FC<FileEditorViewProps> = ({
   onOpenInCanvas,
   onSendToChat,
 }) => {
-  const [editing, setEditing] = useState(false);
+  const [cursorPos, setCursorPos] = useState<EditorCursorPosition>({ line: 1, col: 1 });
   const [wrap, setWrap] = useState(false);
   const [showChangesRail, setShowChangesRail] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
@@ -125,7 +125,7 @@ export const FileEditorView: React.FC<FileEditorViewProps> = ({
   useEffect(() => {
     setSelectedLines(null);
     setSaveNotice(null);
-    setEditing(false);
+    setCursorPos({ line: 1, col: 1 });
   }, [activeFile.path]);
 
   useEffect(() => {
@@ -210,7 +210,7 @@ export const FileEditorView: React.FC<FileEditorViewProps> = ({
         e.preventDefault();
         setFindOpen(true);
         requestAnimationFrame(() => findInputRef.current?.focus());
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && editing && !isBinary) {
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && viewMode === 'code' && !isBinary) {
         e.preventDefault();
         void handleSave();
       } else if (e.altKey && e.key.toLowerCase() === 'z' && viewMode === 'code') {
@@ -221,7 +221,7 @@ export const FileEditorView: React.FC<FileEditorViewProps> = ({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewMode, editing, isBinary, activeFile.path, activeFile.draftContent]);
+  }, [viewMode, isBinary, activeFile.path, activeFile.draftContent]);
 
   const handleLineClick = (lineNo: number, shiftKey: boolean) => {
     if (shiftKey && selectedLines) {
@@ -318,16 +318,11 @@ export const FileEditorView: React.FC<FileEditorViewProps> = ({
         showChangesRail={showChangesRail}
         onToggleChangesRail={() => setShowChangesRail((v) => !v)}
         viewMode={viewMode}
-        onSelectViewMode={(mode) => {
-          if (mode !== 'code') setEditing(false);
-          onViewModeChange(mode);
-        }}
+        onSelectViewMode={onViewModeChange}
         canPreview={canPreview}
         isBinary={isBinary}
         hasAnyDiff={hasAnyDiff}
         diffStats={diffStats}
-        editing={editing}
-        onToggleEditing={() => setEditing((v) => !v)}
         isDirty={isDirty}
         onRevertDraft={() => onRevertDraft(activeFile.path)}
         canSave={Boolean(onSaveFile)}
@@ -493,7 +488,6 @@ export const FileEditorView: React.FC<FileEditorViewProps> = ({
             />
           ) : (
             <FileCodeViewer
-              editing={editing}
               draftContent={activeFile.draftContent}
               lines={lines}
               langId={langInfo.id}
@@ -504,8 +498,10 @@ export const FileEditorView: React.FC<FileEditorViewProps> = ({
               matchLines={matchLines}
               activeMatchIdx={activeMatchIdx}
               codeScrollRef={codeScrollRef}
+              ariaLabel={`Edit ${fileName}`}
               onUpdateDraft={(next) => onUpdateDraft(activeFile.path, next)}
               onLineClick={handleLineClick}
+              onCursorChange={setCursorPos}
             />
           )}
         </div>
@@ -538,6 +534,14 @@ export const FileEditorView: React.FC<FileEditorViewProps> = ({
           )}
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          {!isBinary && viewMode === 'code' && (
+            <>
+              <span>
+                Ln {cursorPos.line}, Col {cursorPos.col}
+              </span>
+              <span>·</span>
+            </>
+          )}
           <span>{langInfo.label}</span>
           <span>·</span>
           <span>{isBinary ? activeFile.mimeType || 'Binary' : 'UTF-8'}</span>
