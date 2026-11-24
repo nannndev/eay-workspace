@@ -8,8 +8,10 @@ import {
   MessageSquare,
   Palette,
   PanelLeftClose,
+  Plug,
   Search,
   Server,
+  Sparkles,
   Terminal,
   X,
 } from 'lucide-react';
@@ -69,6 +71,8 @@ const NAV_ITEMS = [
   { id: 'workspace', label: 'Workspace', icon: MessageSquare, iconColor: 'var(--icon-workspace)' },
   { id: 'agents', label: 'Agents & Teams', icon: Bot, iconColor: 'var(--icon-agents)' },
   { id: 'activity', label: 'Agent Tree', icon: Activity, iconColor: 'var(--icon-tree)' },
+  { id: 'skills', label: 'Skills', icon: Sparkles, iconColor: 'var(--accent)' },
+  { id: 'mcp', label: 'MCP', icon: Plug, iconColor: 'var(--icon-gateway)' },
   { id: 'gateway', label: 'Gateway & Routing', icon: Server, iconColor: 'var(--icon-gateway)' },
 ] as const;
 

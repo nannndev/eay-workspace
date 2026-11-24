@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   ExternalLink,
   KeyRound,
@@ -10,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { GatewayConfig, GatewayMcpServer } from '../../types/gateway';
-import { listMcpServers, saveMcpServer, startMcpOAuth } from '../../lib/gateway';
+import { listMcpServers, listMcpServerTools, saveMcpServer, startMcpOAuth } from '../../lib/gateway';
 import {
   MCP_CATALOG,
   MCP_CATEGORIES,
@@ -72,6 +73,57 @@ export const McpCatalogSection: React.FC<McpCatalogSectionProps> = ({
     }
     return map;
   }, [installedServers]);
+
+  // Live probe of installed MCP servers so UI distinguishes `Connected (N tools)` vs `Disconnected`.
+  const [liveStatus, setLiveStatus] = useState<
+    Record<string, { state: 'checking' | 'connected' | 'disconnected'; toolCount?: number; error?: string }>
+  >({});
+
+  const installedKey = useMemo(
+    () => installedServers.map((s) => `${s.name}:${s.updated_at ?? 0}:${s.enabled}`).join('|'),
+    [installedServers]
+  );
+
+  useEffect(() => {
+    if (!isConnected || installedServers.length === 0) return;
+    let cancelled = false;
+    const enabledSrvs = installedServers.filter((s) => s.enabled);
+    setLiveStatus((prev) => {
+      const next = { ...prev };
+      for (const s of enabledSrvs) {
+        const k = s.name.toLowerCase();
+        if (!next[k]) next[k] = { state: 'checking' };
+      }
+      return next;
+    });
+
+    void Promise.all(
+      enabledSrvs.map(async (srv) => {
+        const k = srv.name.toLowerCase();
+        try {
+          const tools = await listMcpServerTools(config, srv.name);
+          if (cancelled) return;
+          setLiveStatus((prev) => ({
+            ...prev,
+            [k]: { state: 'connected', toolCount: tools.length },
+          }));
+        } catch (err) {
+          if (cancelled) return;
+          setLiveStatus((prev) => ({
+            ...prev,
+            [k]: {
+              state: 'disconnected',
+              error: err instanceof Error ? err.message : 'Unreachable',
+            },
+          }));
+        }
+      })
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isConnected, installedKey, config, installedServers]);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = { all: MCP_CATALOG.length };
@@ -366,10 +418,44 @@ export const McpCatalogSection: React.FC<McpCatalogSectionProps> = ({
                       </div>
                     </div>
                     {isInstalled ? (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 shrink-0">
-                        <CheckCircle2 className="w-3 h-3" />
-                        Installed
-                      </span>
+                      (() => {
+                        const probe = liveStatus[item.server.name.toLowerCase()];
+                        if (installedSrv && !installedSrv.enabled) {
+                          return (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] text-[var(--text-muted)] shrink-0">
+                              Paused
+                            </span>
+                          );
+                        }
+                        if (probe?.state === 'connected') {
+                          return (
+                            <span
+                              title={`Live MCP connection verified (${probe.toolCount ?? 0} tools)`}
+                              className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 shrink-0"
+                            >
+                              <CheckCircle2 className="w-3 h-3" />
+                              Connected · {probe.toolCount ?? 0} tools
+                            </span>
+                          );
+                        }
+                        if (probe?.state === 'disconnected') {
+                          return (
+                            <span
+                              title={probe.error || 'Server configured but unreachable'}
+                              className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 shrink-0"
+                            >
+                              <AlertTriangle className="w-3 h-3" />
+                              Disconnected
+                            </span>
+                          );
+                        }
+                        return (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300/80 shrink-0">
+                            <CheckCircle2 className="w-3 h-3" />
+                            {probe?.state === 'checking' ? 'Checking...' : 'Installed'}
+                          </span>
+                        );
+                      })()
                     ) : (
                       <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] text-[var(--text-muted)] shrink-0">
                         {authKind === 'link'

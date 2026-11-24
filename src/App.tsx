@@ -56,6 +56,12 @@ const ActivityView = lazy(() =>
 const GatewayConsoleView = lazy(() =>
   import('./components/gateway/GatewayConsoleView').then((m) => ({ default: m.GatewayConsoleView }))
 );
+const SkillsView = lazy(() =>
+  import('./components/agents/SkillsView').then((m) => ({ default: m.SkillsView }))
+);
+const McpView = lazy(() =>
+  import('./components/gateway/McpView').then((m) => ({ default: m.McpView }))
+);
 const ThemeStudioModal = lazy(() =>
   import('./components/theme/ThemeStudioModal').then((m) => ({ default: m.ThemeStudioModal }))
 );
@@ -80,7 +86,7 @@ const ViewLoadingFallback = (
   </div>
 );
 
-const SECTIONS: NavSection[] = ['workspace', 'agents', 'activity', 'gateway'];
+const SECTIONS: NavSection[] = ['workspace', 'agents', 'activity', 'skills', 'mcp', 'gateway'];
 
 /** `/agents/...` → 'agents'; anything unknown counts as the workspace. */
 export function sectionFromPath(pathname: string): NavSection {
@@ -507,6 +513,26 @@ export default function App() {
                       <ActivityView onLaunchChat={launchChat} />
                     </Suspense>
                   }
+                />
+                <Route
+                  path="/skills"
+                  element={
+                    <Suspense fallback={ViewLoadingFallback}>
+                      <SkillsView />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="/mcp"
+                  element={
+                    <Suspense fallback={ViewLoadingFallback}>
+                      <McpView />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="/gateway/mcp"
+                  element={<Navigate to="/mcp" replace />}
                 />
                 <Route
                   path="/gateway/:tab?"

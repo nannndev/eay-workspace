@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { useGateway } from '../../hooks/gateway/useGatewayConnection';
-import { useMcpServers, useProjects, useVirtualKeys, useUsageLogs, useStats, useAnalytics, useAccountUsage } from '../../hooks/gateway/gatewayQueries';
+import { useProjects, useVirtualKeys, useUsageLogs, useStats, useAnalytics, useAccountUsage } from '../../hooks/gateway/gatewayQueries';
 import { useNavigate, useParams } from 'react-router';
-import { McpPanel } from './McpPanel';
 import { ConnectionPanel } from './ConnectionPanel';
 import { ProvidersPanel } from './ProvidersPanel';
 import { X } from 'lucide-react';
@@ -10,7 +9,7 @@ import { GatewayProject } from '../../types/gateway';
 import { VirtualKeysPanel } from './VirtualKeysPanel';
 import { UsageProjectsPanel } from './UsageProjectsPanel';
 
-const GATEWAY_TABS = ['connection', 'providers', 'keys', 'mcp', 'projects'] as const;
+const GATEWAY_TABS = ['connection', 'providers', 'keys', 'projects'] as const;
 type GatewayTab = (typeof GATEWAY_TABS)[number];
 
 interface GatewayConsoleViewProps {
@@ -21,7 +20,6 @@ export const GatewayConsoleView: React.FC<GatewayConsoleViewProps> = ({
   onOpenProjectModal,
 }) => {
   const { config, health, refresh: onRefreshAll } = useGateway();
-  const { data: mcpServers = [] } = useMcpServers();
   const { data: projects = [] } = useProjects();
   const { data: virtualKeys = [] } = useVirtualKeys();
   const [analyticsDays, setAnalyticsDays] = useState<7 | 14 | 30>(7);
@@ -61,7 +59,6 @@ export const GatewayConsoleView: React.FC<GatewayConsoleViewProps> = ({
                 { id: 'connection', label: 'Connection & Routing' },
                 { id: 'providers', label: 'Providers & Accounts' },
                 { id: 'keys', label: `Virtual Keys (${virtualKeys.length})` },
-                { id: 'mcp', label: `MCP (${mcpServers.length})` },
                 { id: 'projects', label: 'Projects & Usage' },
               ] as const
             ).map((t) => (
@@ -110,9 +107,6 @@ export const GatewayConsoleView: React.FC<GatewayConsoleViewProps> = ({
             onNotice={setNotice}
           />
         )}
-
-        {/* MCP SERVERS */}
-        {tab === 'mcp' && <McpPanel onNotice={setNotice} />}
 
         {/* PROJECTS, ANALYTICS & USAGE LOGS */}
         {tab === 'projects' && (

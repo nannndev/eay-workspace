@@ -21,6 +21,8 @@ import { useContextMenu } from '../ui/ContextMenuProvider';
 const SECTION_TITLES: Record<Exclude<NavSection, 'workspace'>, string> = {
   agents: 'Agents & Teams',
   activity: 'Agent Tree & Activity',
+  skills: 'Skills',
+  mcp: 'MCP Servers',
   gateway: 'Gateway & Routing',
 };
 
