@@ -5,10 +5,12 @@ import {
   ChevronDown,
   ChevronUp,
   Code2,
+  Columns2,
   Copy,
   Eye,
   FileDiff,
   Loader2,
+  Maximize2,
   PanelLeft,
   Pencil,
   RefreshCw,
@@ -21,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { FileViewMode } from '../../hooks/files/useProjectWorkspaceFiles';
+import { renderFileIcon } from '../../lib/files/fileIcons';
 
 export interface SaveNotice {
   kind: 'ok' | 'warn' | 'err';
@@ -28,8 +31,10 @@ export interface SaveNotice {
 }
 
 interface FileEditorToolbarProps {
+  filePath: string;
   fileName: string;
   langLabel: string;
+  isSplitPane?: boolean;
   changesCount: number;
   showChangesRail: boolean;
   onToggleChangesRail: () => void;
@@ -55,6 +60,10 @@ interface FileEditorToolbarProps {
   copied: boolean;
   hasSelection: boolean;
   onCopy: () => void;
+  canSplitWithChat?: boolean;
+  onSplitWithChat?: () => void;
+  onExpandFromSplit?: () => void;
+  onCloseSplit?: () => void;
   canOpenInCanvas: boolean;
   onOpenInCanvas: () => void;
   canAskAi: boolean;
@@ -71,8 +80,10 @@ interface FileEditorToolbarProps {
 }
 
 export const FileEditorToolbar: React.FC<FileEditorToolbarProps> = ({
+  filePath,
   fileName,
   langLabel,
+  isSplitPane = false,
   changesCount,
   showChangesRail,
   onToggleChangesRail,
@@ -98,6 +109,10 @@ export const FileEditorToolbar: React.FC<FileEditorToolbarProps> = ({
   copied,
   hasSelection,
   onCopy,
+  canSplitWithChat = false,
+  onSplitWithChat,
+  onExpandFromSplit,
+  onCloseSplit,
   canOpenInCanvas,
   onOpenInCanvas,
   canAskAi,
@@ -114,9 +129,9 @@ export const FileEditorToolbar: React.FC<FileEditorToolbarProps> = ({
 }) => (
   <>
     {/* File Action Sub-Toolbar */}
-    <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3.5 py-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+    <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
       <div className="flex items-center gap-2 min-w-0">
-        {changesCount > 0 && (
+        {!isSplitPane && changesCount > 0 && (
           <button
             type="button"
             onClick={onToggleChangesRail}
@@ -132,12 +147,35 @@ export const FileEditorToolbar: React.FC<FileEditorToolbarProps> = ({
           </button>
         )}
 
-        <div className="flex items-center gap-1.5 min-w-0 text-[11.5px] text-[var(--text-secondary)]">
-          <span className="font-medium text-[var(--text-primary)] truncate">{fileName}</span>
-          <span className="text-[10.5px] font-mono text-[var(--text-muted)] shrink-0">
-            {langLabel}
-          </span>
-        </div>
+        {isSplitPane ? (
+          <div
+            className="flex items-center gap-1.5 min-w-0 text-[11.5px] text-[var(--text-secondary)]"
+            title={filePath}
+          >
+            {renderFileIcon(filePath, 'w-3.5 h-3.5 shrink-0')}
+            <span className="font-medium text-[var(--text-primary)] truncate max-w-[170px]">
+              {fileName}
+            </span>
+            {isDirty && (
+              <span title="Unsaved changes" className="text-[10px] text-amber-500 shrink-0">
+                ●
+              </span>
+            )}
+            <span className="text-[10.5px] font-mono text-[var(--text-muted)] shrink-0">
+              {langLabel}
+            </span>
+          </div>
+        ) : (
+          <div className="flex items-center gap-1.5 min-w-0 text-[11px] font-mono text-[var(--text-muted)]">
+            <span className="shrink-0">{langLabel}</span>
+            {isDirty && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-amber-500 shrink-0">Unsaved</span>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Right: Mode Switcher + File Actions */}
@@ -292,11 +330,23 @@ export const FileEditorToolbar: React.FC<FileEditorToolbarProps> = ({
           </button>
         )}
 
-        {canOpenInCanvas && (
+        {!isSplitPane && canSplitWithChat && onSplitWithChat && (
+          <button
+            type="button"
+            onClick={onSplitWithChat}
+            title="Dock this project file beside Chat (live sync with disk)"
+            className="h-7 px-2.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] inline-flex items-center gap-1 whitespace-nowrap"
+          >
+            <Columns2 className="w-3 h-3" />
+            <span>Split</span>
+          </button>
+        )}
+
+        {!canSplitWithChat && !isSplitPane && canOpenInCanvas && (
           <button
             type="button"
             onClick={onOpenInCanvas}
-            title="Open this file in side-by-side Canvas"
+            title="Duplicate into Canvas scratchpad"
             className="h-7 px-2.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] inline-flex items-center gap-1 whitespace-nowrap"
           >
             <Sparkles className="w-3 h-3" />
@@ -313,6 +363,30 @@ export const FileEditorToolbar: React.FC<FileEditorToolbarProps> = ({
           >
             <SendHorizontal className="w-3 h-3" />
             <span>Ask AI</span>
+          </button>
+        )}
+
+        {isSplitPane && onExpandFromSplit && (
+          <button
+            type="button"
+            onClick={onExpandFromSplit}
+            title="Expand to full workspace tab"
+            aria-label="Expand to full workspace tab"
+            className="h-7 w-7 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] inline-flex items-center justify-center"
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+          </button>
+        )}
+
+        {isSplitPane && onCloseSplit && (
+          <button
+            type="button"
+            onClick={onCloseSplit}
+            title="Close split pane"
+            aria-label="Close split pane"
+            className="h-7 w-7 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] inline-flex items-center justify-center"
+          >
+            <X className="w-3.5 h-3.5" />
           </button>
         )}
       </div>

@@ -235,12 +235,20 @@ export default function App() {
   const openFileInCanvas = useCallback(
     (artifact: Omit<CanvasArtifact, 'id' | 'updatedAt'>) => {
       const id = `art_${Math.random().toString(36).slice(2, 9)}`;
-      updateActiveSession((prev) => ({
-        ...prev,
-        artifacts: [...prev.artifacts, { ...artifact, id, updatedAt: Date.now() }],
-        activeArtifactId: id,
-        updatedAt: Date.now(),
-      }));
+      updateActiveSession((prev) => {
+        const existing = prev.artifacts.find(
+          (a) => a.title === artifact.title && a.content === artifact.content
+        );
+        if (existing) {
+          return { ...prev, activeArtifactId: existing.id };
+        }
+        return {
+          ...prev,
+          artifacts: [...prev.artifacts, { ...artifact, id, updatedAt: Date.now() }],
+          activeArtifactId: id,
+          updatedAt: Date.now(),
+        };
+      });
       setNavSection('workspace');
       setShowCanvas(true);
     },

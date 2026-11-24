@@ -559,6 +559,34 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
     );
   }, [workspaceFiles]);
 
+  const splitFileTab = useMemo(() => {
+    if (!workspaceFiles?.splitFilePath) return null;
+    if (activeFileTab && activeFileTab.path === workspaceFiles.splitFilePath) return null;
+    return (
+      workspaceFiles.openFiles.find((f) => f.path === workspaceFiles.splitFilePath) || null
+    );
+  }, [workspaceFiles, activeFileTab]);
+
+  // Keep the right split stage cleanly focused: opening Canvas closes Split File, and vice versa
+  const closeSplitFileRef = useRef(workspaceFiles?.closeSplitFile);
+  closeSplitFileRef.current = workspaceFiles?.closeSplitFile;
+  useEffect(() => {
+    if (showCanvas && workspaceFiles?.splitFilePath) {
+      closeSplitFileRef.current?.();
+    }
+  }, [showCanvas, workspaceFiles?.splitFilePath]);
+
+  const handleSplitFileWithChat = (path: string) => {
+    if (!workspaceFiles?.openFileInSplit) return;
+    if (showCanvas) onToggleCanvas(false);
+    void workspaceFiles.openFileInSplit(path);
+  };
+
+  const hasRightSplitPane = Boolean(splitFileTab || showCanvas);
+  const effectiveContainerWidthClass = hasRightSplitPane
+    ? 'max-w-2xl mx-auto'
+    : containerWidthClass;
+
   const snapshotLayout = appearance.snapshotLayout || 'popover';
   const sharedSnapshotProps: SessionSnapshotProps = {
     messages: session.messages,
@@ -593,6 +621,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
             isStreaming={isStreaming}
             workspaceFiles={workspaceFiles}
             activeFileTab={activeFileTab}
+            onSplitFile={workspaceFiles.openFileInSplit ? handleSplitFileWithChat : undefined}
           />
         )}
 
@@ -626,6 +655,11 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
               onUpdateDraft={workspaceFiles.updateDraft}
               onRevertDraft={workspaceFiles.revertDraft}
               onSaveFile={workspaceFiles.saveFile}
+              onSplitWithChat={
+                workspaceFiles.openFileInSplit
+                  ? () => handleSplitFileWithChat(activeFileTab.path)
+                  : undefined
+              }
               onOpenInCanvas={onOpenFileInCanvas || handleOpenArtifact}
               onSendToChat={(payload) => {
                 workspaceFiles.selectWorkspaceTab('chat');
@@ -686,7 +720,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
                 isStreaming={isStreaming}
                 isScrubbing={isScrubbing}
                 isTerminal={isTerminal}
-                containerWidthClass={containerWidthClass}
+                containerWidthClass={effectiveContainerWidthClass}
                 activeRunEvents={activeRunEvents}
                 eventsByRunId={eventsByRunId}
                 subagentsByRunId={subagentsByRunId}
@@ -738,7 +772,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
               scrubCount={scrubCount}
               setScrubCount={setScrubCount}
               isTerminal={isTerminal}
-              containerWidthClass={containerWidthClass}
+              containerWidthClass={effectiveContainerWidthClass}
               onSend={() => handleSend()}
               onStop={handleStop}
               onOpenInspector={() => setInspectOpen(true)}
@@ -806,19 +840,89 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
         )}
       </div>
 
-      {/* Right Split Canvas (smooth slide-in panel + resizable handle) */}
-      {showCanvas && (
+      {/* Unified Right Split Stage: either Live Project File beside Chat OR AI Canvas Scratchpad */}
+      {hasRightSplitPane && (
         <div className="hidden lg:flex">
           <ResizeHandle
             orientation="vertical"
             isDragging={canvasResize.isDragging}
             {...canvasResize.handleProps}
-            label="Resize canvas panel (double-click to reset)"
+            label={
+              splitFileTab
+                ? 'Resize split file pane (double-click to reset)'
+                : 'Resize canvas panel (double-click to reset)'
+            }
           />
         </div>
       )}
       <AnimatePresence initial={false}>
-        {showCanvas && (
+        {splitFileTab && workspaceFiles ? (
+          <motion.div
+            key="workspace-split-file-panel"
+            initial={{ opacity: 0, x: 32 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 28 }}
+            transition={
+              canvasResize.isDragging
+                ? { duration: 0 }
+                : { type: 'spring', stiffness: 360, damping: 32 }
+            }
+            style={{ width: canvasResize.size }}
+            className="fixed inset-0 z-30 lg:static lg:z-auto lg:shrink-0 flex flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-canvas)] max-w-full"
+          >
+            <Suspense
+              fallback={
+                <div className="flex-1 flex items-center justify-center text-xs font-mono text-[var(--text-muted)]">
+                  Loading file…
+                </div>
+              }
+            >
+              <FileEditorView
+                activeFile={splitFileTab}
+                isSplitPane
+                viewMode={
+                  workspaceFiles.fileViewModes[splitFileTab.path] ||
+                  (isSupportedImageFile(splitFileTab.path, splitFileTab.mimeType) ||
+                  isSupportedCsvFile(splitFileTab.path, splitFileTab.mimeType) ||
+                  detectLanguage(splitFileTab.path).previewKind === 'markdown'
+                    ? 'preview'
+                    : 'code')
+                }
+                onViewModeChange={(mode) =>
+                  workspaceFiles.setFileViewMode(splitFileTab.path, mode)
+                }
+                changes={workspaceFiles.mergedChanges}
+                projectName={workspaceFiles.displayTitle}
+                dirs={workspaceFiles.dirs}
+                onEnsureDirLoaded={workspaceFiles.ensureDirLoaded}
+                onSelectFile={(path, preferDiff) =>
+                  void workspaceFiles.openFileInSplit?.(path, { preferDiff })
+                }
+                onReloadFile={(path) => void workspaceFiles.reloadFile(path)}
+                onUpdateDraft={workspaceFiles.updateDraft}
+                onRevertDraft={workspaceFiles.revertDraft}
+                onSaveFile={workspaceFiles.saveFile}
+                onExpandFromSplit={() => {
+                  const target = splitFileTab.path;
+                  workspaceFiles.closeSplitFile?.();
+                  workspaceFiles.selectWorkspaceTab(target);
+                }}
+                onCloseSplit={() => workspaceFiles.closeSplitFile?.()}
+                onSendToChat={(payload) => {
+                  workspaceFiles.selectWorkspaceTab('chat');
+                  if (onSendFileToChat) {
+                    onSendFileToChat(payload);
+                  } else {
+                    setInput((prev) =>
+                      prev.trim() ? `${prev}\n\n${payload.prompt}` : payload.prompt
+                    );
+                    requestAnimationFrame(() => textareaRef.current?.focus());
+                  }
+                }}
+              />
+            </Suspense>
+          </motion.div>
+        ) : showCanvas ? (
           <motion.div
             key="workspace-canvas-panel"
             initial={{ opacity: 0, x: 32 }}
@@ -871,7 +975,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
               />
             </Suspense>
           </motion.div>
-        )}
+        ) : null}
       </AnimatePresence>
 
       {/* Request Inspector Modal (lazy-loaded on demand) */}

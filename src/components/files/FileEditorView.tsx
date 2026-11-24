@@ -31,6 +31,10 @@ interface FileEditorViewProps {
     path: string,
     content: string
   ) => Promise<{ saved: boolean; unsupported?: boolean; error?: string }>;
+  isSplitPane?: boolean;
+  onSplitWithChat?: () => void;
+  onExpandFromSplit?: () => void;
+  onCloseSplit?: () => void;
   onOpenInCanvas?: (artifact: Omit<CanvasArtifact, 'id' | 'updatedAt'>) => void;
   onSendToChat?: (payload: { prompt: string; title?: string }) => void;
 }
@@ -81,6 +85,10 @@ export const FileEditorView: React.FC<FileEditorViewProps> = ({
   onUpdateDraft,
   onRevertDraft,
   onSaveFile,
+  isSplitPane = false,
+  onSplitWithChat,
+  onExpandFromSplit,
+  onCloseSplit,
   onOpenInCanvas,
   onSendToChat,
 }) => {
@@ -290,18 +298,22 @@ export const FileEditorView: React.FC<FileEditorViewProps> = ({
 
   return (
     <div className="flex-1 flex flex-col min-h-0 min-w-0 bg-[var(--bg-canvas)]">
-      <FileBreadcrumbBar
-        filePath={activeFile.path}
-        projectName={projectName}
-        dirs={dirs}
-        isDirty={isDirty}
-        onSelectFile={onSelectFile}
-        onEnsureDirLoaded={onEnsureDirLoaded}
-      />
+      {!isSplitPane && (
+        <FileBreadcrumbBar
+          filePath={activeFile.path}
+          projectName={projectName}
+          dirs={dirs}
+          isDirty={isDirty}
+          onSelectFile={onSelectFile}
+          onEnsureDirLoaded={onEnsureDirLoaded}
+        />
+      )}
 
       <FileEditorToolbar
+        filePath={activeFile.path}
         fileName={fileName}
         langLabel={langInfo.label}
+        isSplitPane={isSplitPane}
         changesCount={changes.length}
         showChangesRail={showChangesRail}
         onToggleChangesRail={() => setShowChangesRail((v) => !v)}
@@ -333,6 +345,10 @@ export const FileEditorView: React.FC<FileEditorViewProps> = ({
         copied={copied}
         hasSelection={Boolean(selectedLines)}
         onCopy={handleCopy}
+        canSplitWithChat={Boolean(onSplitWithChat)}
+        onSplitWithChat={onSplitWithChat}
+        onExpandFromSplit={onExpandFromSplit}
+        onCloseSplit={onCloseSplit}
         canOpenInCanvas={Boolean(onOpenInCanvas)}
         onOpenInCanvas={handleSendToCanvas}
         canAskAi={Boolean(onSendToChat)}

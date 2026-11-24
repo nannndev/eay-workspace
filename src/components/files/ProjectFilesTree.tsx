@@ -72,13 +72,15 @@ export const ProjectFilesTree: React.FC<Props> = ({
     changeByPath,
     openFiles,
     activeWorkspaceTab,
+    splitFilePath,
     peekFilePath,
     handlePickLocalFolder,
     toggleDir,
     collapseAllDirs,
     refreshAll,
     openFile,
-    closeAllFileTabs,
+    openFileInSplit,
+    dismissPeek,
   } = controller;
 
   useEffect(() => {
@@ -240,13 +242,11 @@ export const ProjectFilesTree: React.FC<Props> = ({
     return mergedChanges.filter((c) => c.path.toLowerCase().includes(q));
   }, [mergedChanges, q]);
 
-  const activePreviewFile = useMemo(
-    () =>
-      openFiles.find((f) => f.path === peekFilePath) ||
-      openFiles[openFiles.length - 1] ||
-      null,
-    [openFiles, peekFilePath]
-  );
+  const activePreviewFile = useMemo(() => {
+    if (!peekFilePath) return null;
+    if (peekFilePath === activeWorkspaceTab || peekFilePath === splitFilePath) return null;
+    return openFiles.find((f) => f.path === peekFilePath) || null;
+  }, [openFiles, peekFilePath, activeWorkspaceTab, splitFilePath]);
 
   const hasLoadedTree = Boolean(dirs[''] && dirs[''].length > 0);
 
@@ -531,30 +531,8 @@ export const ProjectFilesTree: React.FC<Props> = ({
           onOpenEditor={() =>
             void openFile(activePreviewFile.path, { preferDiff: false, activateTab: true })
           }
+          onClose={dismissPeek}
         />
-      )}
-
-      {/* Open Tabs Quick Strip at Bottom of Explorer */}
-      {openFiles.length > 0 && (
-        <div className="shrink-0 mt-2 pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 text-[11px]">
-          <button
-            type="button"
-            onClick={() => {
-              const target = activePreviewFile?.path || openFiles[openFiles.length - 1]?.path;
-              if (target) void openFile(target, { activateTab: true });
-            }}
-            className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] truncate text-left transition-colors"
-          >
-            Workspace · {openFiles.length} {openFiles.length === 1 ? 'tab' : 'tabs'} open
-          </button>
-          <button
-            type="button"
-            onClick={closeAllFileTabs}
-            className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0"
-          >
-            Close all
-          </button>
-        </div>
       )}
 
       {contextMenu && (
@@ -570,6 +548,9 @@ export const ProjectFilesTree: React.FC<Props> = ({
           canDelete={Boolean(deleteEntry)}
           onCopyText={handleCopyText}
           onOpenFile={openFile}
+          onOpenInSplit={
+            openFileInSplit ? (path) => void openFileInSplit(path) : undefined
+          }
           onQuickPeek={(path) => {
             setInlinePreviewExpanded(true);
             void openFile(path, { preferDiff: false, activateTab: false });

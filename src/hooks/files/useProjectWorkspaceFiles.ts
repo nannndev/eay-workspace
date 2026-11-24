@@ -75,6 +75,8 @@ export interface ProjectWorkspaceFilesController {
   openFiles: OpenEditorFile[];
   /** 'chat' when viewing conversation, or the file path of the active file tab */
   activeWorkspaceTab: 'chat' | string;
+  /** Optional file path docked side-by-side beside Chat (live project file, not a detached copy) */
+  splitFilePath?: string | null;
   peekFilePath: string | null;
   fileViewModes: Record<string, FileViewMode>;
   handlePickLocalFolder: (e: React.ChangeEvent<HTMLInputElement>) => void;
@@ -83,6 +85,9 @@ export interface ProjectWorkspaceFilesController {
   collapseAllDirs: () => void;
   refreshAll: () => void;
   openFile: (path: string, options?: { preferDiff?: boolean; activateTab?: boolean }) => Promise<void>;
+  openFileInSplit?: (path: string, options?: { preferDiff?: boolean }) => Promise<void>;
+  closeSplitFile?: () => void;
+  dismissPeek?: () => void;
   selectWorkspaceTab: (tab: 'chat' | string) => void;
   closeFileTab: (path: string) => void;
   closeAllFileTabs: () => void;
@@ -120,6 +125,7 @@ export function useProjectWorkspaceFiles({
 
   const [openFiles, setOpenFiles] = useState<OpenEditorFile[]>([]);
   const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<'chat' | string>('chat');
+  const [splitFilePath, setSplitFilePath] = useState<string | null>(null);
   const [peekFilePath, setPeekFilePath] = useState<string | null>(null);
   const [fileViewModes, setFileViewModes] = useState<Record<string, FileViewMode>>({});
 
@@ -200,6 +206,7 @@ export function useProjectWorkspaceFiles({
     setExpanded(new Set());
     setOpenFiles([]);
     setActiveWorkspaceTab('chat');
+    setSplitFilePath(null);
     setPeekFilePath(null);
     setFileViewModes({});
     resetGitState();
@@ -230,6 +237,7 @@ export function useProjectWorkspaceFiles({
     setExpanded(new Set());
     setOpenFiles([]);
     setActiveWorkspaceTab('chat');
+    setSplitFilePath(null);
     setPeekFilePath(null);
     setFileViewModes({});
     setError('');
@@ -283,7 +291,12 @@ export function useProjectWorkspaceFiles({
       const isBinary = isBinaryPreviewFile(path);
       const mimeType = getFileMimeType(path);
 
-      setPeekFilePath(path);
+      if (!activateTab) {
+        setPeekFilePath(path);
+      } else {
+        setPeekFilePath((prev) => (prev === path ? null : prev));
+        setSplitFilePath((prev) => (prev === path ? null : prev));
+      }
       setFileViewModes((prev) => ({
         ...prev,
         [path]: preferDiff && !isBinary ? 'diff' : prev[path] || defaultViewModeForPath(path, preferDiff),
@@ -682,6 +695,35 @@ export function useProjectWorkspaceFiles({
     [config, project?.id, isLocalMode, loadGitChanges]
   );
 
+  const openFileInSplit = useCallback(
+    async (path: string, options?: { preferDiff?: boolean }) => {
+      setActiveWorkspaceTab('chat');
+      setSplitFilePath(path);
+      setPeekFilePath((prev) => (prev === path ? null : prev));
+      onActivateFileTab?.();
+      await openFile(path, { preferDiff: options?.preferDiff, activateTab: false });
+      // openFile with activateTab: false sets peekFilePath; clear it immediately because it is docked in split
+      setPeekFilePath((prev) => (prev === path ? null : prev));
+    },
+    [openFile, onActivateFileTab]
+  );
+
+  const closeSplitFile = useCallback(() => {
+    setSplitFilePath(null);
+  }, []);
+
+  const dismissPeek = useCallback(() => {
+    setPeekFilePath(null);
+  }, []);
+
+  const selectWorkspaceTab = useCallback((tab: 'chat' | string) => {
+    setActiveWorkspaceTab(tab);
+    if (tab !== 'chat') {
+      setPeekFilePath((prev) => (prev === tab ? null : prev));
+      setSplitFilePath((prev) => (prev === tab ? null : prev));
+    }
+  }, []);
+
   const closeFileTab = useCallback(
     (path: string) => {
       setOpenFiles((prev) => {
@@ -691,18 +733,22 @@ export function useProjectWorkspaceFiles({
           const fallback = next[Math.min(idx, next.length - 1)]?.path ?? 'chat';
           setActiveWorkspaceTab(fallback);
         }
+        if (splitFilePath === path) {
+          setSplitFilePath(null);
+        }
         if (peekFilePath === path) {
-          setPeekFilePath(next[next.length - 1]?.path ?? null);
+          setPeekFilePath(null);
         }
         return next;
       });
     },
-    [activeWorkspaceTab, peekFilePath]
+    [activeWorkspaceTab, splitFilePath, peekFilePath]
   );
 
   const closeAllFileTabs = useCallback(() => {
     setOpenFiles([]);
     setActiveWorkspaceTab('chat');
+    setSplitFilePath(null);
     setPeekFilePath(null);
   }, []);
 
@@ -781,6 +827,7 @@ export function useProjectWorkspaceFiles({
     totals,
     openFiles,
     activeWorkspaceTab,
+    splitFilePath,
     peekFilePath,
     fileViewModes,
     handlePickLocalFolder,
@@ -789,7 +836,10 @@ export function useProjectWorkspaceFiles({
     collapseAllDirs,
     refreshAll,
     openFile,
-    selectWorkspaceTab: setActiveWorkspaceTab,
+    openFileInSplit,
+    closeSplitFile,
+    dismissPeek,
+    selectWorkspaceTab,
     closeFileTab,
     closeAllFileTabs,
     setFileViewMode,

@@ -274,8 +274,8 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
         className="hidden"
       />
 
-      {/* Top tab bar */}
-      <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
+      {/* Top tab bar (pixel-aligned h-9 with WorkspaceTabBar) */}
+      <div className="shrink-0 h-9 flex items-center justify-between gap-2 px-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
         <div className="flex items-center gap-1 overflow-x-auto min-w-0">
           {artifacts.map((art) => {
             const isSelected = active?.id === art.id;
@@ -287,9 +287,9 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
             return (
               <div
                 key={art.id}
-                className={`group flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] transition-colors shrink-0 ${
+                className={`group h-7 flex items-center gap-1.5 px-2.5 text-[11.5px] rounded-[var(--radius-sm)] transition-colors shrink-0 ${
                   isSelected
-                    ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
+                    ? 'bg-[var(--bg-canvas)] text-[var(--text-primary)] font-medium border border-[var(--border-subtle)] shadow-2xs'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                 }`}
               >
@@ -357,13 +357,13 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
           </div>
           <h3 className="text-sm font-semibold text-[var(--text-primary)] m-0">
             {mode === 'research'
-              ? 'Research Synthesis Canvas'
+              ? 'Research Scratchpad'
               : mode === 'writing'
-              ? 'Editorial Draft Canvas'
-              : 'Universal Code & Media Canvas'}
+              ? 'Editorial Scratchpad'
+              : 'AI Artifacts & Scratchpad'}
           </h3>
           <p className="mt-1.5 text-xs text-[var(--text-muted)] max-w-xs leading-relaxed">
-            Open images, SVGs, CSV spreadsheets, HTML prototypes, Markdown, or source files side-by-side with chat.
+            Pin HTML prototypes, SVGs, CSVs, Markdown drafts, or uploaded files beside chat. Edits here stay in this chat session and never overwrite project files.
           </p>
           <div className="mt-4 flex items-center gap-2">
             <button
@@ -677,13 +677,14 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
           </div>
 
           {/* Quiet footer metadata */}
-          <div className="px-3.5 py-1.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between text-[11px] font-mono text-[var(--text-muted)] tabular-nums">
-            <span>
+          <div className="shrink-0 h-7 px-3.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between gap-2 text-[11px] font-mono text-[var(--text-muted)] tabular-nums">
+            <span className="truncate">
+              Scratchpad · Session only
               {isBinaryArtifact
-                ? active.mimeType || 'Binary asset'
-                : `${lines.length} lines · ${active.content.length} chars${hasChanges ? ' · modified' : ''}`}
+                ? ` · ${active.mimeType || 'Binary asset'}`
+                : ` · ${lines.length} lines · ${active.content.length} chars${hasChanges ? ' · edited' : ''}`}
             </span>
-            <span>{langInfo.label}</span>
+            <span className="shrink-0">{langInfo.label}</span>
           </div>
         </>
       )}

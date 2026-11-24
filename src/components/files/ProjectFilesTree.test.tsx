@@ -302,4 +302,79 @@ describe('ProjectFilesTree git status indicators', () => {
   });
 });
 
+describe('ProjectFilesTree zero-redundancy preview & split actions', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('auto-hides FilePreviewDock when the peeked file is already active in a workspace tab or split pane', () => {
+    const sampleFile = {
+      path: 'src/components/App.tsx',
+      baselineContent: 'export const App = () => null;',
+      diskContent: 'export const App = () => null;',
+      draftContent: 'export const App = () => null;',
+    };
+
+    const dismissPeek = vi.fn();
+
+    // Case 1: Active in main workspace tab -> mini preview stays hidden
+    const { rerender } = render(
+      <ProjectFilesTree
+        controller={createMockController({
+          openFiles: [sampleFile],
+          activeWorkspaceTab: 'src/components/App.tsx',
+          peekFilePath: 'src/components/App.tsx',
+          dismissPeek,
+        })}
+      />
+    );
+    expect(screen.queryByLabelText('Open in full editor')).toBeNull();
+
+    // Case 2: Docked in split pane beside Chat -> mini preview stays hidden
+    rerender(
+      <ProjectFilesTree
+        controller={createMockController({
+          openFiles: [sampleFile],
+          activeWorkspaceTab: 'chat',
+          splitFilePath: 'src/components/App.tsx',
+          peekFilePath: 'src/components/App.tsx',
+          dismissPeek,
+        })}
+      />
+    );
+    expect(screen.queryByLabelText('Open in full editor')).toBeNull();
+
+    // Case 3: Explicitly peeked while viewing Chat -> mini preview renders & can be dismissed
+    rerender(
+      <ProjectFilesTree
+        controller={createMockController({
+          openFiles: [sampleFile],
+          activeWorkspaceTab: 'chat',
+          splitFilePath: null,
+          peekFilePath: 'src/components/App.tsx',
+          dismissPeek,
+        })}
+      />
+    );
+    expect(screen.getByLabelText('Open in full editor')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Close quick peek'));
+    expect(dismissPeek).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers Open Beside Chat in the file context menu when split handler is provided', () => {
+    const openFileInSplit = vi.fn().mockResolvedValue(undefined);
+    const controller = createMockController({ openFileInSplit });
+    render(<ProjectFilesTree controller={controller} />);
+
+    const fileRow = screen.getByTitle('src/components/App.tsx');
+    fireEvent.contextMenu(fileRow, { clientX: 120, clientY: 160 });
+
+    const splitItem = screen.getByRole('menuitem', { name: 'Open Beside Chat' });
+    fireEvent.click(splitItem);
+
+    expect(openFileInSplit).toHaveBeenCalledWith('src/components/App.tsx');
+  });
+});
+
+
 

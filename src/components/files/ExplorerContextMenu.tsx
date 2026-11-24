@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import {
+  Columns2,
   Copy,
   ExternalLink,
   Eye,
@@ -91,6 +92,7 @@ interface ExplorerContextMenuProps {
   canDelete: boolean;
   onCopyText: (text: string, feedbackPath: string) => void;
   onOpenFile: (path: string, options?: { preferDiff?: boolean; activateTab?: boolean }) => Promise<void>;
+  onOpenInSplit?: (path: string) => void;
   onQuickPeek: (path: string) => void;
   onStartFsAction: (action: ExplorerFsActionState) => void;
   onDelete: (path: string, isDir: boolean) => void;
@@ -107,6 +109,7 @@ export const ExplorerContextMenu: React.FC<ExplorerContextMenuProps> = ({
   canDelete,
   onCopyText,
   onOpenFile,
+  onOpenInSplit,
   onQuickPeek,
   onStartFsAction,
   onDelete,
@@ -172,6 +175,20 @@ export const ExplorerContextMenu: React.FC<ExplorerContextMenuProps> = ({
           <ExternalLink className="w-3.5 h-3.5 shrink-0 text-[var(--text-muted)]" />
           <span className="truncate">Open in Workspace Tab</span>
         </button>
+        {onOpenInSplit && (
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              onOpenInSplit(contextMenu.path);
+              onClose();
+            }}
+            className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left hover:bg-[var(--bg-hover)] transition-colors"
+          >
+            <Columns2 className="w-3.5 h-3.5 shrink-0 text-[var(--accent)]" />
+            <span className="truncate">Open Beside Chat</span>
+          </button>
+        )}
         <button
           type="button"
           role="menuitem"

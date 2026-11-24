@@ -4,6 +4,7 @@ import {
   ChevronRight,
   FileText,
   Maximize2,
+  X,
 } from 'lucide-react';
 import {
   TokenType,
@@ -37,11 +38,13 @@ export const FilePreviewDock: React.FC<{
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
   onOpenEditor: () => void;
+  onClose?: () => void;
 }> = ({
   activePreviewFile,
   expanded: inlinePreviewExpanded,
   onExpandedChange: setInlinePreviewExpanded,
   onOpenEditor,
+  onClose,
 }) => {
   const previewLangInfo = useMemo(
     () => detectLanguage(activePreviewFile?.path || ''),
@@ -107,6 +110,17 @@ export const FilePreviewDock: React.FC<{
           >
             <Maximize2 className="w-3 h-3" />
           </button>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              title="Close quick peek"
+              aria-label="Close quick peek"
+              className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          )}
         </div>
       </div>
 
