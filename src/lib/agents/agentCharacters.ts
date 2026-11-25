@@ -74,7 +74,7 @@ export const AGENT_CHARACTERS: readonly AgentCharacterDef[] = [
     id: 'eay',
     name: 'Eay Core',
     archetype: 'Companion',
-    tagline: 'Signature antenna visor bot & default workspace guide',
+    tagline: 'Official EAY hexagonal conduit monogram & workspace core',
     palette: {
       body: '#2b3445',
       shade: '#1a202c',
@@ -160,9 +160,9 @@ export const AGENT_CHARACTERS: readonly AgentCharacterDef[] = [
   },
   {
     id: 'architect',
-    name: 'Arch Owl',
+    name: 'Arch Spire',
     archetype: 'Architect',
-    tagline: 'Horned planner owl for system design & delegation',
+    tagline: 'Concentric hex blueprint spire for system design & delegation',
     palette: {
       body: '#4c3f78',
       shade: '#2e244d',
@@ -241,9 +241,9 @@ export const AGENT_CHARACTERS: readonly AgentCharacterDef[] = [
   },
   {
     id: 'builder',
-    name: 'Forge Mech',
+    name: 'Forge Core',
     archetype: 'Builder',
-    tagline: 'Heavy-duty forge mech for shipping code & tests',
+    tagline: 'Interlocking hex code-forge conduits for shipping code & tests',
     palette: {
       body: '#3b4a54',
       shade: '#222c33',
@@ -320,9 +320,9 @@ export const AGENT_CHARACTERS: readonly AgentCharacterDef[] = [
   },
   {
     id: 'scout',
-    name: 'Flux Fox',
+    name: 'Flux Prism',
     archetype: 'Researcher',
-    tagline: 'Swift scout fox for deep research & synthesis',
+    tagline: 'Optical hex reticle & prism aperture for deep research & synthesis',
     palette: {
       body: '#c2592c',
       shade: '#7c2d12',
@@ -400,9 +400,9 @@ export const AGENT_CHARACTERS: readonly AgentCharacterDef[] = [
   },
   {
     id: 'sentinel',
-    name: 'Aegis Guard',
+    name: 'Aegis Crest',
     archetype: 'Reviewer',
-    tagline: 'Crested shield guardian for code review & security',
+    tagline: 'Armored hex bastion shield for code review & security',
     palette: {
       body: '#254a42',
       shade: '#132a25',
@@ -479,9 +479,9 @@ export const AGENT_CHARACTERS: readonly AgentCharacterDef[] = [
   },
   {
     id: 'scribe',
-    name: 'Inky Cat',
+    name: 'Quill Folio',
     archetype: 'Scribe',
-    tagline: 'Whiskered terminal cat for specs, docs & writing',
+    tagline: 'Geometric hex fountain-nib emblem for specs, docs & writing',
     palette: {
       body: '#4a3548',
       shade: '#2b1c2a',
@@ -559,9 +559,9 @@ export const AGENT_CHARACTERS: readonly AgentCharacterDef[] = [
   },
   {
     id: 'ops',
-    name: 'Orbit Drone',
+    name: 'Orbit Hub',
     archetype: 'Ops',
-    tagline: 'Hovering telemetry drone for infra, CI & releases',
+    tagline: 'Tri-spoke orbital hex conduits for infra, CI & releases',
     palette: {
       body: '#2a4158',
       shade: '#162536',
@@ -640,9 +640,9 @@ export const AGENT_CHARACTERS: readonly AgentCharacterDef[] = [
   },
   {
     id: 'spark',
-    name: 'Glitch Bug',
+    name: 'Pulse Trace',
     archetype: 'Debugger',
-    tagline: 'Dual-antenna beetle for triage, patches & bug hunting',
+    tagline: 'Split-channel hex circuit bolt for triage, patches & bug hunting',
     palette: {
       body: '#5c2b3a',
       shade: '#381520',

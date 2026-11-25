@@ -18,6 +18,8 @@ interface UseProjectFsOpsOptions {
   setOpenFiles: React.Dispatch<React.SetStateAction<OpenEditorFile[]>>;
   setActiveWorkspaceTab: React.Dispatch<React.SetStateAction<'chat' | string>>;
   setError: React.Dispatch<React.SetStateAction<string>>;
+  onRenameExpanded?: (fromPath: string, toPath: string) => void;
+  onDeleteExpanded?: (deletedPath: string) => void;
 }
 
 export function useProjectFsOps({
@@ -28,6 +30,8 @@ export function useProjectFsOps({
   setOpenFiles,
   setActiveWorkspaceTab,
   setError,
+  onRenameExpanded,
+  onDeleteExpanded,
 }: UseProjectFsOpsOptions) {
   const reloadParentOf = useCallback(
     async (relPath: string) => {
@@ -95,6 +99,7 @@ export function useProjectFsOps({
           })
         );
         setActiveWorkspaceTab((prev) => (prev === 'chat' ? prev : remapPath(prev)));
+        onRenameExpanded?.(from, to);
         await reloadParentOf(from);
         await reloadParentOf(to);
         void loadGitChanges();
@@ -113,6 +118,7 @@ export function useProjectFsOps({
       setOpenFiles,
       setActiveWorkspaceTab,
       setError,
+      onRenameExpanded,
     ]
   );
 
@@ -129,6 +135,9 @@ export function useProjectFsOps({
         setActiveWorkspaceTab((prev) =>
           prev === clean || prev.startsWith(`${clean}/`) ? 'chat' : prev
         );
+        if (isDir) {
+          onDeleteExpanded?.(clean);
+        }
         await reloadParentOf(clean);
         void loadGitChanges();
         return true;
@@ -146,6 +155,7 @@ export function useProjectFsOps({
       setOpenFiles,
       setActiveWorkspaceTab,
       setError,
+      onDeleteExpanded,
     ]
   );
 

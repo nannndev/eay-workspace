@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   AlertCircle,
+  CalendarRange,
   Check,
   Code2,
   Compass,
@@ -50,6 +51,8 @@ interface WorkspaceBannersAndUtilityBarProps {
   agentSoundOn?: boolean;
   agentSoundStyle?: AgentSoundStyle;
   onToggleAgentSound?: () => void;
+  activityHistoryOpen?: boolean;
+  onToggleActivityHistory?: () => void;
 }
 
 const MODE_OPTIONS: Array<{
@@ -86,6 +89,8 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
   agentSoundOn = true,
   agentSoundStyle = 'ping',
   onToggleAgentSound,
+  activityHistoryOpen = false,
+  onToggleActivityHistory,
 }) => {
   return (
     <>
@@ -217,6 +222,27 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
           )}
           {(snapshotLayout === 'popover' || snapshotLayout === 'inline') && (
             <SessionSnapshotUtilityControl {...snapshotProps} />
+          )}
+          {onToggleActivityHistory && (
+            <button
+              type="button"
+              onClick={onToggleActivityHistory}
+              aria-pressed={activityHistoryOpen}
+              aria-label="Toggle session activity history"
+              title="Toggle session activity heatmap & timeline"
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activityHistoryOpen
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+              }`}
+            >
+              <CalendarRange
+                className={`w-3 h-3 ${
+                  activityHistoryOpen ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
+                }`}
+              />
+              <span>Activity</span>
+            </button>
           )}
           {onToggleAgentSound && (
             <button

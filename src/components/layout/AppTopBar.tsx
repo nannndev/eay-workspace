@@ -9,10 +9,12 @@ import {
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
+  Search,
   Terminal,
 } from 'lucide-react';
 import { NavSection } from '../../types/gateway';
 import { AppearancePreferences, ThemeTransitionPattern, WorkspaceTheme } from '../../types/theme';
+import { isMacPlatform } from '../../lib/workspace/keyboardShortcuts';
 import { ThemeSwitcherDropdown } from '../theme/ThemeSwitcherDropdown';
 import { useContextMenu } from '../ui/ContextMenuProvider';
 
@@ -48,6 +50,7 @@ interface AppTopBarProps {
   showFiles: boolean;
   onToggleFiles: () => void;
   changesCount: number;
+  onOpenGlobalSearch?: () => void;
   onOpenCommandPalette: () => void;
   onOpenShortcutsModal?: () => void;
   onOpenThemeStudio: () => void;
@@ -62,6 +65,7 @@ interface AppTopBarProps {
 export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
   const { navSection } = props;
   const { openContextMenu } = useContextMenu();
+  const isMac = isMacPlatform();
 
   const handleHeaderContextMenu = (e: React.MouseEvent<HTMLElement>) => {
     const titleLabel = navSection === 'workspace' ? props.sessionTitle : SECTION_TITLES[navSection];
@@ -70,10 +74,21 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
       subtitle: props.projectName ? `${props.projectName} / ${titleLabel}` : titleLabel,
       headerIcon: <LayoutPanelTop className="w-3.5 h-3.5 text-[var(--accent)]" />,
       items: [
+        ...(props.onOpenGlobalSearch
+          ? [
+              {
+                id: 'topbar-global-search',
+                label: 'Global Workspace Search',
+                shortcut: isMac ? '⌘⇧P' : 'Ctrl+Shift+P',
+                icon: <Search className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+                onSelect: props.onOpenGlobalSearch,
+              },
+            ]
+          : []),
         {
           id: 'topbar-command',
           label: 'Open Command Palette',
-          shortcut: 'Ctrl+K',
+          shortcut: isMac ? '⌘K' : 'Ctrl+K',
           icon: <Command className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
           onSelect: props.onOpenCommandPalette,
         },
@@ -191,16 +206,31 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
           onSelectTransitionPattern={props.onSelectTransitionPattern}
           onOpenAppearanceStudio={props.onOpenThemeStudio}
         />
+        {props.onOpenGlobalSearch && (
+          <button
+            type="button"
+            onClick={props.onOpenGlobalSearch}
+            title={`Global Workspace Search (${isMac ? '⌘⇧P' : 'Ctrl+Shift+P'})`}
+            aria-label="Global Workspace Search"
+            className="inline-flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Search className="w-3.5 h-3.5 text-[var(--accent)]" />
+            <span className="hidden md:inline">Search</span>
+            <kbd className="text-[10px] font-mono text-[var(--text-muted)] px-1 py-0.25 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+              {isMac ? '⌘⇧P' : 'Ctrl+Shift+P'}
+            </kbd>
+          </button>
+        )}
         <button
           type="button"
           onClick={props.onOpenCommandPalette}
-          title="Open Command Palette (Ctrl+K)"
-          className="inline-flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap shrink-0"
+          title={`Open Command Palette (${isMac ? '⌘K' : 'Ctrl+K'})`}
+          className="inline-flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Command className="w-3.5 h-3.5" style={{ color: 'var(--icon-command)' }} />
           <span className="hidden sm:inline">Command</span>
           <kbd className="text-[10px] font-mono text-[var(--text-muted)] px-1 py-0.25 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-            Ctrl+K
+            {isMac ? '⌘K' : 'Ctrl+K'}
           </kbd>
         </button>
         {props.onOpenShortcutsModal && (

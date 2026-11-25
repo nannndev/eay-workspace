@@ -163,7 +163,7 @@ export const AgentPersonalityLibrary: React.FC<AgentPersonalityLibraryProps> = (
     saveAgentPersonalityPrefs(selectedScope, { animationStyle: styleId });
     setAppliedPresetId(null);
     const label = ANIMATION_STYLE_BY_ID[styleId]?.name || styleId;
-    onStatus(`Set ASCII animation style to "${label}" for ${scopeDisplayName}.`);
+    onStatus(`Set emblem animation style to "${label}" for ${scopeDisplayName}.`);
   };
 
   const handleSelectResponseTone = (toneId: ResponseToneId) => {
@@ -259,7 +259,7 @@ export const AgentPersonalityLibrary: React.FC<AgentPersonalityLibraryProps> = (
                 Agent Personality Library
               </h2>
               <p className="text-[11px] text-[var(--text-muted)] m-0 mt-0.5">
-                Toggle live ASCII character animation cadence and response tone presets globally or per agent.
+                Toggle live hex emblem animation cadence and response tone presets globally or per agent.
               </p>
             </div>
           </div>
@@ -427,10 +427,10 @@ export const AgentPersonalityLibrary: React.FC<AgentPersonalityLibraryProps> = (
           <div className="flex items-center justify-between gap-2">
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)] m-0">
-                ASCII Animation Style
+                Emblem Animation Style
               </h3>
               <p className="text-[11px] text-[var(--text-muted)] m-0 mt-0.5">
-                Controls sprite frame tempo and motion bounce
+                Controls hex conduit wave tempo and motion pulse
               </p>
             </div>
             <span className="text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
@@ -550,7 +550,7 @@ export const AgentPersonalityLibrary: React.FC<AgentPersonalityLibraryProps> = (
                 Curated Personality Presets
               </h3>
               <p className="text-[11px] text-[var(--text-muted)] m-0 mt-0.5">
-                One-click pairings combining an ASCII character archetype, animation style, and response tone
+                One-click pairings combining a hex conduit emblem, animation style, and response tone
               </p>
             </div>
           </div>

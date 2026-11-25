@@ -31,6 +31,14 @@ import {
 import { useProjectGitOps } from './useProjectGitOps';
 import { useProjectFsOps } from './useProjectFsOps';
 import { reorderByPath } from '../../lib/files/dndTypes';
+import {
+  buildTreeScopeKey,
+  collectDirectoriesToHydrate,
+  loadPersistedExpandedDirs,
+  pruneDeletedExpandedPaths,
+  remapExpandedPaths,
+  savePersistedExpandedDirs,
+} from '../../lib/files/treeStateStorage';
 
 export type { FileViewMode };
 
@@ -164,6 +172,7 @@ export function useProjectWorkspaceFiles({
   }
   const projectSnapshotsRef = useRef<Map<string, ProjectFilesSnapshot>>(new Map());
   const activeProjectKeyRef = useRef<string | null>(null);
+  const activeTreeScopeKeyRef = useRef<string | null>(null);
   const latestStateRef = useRef({
     dirs,
     expanded,
@@ -186,20 +195,39 @@ export function useProjectWorkspaceFiles({
   const isLocalMode = Boolean(localFolderName);
   const hasGatewayRoot = Boolean(project?.id && project?.root);
 
+  const updateExpanded = useCallback((updater: (prev: Set<string>) => Set<string>) => {
+    setExpanded((prev) => {
+      const next = updater(prev);
+      if (next !== prev) {
+        savePersistedExpandedDirs(activeTreeScopeKeyRef.current, next);
+      }
+      return next;
+    });
+  }, []);
+
   const loadDir = useCallback(
-    async (path: string) => {
+    async (path: string, options?: { silent?: boolean }) => {
       if (!project?.id || !project?.root) return;
+      const reqProjectKey = `${project.id}:${project.root}`;
       if (path === '') setLoadingRoot(true);
       try {
         const res = await getProjectFiles(config, project.id, path);
+        if (activeProjectKeyRef.current !== reqProjectKey) return;
         const sorted = [...(res.entries || [])].sort((a, b) => {
           if (a.dir !== b.dir) return a.dir ? -1 : 1;
           return a.name.localeCompare(b.name);
         });
         setDirs((d) => ({ ...d, [path]: sorted }));
-        setError('');
-        setGatewayFilesUnsupported(false);
+        if (!options?.silent) {
+          setError('');
+          setGatewayFilesUnsupported(false);
+        }
       } catch (err) {
+        if (activeProjectKeyRef.current !== reqProjectKey) return;
+        if (options?.silent && path !== '') {
+          updateExpanded((prev) => pruneDeletedExpandedPaths(prev, path));
+          return;
+        }
         const msg = err instanceof Error ? err.message : 'Cannot read folder';
         if (msg.includes('404') || msg.includes('405')) {
           setGatewayFilesUnsupported(true);
@@ -208,10 +236,12 @@ export function useProjectWorkspaceFiles({
           setError(msg);
         }
       } finally {
-        if (path === '') setLoadingRoot(false);
+        if (path === '' && activeProjectKeyRef.current === reqProjectKey) {
+          setLoadingRoot(false);
+        }
       }
     },
-    [config, project?.id, project?.root]
+    [config, project?.id, project?.root, updateExpanded]
   );
 
   const reloadRootDir = useCallback(() => {
@@ -239,6 +269,28 @@ export function useProjectWorkspaceFiles({
     onReloadRootDir: reloadRootDir,
   });
 
+  const handleRenameExpanded = useCallback(
+    (fromPath: string, toPath: string) => {
+      const remapped = remapExpandedPaths(latestStateRef.current.expanded, fromPath, toPath);
+      if (remapped !== latestStateRef.current.expanded) {
+        updateExpanded((prev) => remapExpandedPaths(prev, fromPath, toPath));
+        for (const p of collectDirectoriesToHydrate(remapped)) {
+          if (p === toPath || p.startsWith(`${toPath}/`)) {
+            void loadDir(p, { silent: true });
+          }
+        }
+      }
+    },
+    [updateExpanded, loadDir]
+  );
+
+  const handleDeleteExpanded = useCallback(
+    (deletedPath: string) => {
+      updateExpanded((prev) => pruneDeletedExpandedPaths(prev, deletedPath));
+    },
+    [updateExpanded]
+  );
+
   const { createFile, createFolder, renameEntry, deleteEntry, searchFiles } = useProjectFsOps({
     config,
     project,
@@ -247,6 +299,8 @@ export function useProjectWorkspaceFiles({
     setOpenFiles,
     setActiveWorkspaceTab,
     setError,
+    onRenameExpanded: handleRenameExpanded,
+    onDeleteExpanded: handleDeleteExpanded,
   });
 
   // Preserve & restore per-project editor tabs and explorer state when switching gateway projects.
@@ -254,9 +308,21 @@ export function useProjectWorkspaceFiles({
   useEffect(() => {
     if (localFolderName && !project?.root) return;
     const prevKey = activeProjectKeyRef.current;
+    const nextScopeKey = buildTreeScopeKey({
+      projectId: project?.id,
+      projectRoot: project?.root,
+    });
     if (prevKey === projectKey) {
+      activeTreeScopeKeyRef.current = nextScopeKey;
       // Same project (e.g. callback identity refresh): keep open files untouched.
       if (projectKey && Object.keys(latestStateRef.current.dirs).length === 0) {
+        const persisted = loadPersistedExpandedDirs(nextScopeKey);
+        if (persisted.size > 0 && latestStateRef.current.expanded.size === 0) {
+          setExpanded(persisted);
+          for (const dirPath of collectDirectoriesToHydrate(persisted)) {
+            void loadDir(dirPath, { silent: true });
+          }
+        }
         void loadDir('');
         void loadGitChanges();
       }
@@ -280,15 +346,18 @@ export function useProjectWorkspaceFiles({
     }
 
     activeProjectKeyRef.current = projectKey;
+    activeTreeScopeKeyRef.current = nextScopeKey;
     quickLookCacheRef.current.clear();
     resetGitState();
     setError('');
     setGatewayFilesUnsupported(false);
 
     const saved = projectKey ? projectSnapshotsRef.current.get(projectKey) : undefined;
+    let expandedToHydrate: Set<string>;
     if (saved) {
+      expandedToHydrate = new Set(saved.expanded);
       setDirs(saved.dirs);
-      setExpanded(new Set(saved.expanded));
+      setExpanded(expandedToHydrate);
       setOpenFiles(saved.openFiles);
       setActiveWorkspaceTab(saved.activeWorkspaceTab);
       setSplitFilePath(saved.splitFilePath);
@@ -298,8 +367,9 @@ export function useProjectWorkspaceFiles({
       diskCacheRef.current = new Map(saved.diskCache);
       setDiskSnapshotVersion((v) => v + 1);
     } else {
+      expandedToHydrate = loadPersistedExpandedDirs(nextScopeKey);
       setDirs({});
-      setExpanded(new Set());
+      setExpanded(expandedToHydrate);
       setOpenFiles([]);
       setActiveWorkspaceTab('chat');
       setSplitFilePath(null);
@@ -314,6 +384,11 @@ export function useProjectWorkspaceFiles({
       setLocalFolderName(null);
       localFilesMapRef.current.clear();
       void loadDir('');
+      for (const dirPath of collectDirectoriesToHydrate(expandedToHydrate)) {
+        if (!saved || !saved.dirs[dirPath]) {
+          void loadDir(dirPath, { silent: true });
+        }
+      }
       void loadGitChanges();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -324,13 +399,22 @@ export function useProjectWorkspaceFiles({
     if (!list || list.length === 0) return;
 
     const { rootName, dirs: nextDirs, fileMap } = parseLocalFolderSelection(list);
+    const localScopeKey = buildTreeScopeKey({ localFolderName: rootName });
+    activeTreeScopeKeyRef.current = localScopeKey;
+
+    const persisted = loadPersistedExpandedDirs(localScopeKey);
+    const restored = new Set(Array.from(persisted).filter((p) => Boolean(nextDirs[p])));
+    if (restored.size !== persisted.size) {
+      savePersistedExpandedDirs(localScopeKey, restored);
+    }
+
     localFilesMapRef.current = fileMap;
     baselinesRef.current.clear();
     diskCacheRef.current.clear();
     quickLookCacheRef.current.clear();
     setLocalFolderName(rootName);
     setDirs(nextDirs);
-    setExpanded(new Set());
+    setExpanded(restored);
     setOpenFiles([]);
     setActiveWorkspaceTab('chat');
     setSplitFilePath(null);
@@ -905,30 +989,36 @@ export function useProjectWorkspaceFiles({
 
   const toggleDir = useCallback(
     (path: string) => {
-      setExpanded((prev) => {
+      const willExpand = !latestStateRef.current.expanded.has(path);
+      updateExpanded((prev) => {
         const next = new Set(prev);
         if (next.has(path)) next.delete(path);
-        else {
-          next.add(path);
-          if (!isLocalMode && !dirs[path]) void loadDir(path);
-        }
+        else next.add(path);
         return next;
       });
+      if (willExpand && !isLocalMode && !latestStateRef.current.dirs[path]) {
+        void loadDir(path);
+      }
     },
-    [isLocalMode, dirs, loadDir]
+    [isLocalMode, loadDir, updateExpanded]
   );
 
   const expandDir = useCallback(
     (path: string) => {
-      setExpanded((prev) => {
-        if (prev.has(path)) return prev;
-        const next = new Set(prev);
-        next.add(path);
-        if (!isLocalMode && !dirs[path]) void loadDir(path);
-        return next;
-      });
+      const willExpand = !latestStateRef.current.expanded.has(path);
+      if (willExpand) {
+        updateExpanded((prev) => {
+          if (prev.has(path)) return prev;
+          const next = new Set(prev);
+          next.add(path);
+          return next;
+        });
+      }
+      if (!isLocalMode && !latestStateRef.current.dirs[path]) {
+        void loadDir(path);
+      }
     },
-    [isLocalMode, dirs, loadDir]
+    [isLocalMode, loadDir, updateExpanded]
   );
 
   const ensureDirLoaded = useCallback(
@@ -940,7 +1030,9 @@ export function useProjectWorkspaceFiles({
     [isLocalMode, dirs, loadDir]
   );
 
-  const collapseAllDirs = useCallback(() => setExpanded(new Set()), []);
+  const collapseAllDirs = useCallback(() => {
+    updateExpanded((prev) => (prev.size === 0 ? prev : new Set()));
+  }, [updateExpanded]);
 
   const refreshAll = useCallback(() => {
     if (isLocalMode) return;

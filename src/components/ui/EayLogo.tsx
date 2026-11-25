@@ -1,5 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
+export type EayLogoState =
+  | 'idle'
+  | 'thinking'
+  | 'working'
+  | 'waiting'
+  | 'loading'
+  | 'success'
+  | 'error'
+  | 'offline';
+
 export interface EayLogoProps {
   size?: number;
   terminal?: boolean;
@@ -13,13 +23,17 @@ export interface EayLogoProps {
   ribsColor?: string;
   /** Tint the hexagonal ribs with the active theme accent color. */
   accentRibs?: boolean;
-  /** Play Threads-style stroke-weave animation on mount and hover/click (default: true). */
+  /** Live semantic animation state for the brand mark. */
+  state?: EayLogoState;
+  /** Periodic subtle concentric conduit shimmer while idle (ideal for hero/empty-state marks). */
+  ambient?: boolean;
+  /** Play Threads-style weave animation on mount and hover/click (default: true). */
   animated?: boolean;
   /** Allow hover/click on the mark itself to replay the weave animation (default: true). */
   interactive?: boolean;
   /** Incrementing external trigger counter to replay the weave (e.g. from parent button hover/click). */
   replayTrigger?: number;
-  /** Continuous Threads-like traveling thread loop (useful for loading/thinking states). */
+  /** Shorthand alias for continuous thinking loop. */
   loop?: boolean;
   className?: string;
 }
@@ -35,16 +49,29 @@ const EAY_HEX_RIBS =
 
 const EAY_RIB_SEGMENTS = EAY_HEX_RIBS.split(/(?<=Z)\s+(?=M)/);
 
-/** Concentric outer -> mid -> inner stagger delays (ms) for symmetrical thread-weaving. */
-const RIB_STAGGER_MS = [0, 22, 82, 104, 162, 180, 198, 42, 62, 122, 142, 214];
-const LETTER_STAGGER_MS = [125, 195, 265];
-const WEAVE_LOCK_MS = 1180;
+/**
+ * Clean outer perimeter hexagonal thread orbit that sits OUTSIDE the EAY ribs
+ * (never overlaps or clogs the mark's crisp negative-space gaps).
+ */
+const OUTER_HALO_HEX =
+  'M46 2.8 Q50 0.4 54 2.8 L90.2 23.8 Q94.2 26.2 94.2 30.8 L94.2 69.2 Q94.2 73.8 90.2 76.2 L54 97.2 Q50 99.6 46 97.2 L9.8 76.2 Q5.8 73.8 5.8 69.2 L5.8 30.8 Q5.8 26.2 9.8 23.8 Z';
 
-type AnimationPhase = 'idle' | 'intro' | 'weave';
+/** Clockwise + concentric stagger delays (ms) for pure fill-opacity conduit ripples. */
+const RIB_CLOCKWISE_ORDER = [0, 1, 8, 7, 2, 3, 10, 9, 5, 4, 6, 11];
+const RIB_DELAY_INDEX: number[] = Array(12).fill(0);
+RIB_CLOCKWISE_ORDER.forEach((segIdx, orderIdx) => {
+  RIB_DELAY_INDEX[segIdx] = orderIdx;
+});
+
+const LETTER_STAGGER_MS = [0, 140, 280];
+const WEAVE_LOCK_MS = 1050;
+
+type LocalBurst = 'none' | 'intro' | 'weave';
 
 /**
- * Official EAY Hexagonal Monogram (background-free, customizable vector SVG)
- * with Threads-inspired continuous stroke-weave animation on entrance, hover, click, or loop.
+ * Official EAY Hexagonal Monogram (100% faithful negative-space vector silhouette,
+ * zero stroke bloat on fills) with multi-state conduit ripples & Threads-style
+ * outer perimeter thread orbit.
  */
 export const EayLogo: React.FC<EayLogoProps> = ({
   size = 24,
@@ -54,13 +81,18 @@ export const EayLogo: React.FC<EayLogoProps> = ({
   lettersColor,
   ribsColor,
   accentRibs = false,
+  state,
+  ambient = false,
   animated = true,
   interactive = true,
   replayTrigger,
   loop = false,
   className = '',
 }) => {
-  const [phase, setPhase] = useState<AnimationPhase>(animated && !loop ? 'intro' : 'idle');
+  const resolvedState: EayLogoState = state ?? (loop ? 'thinking' : 'idle');
+  const [burst, setBurst] = useState<LocalBurst>(
+    animated && resolvedState === 'idle' ? 'intro' : 'none'
+  );
   const [cycle, setCycle] = useState(0);
   const lockUntilRef = useRef(0);
   const timerRef = useRef<number | null>(null);
@@ -72,39 +104,37 @@ export const EayLogo: React.FC<EayLogoProps> = ({
     }
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null;
-      setPhase('idle');
+      setBurst('none');
     }, durationMs);
   }, []);
 
   const triggerWeave = useCallback(
     (force = false) => {
-      if (!animated || loop) return;
+      if (!animated || resolvedState !== 'idle') return;
       const now = Date.now();
       if (!force && now < lockUntilRef.current) return;
       lockUntilRef.current = now + WEAVE_LOCK_MS;
       setCycle((c) => c + 1);
-      setPhase('weave');
+      setBurst('weave');
       scheduleSettle(WEAVE_LOCK_MS);
     },
-    [animated, loop, scheduleSettle]
+    [animated, resolvedState, scheduleSettle]
   );
 
-  // Settle initial mount intro animation cleanly
   useEffect(() => {
-    if (!animated || loop) {
-      setPhase('idle');
+    if (!animated || resolvedState !== 'idle') {
+      setBurst('none');
       return;
     }
-    lockUntilRef.current = Date.now() + 980;
-    scheduleSettle(1120);
+    lockUntilRef.current = Date.now() + 850;
+    scheduleSettle(950);
     return () => {
       if (timerRef.current !== null) {
         window.clearTimeout(timerRef.current);
       }
     };
-  }, [animated, loop, scheduleSettle]);
+  }, [animated, resolvedState, scheduleSettle]);
 
-  // Replay when parent increments replayTrigger (e.g. brand header hover/click)
   useEffect(() => {
     if (replayTrigger === undefined) return;
     if (prevTriggerRef.current !== undefined && replayTrigger !== prevTriggerRef.current) {
@@ -113,21 +143,52 @@ export const EayLogo: React.FC<EayLogoProps> = ({
     prevTriggerRef.current = replayTrigger;
   }, [replayTrigger, triggerWeave]);
 
+  const isContinuousActive =
+    resolvedState === 'thinking' ||
+    resolvedState === 'working' ||
+    resolvedState === 'loading';
+  const isWeaving = resolvedState === 'idle' && burst === 'weave';
+  const isIntro = resolvedState === 'idle' && burst === 'intro';
+
+  const stateAccent =
+    resolvedState === 'waiting'
+      ? '#f59e0b'
+      : resolvedState === 'success'
+      ? '#22c55e'
+      : resolvedState === 'error'
+      ? 'var(--status-err, #ef4444)'
+      : 'var(--accent)';
+
   const resolvedLetters =
-    color || lettersColor || (terminal ? 'var(--accent)' : 'var(--text-primary)');
+    color ||
+    lettersColor ||
+    (resolvedState === 'error'
+      ? 'var(--status-err, #ef4444)'
+      : terminal
+      ? 'var(--accent)'
+      : 'var(--text-primary)');
+
   const resolvedRibs =
     color ||
     ribsColor ||
-    (accentRibs || terminal ? 'var(--accent)' : 'var(--text-primary)');
-  const cornerRadius = terminal ? 6 : 18;
+    (resolvedState === 'waiting' ||
+    resolvedState === 'success' ||
+    resolvedState === 'error'
+      ? stateAccent
+      : accentRibs || terminal
+      ? 'var(--accent)'
+      : 'var(--text-primary)');
 
-  const isAnimating = phase === 'intro' || phase === 'weave';
-  const pathAnimClass =
-    phase === 'weave'
-      ? 'eay-thread-path eay-thread-path--weave'
-      : phase === 'intro'
-      ? 'eay-thread-path eay-thread-path--intro'
-      : 'eay-thread-path';
+  const cornerRadius = terminal ? 6 : 18;
+  const haloStroke = size <= 24 ? 3.8 : 2.8;
+
+  const svgMotionClass = isWeaving
+    ? 'eay-logo-spring'
+    : resolvedState === 'success'
+    ? 'eay-logo-pop'
+    : resolvedState === 'error'
+    ? 'eay-logo-shake'
+    : '';
 
   const letters = [
     { id: 'eay-letter-e', d: EAY_LETTER_E, delay: LETTER_STAGGER_MS[0] },
@@ -135,88 +196,201 @@ export const EayLogo: React.FC<EayLogoProps> = ({
     { id: 'eay-letter-y', d: EAY_LETTER_Y, delay: LETTER_STAGGER_MS[2] },
   ];
 
+  const dataPhase =
+    resolvedState !== 'idle' ? resolvedState : burst !== 'none' ? burst : 'idle';
+
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 100 100"
+      viewBox="-4 -4 108 108"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
-      data-eay-phase={loop ? 'loop' : phase}
+      data-eay-state={resolvedState}
+      data-eay-phase={dataPhase}
       onMouseEnter={interactive ? () => triggerWeave(false) : undefined}
       onClick={interactive ? () => triggerWeave(true) : undefined}
-      className={`shrink-0 overflow-visible ${
-        phase === 'weave' ? 'eay-logo-spring' : ''
-      } ${className}`}
+      className={`shrink-0 overflow-visible ${svgMotionClass} ${className}`}
     >
       {framed && (
         <rect
-          x="3"
-          y="3"
-          width="94"
-          height="94"
+          x="1"
+          y="1"
+          width="98"
+          height="98"
           rx={cornerRadius}
           fill="var(--bg-elevated)"
           stroke="var(--border-strong)"
-          strokeWidth="3"
+          strokeWidth="2.5"
         />
       )}
 
+      {/* Concentric Hexagonal Conduit Ribs — pure fill ONLY (never stroked, preserves crisp gaps) */}
       <g
         key={`ribs-${cycle}`}
         id="eay-hex-ribs"
         fill={resolvedRibs}
         fillRule="evenodd"
-        opacity={accentRibs ? 0.88 : 0.94}
+        opacity={
+          resolvedState === 'offline'
+            ? 0.42
+            : accentRibs
+            ? 0.88
+            : 0.94
+        }
       >
-        {EAY_RIB_SEGMENTS.map((d, idx) => (
-          <path
-            key={idx}
-            d={d}
-            pathLength={1}
-            stroke={resolvedRibs}
-            strokeWidth={3.1}
-            className={pathAnimClass}
-            style={
-              isAnimating
-                ? { animationDelay: `${RIB_STAGGER_MS[idx] ?? idx * 18}ms` }
-                : undefined
-            }
-          />
-        ))}
-      </g>
+        {EAY_RIB_SEGMENTS.map((d, idx) => {
+          const order = RIB_DELAY_INDEX[idx] ?? idx;
+          let ribClass: string | undefined;
+          let delayMs: number | undefined;
 
-      <g key={`letters-${cycle}`} id="eay-letters" fill={resolvedLetters} fillRule="evenodd">
-        {letters.map((letter) => (
-          <path
-            key={letter.id}
-            id={letter.id}
-            d={letter.d}
-            pathLength={1}
-            stroke={resolvedLetters}
-            strokeWidth={3.2}
-            className={pathAnimClass}
-            style={isAnimating ? { animationDelay: `${letter.delay}ms` } : undefined}
-          />
-        ))}
-      </g>
+          if (isIntro) {
+            ribClass = 'eay-rib-intro';
+            delayMs = order * 34;
+          } else if (isWeaving) {
+            ribClass = 'eay-rib-weave';
+            delayMs = order * 38;
+          } else if (resolvedState === 'thinking' || resolvedState === 'loading') {
+            ribClass = 'eay-rib-wave';
+            delayMs = order * 85;
+          } else if (resolvedState === 'working') {
+            ribClass = 'eay-rib-wave--fast';
+            delayMs = order * 55;
+          } else if (resolvedState === 'idle' && ambient) {
+            ribClass = 'eay-rib-ambient';
+            delayMs = order * 55;
+          }
 
-      {/* Optional continuous Threads-style traveling shimmer runner */}
-      {loop && (
-        <g id="eay-thread-runners" opacity={0.9}>
-          {EAY_RIB_SEGMENTS.slice(0, 4).map((d, idx) => (
+          return (
             <path
               key={idx}
               d={d}
-              pathLength={1}
-              stroke="var(--accent)"
-              strokeWidth={3.4}
-              className="eay-thread-runner"
-              style={{ animationDelay: `${idx * 240}ms` }}
+              stroke="none"
+              className={ribClass}
+              style={delayMs !== undefined ? { animationDelay: `${delayMs}ms` } : undefined}
             />
-          ))}
-        </g>
+          );
+        })}
+      </g>
+
+      {/* Vertical E-A-Y Monogram Spine — pure fill ONLY (stays razor-sharp at every size) */}
+      <g
+        key={`letters-${cycle}`}
+        id="eay-letters"
+        fill={resolvedLetters}
+        fillRule="evenodd"
+        opacity={resolvedState === 'offline' ? 0.55 : 1}
+      >
+        {letters.map((letter) => {
+          let letterClass: string | undefined;
+          let delayMs: number | undefined;
+
+          if (isIntro) {
+            letterClass = 'eay-rib-intro';
+            delayMs = 120 + letter.delay * 0.6;
+          } else if (isWeaving) {
+            letterClass = 'eay-rib-weave';
+            delayMs = 110 + letter.delay * 0.7;
+          } else if (isContinuousActive) {
+            letterClass = 'eay-letter-pulse';
+            delayMs = letter.delay;
+          }
+
+          return (
+            <path
+              key={letter.id}
+              id={letter.id}
+              d={letter.d}
+              stroke="none"
+              className={letterClass}
+              style={delayMs !== undefined ? { animationDelay: `${delayMs}ms` } : undefined}
+            />
+          );
+        })}
+      </g>
+
+      {/* Clean Outer Perimeter Thread Halo (sits OUTSIDE the mark, never clogs the icon) */}
+      {isWeaving && (
+        <path
+          key={`weave-halo-${cycle}`}
+          d={OUTER_HALO_HEX}
+          pathLength={1}
+          stroke={stateAccent}
+          strokeWidth={haloStroke}
+          className="eay-weave-ribbon"
+        />
+      )}
+
+      {resolvedState === 'thinking' && (
+        <path
+          d={OUTER_HALO_HEX}
+          pathLength={1}
+          stroke={stateAccent}
+          strokeWidth={haloStroke}
+          className="eay-orbit-outer"
+        />
+      )}
+
+      {resolvedState === 'working' && (
+        <path
+          d={OUTER_HALO_HEX}
+          pathLength={1}
+          stroke={stateAccent}
+          strokeWidth={haloStroke}
+          className="eay-orbit-outer--fast"
+        />
+      )}
+
+      {resolvedState === 'loading' && (
+        <path
+          d={OUTER_HALO_HEX}
+          pathLength={1}
+          stroke={stateAccent}
+          strokeWidth={haloStroke}
+          className="eay-loading-ribbon"
+        />
+      )}
+
+      {resolvedState === 'waiting' && (
+        <path
+          d={OUTER_HALO_HEX}
+          pathLength={1}
+          stroke="#f59e0b"
+          strokeWidth={haloStroke}
+          className="eay-waiting-ring"
+        />
+      )}
+
+      {resolvedState === 'success' && (
+        <path
+          d={OUTER_HALO_HEX}
+          pathLength={1}
+          stroke="#22c55e"
+          strokeWidth={haloStroke}
+          className="eay-success-ring"
+        />
+      )}
+
+      {resolvedState === 'error' && (
+        <path
+          d={OUTER_HALO_HEX}
+          pathLength={1}
+          stroke="var(--status-err, #ef4444)"
+          strokeWidth={haloStroke}
+          fill="none"
+          opacity={0.78}
+        />
+      )}
+
+      {resolvedState === 'offline' && (
+        <path
+          d={OUTER_HALO_HEX}
+          pathLength={1}
+          stroke="var(--text-muted)"
+          strokeWidth={haloStroke * 0.75}
+          className="eay-offline-ring"
+        />
       )}
     </svg>
   );

@@ -7,6 +7,7 @@ import {
   PanelLeft,
   PanelRight,
   RefreshCw,
+  Search,
   Terminal,
 } from 'lucide-react';
 import { ContextMenuPayload } from '../ui/ContextMenuProvider';
@@ -17,6 +18,7 @@ export interface GlobalContextMenuOptions {
   showFiles: boolean;
   showCanvas: boolean;
   isTerminal: boolean;
+  onOpenGlobalSearch?: () => void;
   onOpenCommandPalette: () => void;
   onNewChat: () => void;
   onToggleSidebar: () => void;
@@ -33,6 +35,17 @@ export function buildGlobalContextMenu(opts: GlobalContextMenuOptions): ContextM
     title: 'Eay Workspace',
     subtitle: opts.subtitle,
     items: [
+      ...(opts.onOpenGlobalSearch
+        ? [
+            {
+              id: 'global-workspace-search',
+              label: 'Global Workspace Search',
+              shortcut: 'Ctrl+Shift+P',
+              icon: <Search className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+              onSelect: opts.onOpenGlobalSearch,
+            },
+          ]
+        : []),
       {
         id: 'global-command-palette',
         label: 'Command Palette',

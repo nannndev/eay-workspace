@@ -6,6 +6,7 @@ import { Terminal } from 'lucide-react';
 import { FloatingQuestionPrompt } from '../ui/FloatingQuestionPrompt';
 import {
   CanvasArtifact,
+  GatewaySessionSummary,
   MessageAttachment,
   WorkspaceMessage,
   WorkspaceSession,
@@ -36,6 +37,7 @@ import { ResizeHandle } from '../ui/ResizeHandle';
 import { LOCAL_CANVAS_DEMO_HTML, computeRunLineageMaps } from './workspaceRunLineage';
 import { WorkspaceTabBar } from './WorkspaceTabBar';
 import { WorkspaceBannersAndUtilityBar } from './WorkspaceBannersAndUtilityBar';
+import { SessionActivityHistoryPanel } from './SessionActivityHistoryPanel';
 
 const RequestInspectorModal = lazy(() =>
   import('./RequestInspectorModal').then((m) => ({ default: m.RequestInspectorModal }))
@@ -58,6 +60,7 @@ const IntegratedTerminalDrawer = lazy(() =>
 interface WorkspaceViewProps {
   session: WorkspaceSession;
   allSessions?: WorkspaceSession[];
+  gatewaySessions?: GatewaySessionSummary[];
   projectName?: string | null;
   appearance: AppearancePreferences;
   onUpdateAppearance?: (patch: Partial<AppearancePreferences>) => void;
@@ -69,6 +72,7 @@ interface WorkspaceViewProps {
     updater: (prev: WorkspaceSession) => WorkspaceSession
   ) => void;
   onSelectSession?: (sessionId: string) => void;
+  onOpenGatewaySession?: (summary: GatewaySessionSummary) => void;
   onForkSession?: (options?: { upToMessageId?: string | null; upToCount?: number }) => void;
   onImportJsonSession?: (imported: WorkspaceSession) => void;
   chatStream?: ChatStreamController;
@@ -83,6 +87,7 @@ interface WorkspaceViewProps {
 export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
   session,
   allSessions = [],
+  gatewaySessions = [],
   projectName,
   appearance,
   onUpdateAppearance,
@@ -91,6 +96,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
   onUpdateSession,
   onUpdateSessionById,
   onSelectSession,
+  onOpenGatewaySession,
   onForkSession,
   onImportJsonSession,
   chatStream,
@@ -142,6 +148,24 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
   const [attachments, setAttachments] = useState<MessageAttachment[]>([]);
   const [inspectOpen, setInspectOpen] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
+  const [activityHistoryOpen, setActivityHistoryOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('eay_workspace_activity_history_open_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleActivityHistory = () => {
+    setActivityHistoryOpen((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('eay_workspace_activity_history_open_v1', next ? '1' : '0');
+      } catch {
+        // Ignore storage restrictions
+      }
+      return next;
+    });
+  };
   const canvasResize = useResizablePanel({
     storageKey: 'canvas',
     defaultSize: 520,
@@ -725,7 +749,41 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
                       })
                   : undefined
               }
+              activityHistoryOpen={activityHistoryOpen}
+              onToggleActivityHistory={toggleActivityHistory}
             />
+
+            <AnimatePresence initial={false}>
+              {activityHistoryOpen && (
+                <motion.div
+                  key="workspace-activity-history"
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{
+                    duration: appearance.motionPreset === 'reduced' ? 0.01 : 0.16,
+                    ease: [0.16, 1, 0.3, 1],
+                  }}
+                >
+                  <SessionActivityHistoryPanel
+                    session={session}
+                    allSessions={allSessions}
+                    gatewaySessions={gatewaySessions}
+                    projectName={projectName || workspaceFiles?.displayTitle}
+                    onSelectSession={onSelectSession}
+                    onOpenGatewaySession={onOpenGatewaySession}
+                    onClose={() => {
+                      setActivityHistoryOpen(false);
+                      try {
+                        localStorage.setItem('eay_workspace_activity_history_open_v1', '0');
+                      } catch {
+                        // Ignore storage restrictions
+                      }
+                    }}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             {/* Snapshot Top Bar (classic) OR slim active-scrub/undo strip (popover/rail/inline) */}
             {snapshotLayout === 'top' ? (

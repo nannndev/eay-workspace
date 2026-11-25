@@ -377,18 +377,16 @@ export const MessageList: React.FC<MessageListProps> = ({
                   agentName={session.model}
                   mood="idle"
                   variant="stage"
+                  size={48}
                   isTerminal={isTerminal}
                 />
               ) : (
-                <div className="flex items-center gap-2.5">
-                  <EayLogo size={36} terminal={isTerminal} className="cursor-pointer" />
-                  <AgentCharacterAvatar
-                    characterId="eay"
-                    mood="idle"
-                    variant="stage"
-                    isTerminal={isTerminal}
-                  />
-                </div>
+                <EayLogo
+                  size={48}
+                  terminal={isTerminal}
+                  ambient
+                  className="cursor-pointer transition-transform duration-200 hover:scale-105"
+                />
               )}
               <div className="text-xs font-mono text-[var(--text-muted)]">
                 {isTerminal
@@ -730,6 +728,13 @@ export const MessageList: React.FC<MessageListProps> = ({
                         }
                         variant="inline"
                         isTerminal={isTerminal}
+                      />
+                    ) : streamingThis ? (
+                      <EayLogo
+                        size={16}
+                        terminal={isTerminal}
+                        state={msg.error ? 'error' : msg.reasoning && !msg.content ? 'thinking' : 'working'}
+                        interactive={false}
                       />
                     ) : (
                       <ProviderIcon value={msg.model || session.model} size={13} />

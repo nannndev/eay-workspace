@@ -803,114 +803,307 @@ html[data-theme-colorful="true"] .custom-context-menu {
     0 6px 18px -4px rgba(0, 0, 0, 0.22);
 }
 
-/* Threads-inspired continuous stroke-weave animation for EayLogo */
+/* Threads-inspired multi-state animations for EayLogo (pure fill ripples + outer halo orbit) */
 @keyframes eay-logo-spring {
   0% {
     transform: scale(1) rotate(0deg);
   }
   18% {
-    transform: scale(0.92) rotate(-4deg);
+    transform: scale(0.9) rotate(-6deg);
   }
   58% {
-    transform: scale(1.04) rotate(2deg);
+    transform: scale(1.06) rotate(2deg);
   }
   82% {
-    transform: scale(0.99) rotate(-0.6deg);
+    transform: scale(0.99) rotate(-0.5deg);
   }
   100% {
     transform: scale(1) rotate(0deg);
   }
 }
 
-@keyframes eay-thread-weave {
+@keyframes eay-logo-pop {
   0% {
-    fill-opacity: 1;
+    transform: scale(0.92);
+  }
+  48% {
+    transform: scale(1.1);
+  }
+  78% {
+    transform: scale(0.98);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes eay-logo-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-2.5px);
+  }
+  40% {
+    transform: translateX(2.5px);
+  }
+  60% {
+    transform: translateX(-1.5px);
+  }
+  80% {
+    transform: translateX(1.5px);
+  }
+}
+
+@keyframes eay-rib-intro {
+  0% {
+    opacity: 0;
+  }
+  55% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes eay-rib-weave {
+  0% {
+    opacity: 1;
+  }
+  22% {
+    opacity: 0.14;
+  }
+  64% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes eay-rib-pulse {
+  0%,
+  100% {
+    opacity: 0.28;
+  }
+  42% {
+    opacity: 1;
+  }
+}
+
+@keyframes eay-rib-ambient {
+  0%,
+  74%,
+  100% {
+    opacity: 1;
+  }
+  84% {
+    opacity: 0.34;
+  }
+  92% {
+    opacity: 1;
+  }
+}
+
+@keyframes eay-letter-cascade {
+  0%,
+  100% {
+    opacity: 0.62;
+  }
+  45% {
+    opacity: 1;
+  }
+}
+
+@keyframes eay-weave-thread-sweep {
+  0% {
     stroke-opacity: 0;
-    stroke-dashoffset: 0;
+    stroke-dashoffset: 1.15;
   }
-  16% {
-    fill-opacity: 0.06;
-    stroke-opacity: 1;
-    stroke-dashoffset: -0.92;
+  14% {
+    stroke-opacity: 0.95;
   }
-  24% {
-    fill-opacity: 0.04;
-    stroke-opacity: 1;
+  78% {
+    stroke-opacity: 0.95;
+    stroke-dashoffset: -0.9;
+  }
+  100% {
+    stroke-opacity: 0;
+    stroke-dashoffset: -1.15;
+  }
+}
+
+@keyframes eay-orbit-cw {
+  0% {
     stroke-dashoffset: 1;
   }
-  74% {
-    fill-opacity: 0.14;
-    stroke-opacity: 1;
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes eay-loading-thread {
+  0% {
+    stroke-dasharray: 0.1 0.9;
+    stroke-dashoffset: 1;
+  }
+  50% {
+    stroke-dasharray: 0.62 0.38;
+    stroke-dashoffset: 0.3;
+  }
+  100% {
+    stroke-dasharray: 0.1 0.9;
+    stroke-dashoffset: -0.9;
+  }
+}
+
+@keyframes eay-waiting-breathe {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+@keyframes eay-success-ring {
+  0% {
+    stroke-opacity: 0.95;
+    stroke-dashoffset: 1;
+  }
+  65% {
+    stroke-opacity: 0.95;
     stroke-dashoffset: 0;
   }
   100% {
-    fill-opacity: 1;
     stroke-opacity: 0;
     stroke-dashoffset: 0;
   }
 }
 
-@keyframes eay-thread-intro {
-  0% {
-    fill-opacity: 0;
-    stroke-opacity: 1;
-    stroke-dashoffset: 1;
-  }
-  68% {
-    fill-opacity: 0.16;
-    stroke-opacity: 1;
-    stroke-dashoffset: 0;
-  }
+@keyframes eay-offline-breathe {
+  0%,
   100% {
-    fill-opacity: 1;
-    stroke-opacity: 0;
-    stroke-dashoffset: 0;
+    opacity: 0.25;
   }
-}
-
-@keyframes eay-thread-loop {
-  0% {
-    stroke-dashoffset: 1;
-  }
-  100% {
-    stroke-dashoffset: 0;
+  50% {
+    opacity: 0.62;
   }
 }
 
 .eay-logo-spring {
   transform-origin: center;
-  animation: eay-logo-spring 960ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: eay-logo-spring 980ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
-.eay-thread-path {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 0;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-opacity: 0;
+.eay-logo-pop {
+  transform-origin: center;
+  animation: eay-logo-pop 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
-.eay-thread-path--weave {
-  animation: eay-thread-weave 920ms cubic-bezier(0.65, 0, 0.35, 1) both;
+.eay-logo-shake {
+  transform-origin: center;
+  animation: eay-logo-shake 420ms ease-in-out both;
 }
 
-.eay-thread-path--intro {
-  animation: eay-thread-intro 860ms cubic-bezier(0.22, 1, 0.36, 1) both;
+.eay-rib-intro {
+  animation: eay-rib-intro 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.eay-thread-runner {
+.eay-rib-weave {
+  animation: eay-rib-weave 720ms cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+
+.eay-rib-wave {
+  animation: eay-rib-pulse 1.45s ease-in-out infinite;
+}
+
+.eay-rib-wave--fast {
+  animation: eay-rib-pulse 0.88s ease-in-out infinite;
+}
+
+.eay-rib-ambient {
+  animation: eay-rib-ambient 5.2s ease-in-out infinite;
+}
+
+.eay-letter-pulse {
+  animation: eay-letter-cascade 1.35s ease-in-out infinite;
+}
+
+.eay-weave-ribbon {
   fill: none;
-  stroke-dasharray: 0.32 0.68;
   stroke-linecap: round;
   stroke-linejoin: round;
-  animation: eay-thread-loop 1.5s linear infinite;
+  stroke-dasharray: 0.38 0.62;
+  animation: eay-weave-thread-sweep 960ms cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+
+.eay-orbit-outer {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 0.32 0.68;
+  animation: eay-orbit-cw 1.35s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.eay-orbit-outer--fast {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 0.28 0.72;
+  animation: eay-orbit-cw 0.9s linear infinite;
+}
+
+.eay-loading-ribbon {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: eay-loading-thread 1.45s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+.eay-waiting-ring {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: eay-waiting-breathe 1.8s ease-in-out infinite;
+}
+
+.eay-success-ring {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  animation: eay-success-ring 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.eay-offline-ring {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 0.07 0.0966;
+  animation: eay-offline-breathe 2.6s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .eay-logo-spring,
-  .eay-thread-path--weave,
-  .eay-thread-path--intro,
-  .eay-thread-runner {
+  .eay-logo-pop,
+  .eay-logo-shake,
+  .eay-rib-intro,
+  .eay-rib-weave,
+  .eay-rib-wave,
+  .eay-rib-wave--fast,
+  .eay-rib-ambient,
+  .eay-letter-pulse,
+  .eay-weave-ribbon,
+  .eay-orbit-outer,
+  .eay-orbit-outer--fast,
+  .eay-loading-ribbon,
+  .eay-waiting-ring,
+  .eay-success-ring,
+  .eay-offline-ring {
     animation: none !important;
   }
 }

@@ -25,7 +25,7 @@ import {
   NavSection,
   WorkspaceSession,
 } from '../../types/gateway';
-import { EayLogo } from '../ui/EayLogo';
+import { EayLogo, EayLogoState } from '../ui/EayLogo';
 import {
   computeLiveAgentActivity,
   computeSessionStatusMap,
@@ -224,6 +224,18 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
     },
   ];
 
+  const brandState: EayLogoState = useMemo(() => {
+    let hasApproval = props.approvalsCount > 0;
+    let hasRunning = Object.keys(props.activeRunsBySession || {}).length > 0;
+    for (const info of sessionStatusMap.values()) {
+      if (info.kind === 'approval') hasApproval = true;
+      else if (info.kind === 'running') hasRunning = true;
+    }
+    if (hasApproval) return 'waiting';
+    if (hasRunning) return 'thinking';
+    return 'idle';
+  }, [props.approvalsCount, props.activeRunsBySession, sessionStatusMap]);
+
   if (props.collapsed) {
     return (
       <SidebarMiniRail
@@ -270,6 +282,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
           <EayLogo
             size={24}
             terminal={props.isTerminal}
+            state={brandState}
+            ambient={brandState === 'idle'}
             interactive={false}
             replayTrigger={brandReplay}
             className="transition-transform duration-200 group-hover:scale-105"

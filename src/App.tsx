@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useMatch, useNavigate } from 'react-router';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -20,6 +20,7 @@ import {
 import { ContextMenuProvider } from './components/ui/ContextMenuProvider';
 import { ToastProvider } from './components/ui/ToastProvider';
 import { SafeDndProvider } from './components/ui/SafeDndProvider';
+import { EayLogo } from './components/ui/EayLogo';
 import { QuickOpenFileModal } from './components/layout/QuickOpenFileModal';
 import { useGateway } from './hooks/gateway/useGatewayConnection';
 import {
@@ -82,6 +83,9 @@ const ProjectFilesTree = lazy(() =>
 const CommandPalette = lazy(() =>
   import('./components/layout/CommandPalette').then((m) => ({ default: m.CommandPalette }))
 );
+const GlobalSearchModal = lazy(() =>
+  import('./components/layout/GlobalSearchModal').then((m) => ({ default: m.GlobalSearchModal }))
+);
 const KeyboardShortcutsModal = lazy(() =>
   import('./components/layout/KeyboardShortcutsModal').then((m) => ({
     default: m.KeyboardShortcutsModal,
@@ -89,8 +93,9 @@ const KeyboardShortcutsModal = lazy(() =>
 );
 
 const ViewLoadingFallback = (
-  <div className="flex-1 flex items-center justify-center bg-[var(--bg-canvas)] text-xs font-mono text-[var(--text-muted)]">
-    Loading view…
+  <div className="flex-1 flex flex-col items-center justify-center gap-3 bg-[var(--bg-canvas)] text-xs font-mono text-[var(--text-muted)]">
+    <EayLogo size={44} state="loading" interactive={false} />
+    <span>Loading view…</span>
   </div>
 );
 
@@ -155,6 +160,7 @@ export default function App() {
   });
   const [themeModalOpen, setThemeModalOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [quickOpenOpen, setQuickOpenOpen] = useState(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
   const [projectModal, setProjectModal] = useState<{ open: boolean; editing: GatewayProject | null }>({
@@ -164,6 +170,11 @@ export default function App() {
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [projectChangesCount, setProjectChangesCount] = useState(0);
   const [pendingPrompt, setPendingPrompt] = useState<{ id: number; prompt: string } | null>(null);
+  const [pendingGlobalFile, setPendingGlobalFile] = useState<{
+    projectId: string | null;
+    path: string;
+    split?: boolean;
+  } | null>(null);
 
   const routeProjectId = projectRouteMatch?.params.projectId ?? null;
   useEffect(() => {
@@ -172,8 +183,13 @@ export default function App() {
     }
   }, [routeProjectId]);
 
+  const skipNextSessionProjectSyncRef = useRef(false);
   const matchedSessionId = sessionMatch?.params.sessionId;
   useEffect(() => {
+    if (skipNextSessionProjectSyncRef.current) {
+      skipNextSessionProjectSyncRef.current = false;
+      return;
+    }
     if (matchedSessionId && activeSession.id === matchedSessionId) {
       setActiveProjectId(activeSession.projectId ?? null);
     }
@@ -218,10 +234,19 @@ export default function App() {
   const runAppShortcutAction = useCallback(
     (actionId: AppShortcutActionId) => {
       switch (actionId) {
+        case 'global-search':
+          setCommandPaletteOpen(false);
+          setQuickOpenOpen(false);
+          setGlobalSearchOpen((v) => !v);
+          break;
         case 'command-palette':
+          setGlobalSearchOpen(false);
+          setQuickOpenOpen(false);
           setCommandPaletteOpen((v) => !v);
           break;
         case 'quick-open-file':
+          setGlobalSearchOpen(false);
+          setCommandPaletteOpen(false);
           setQuickOpenOpen((v) => !v);
           break;
         case 'toggle-sidebar':
@@ -311,6 +336,47 @@ export default function App() {
     [navSection, activeSession, updateActiveSession]
   );
 
+  // Fulfill cross-project file open requests after activeProject switches over.
+  useEffect(() => {
+    if (!pendingGlobalFile) return;
+    const targetProjectId = pendingGlobalFile.projectId;
+    const ready =
+      targetProjectId === null || activeProject?.id === targetProjectId;
+    if (!ready) return;
+
+    const { path, split } = pendingGlobalFile;
+    setPendingGlobalFile(null);
+    setNavSection('workspace');
+    if (split && workspaceFiles.openFileInSplit) {
+      void workspaceFiles.openFileInSplit(path);
+    } else {
+      void workspaceFiles.openFile(path, { activateTab: true });
+    }
+  }, [pendingGlobalFile, activeProject?.id, setNavSection, workspaceFiles]);
+
+  const handleGlobalSelectFile = useCallback(
+    (projectId: string | null, path: string, options?: { split?: boolean }) => {
+      const targetSplit = Boolean(options?.split);
+      if (projectId && projectId !== activeProject?.id) {
+        if (navSection !== 'workspace') {
+          skipNextSessionProjectSyncRef.current = true;
+        }
+        setActiveProjectId(projectId);
+        setProjectChangesCount(0);
+        setNavSection('workspace');
+        setPendingGlobalFile({ projectId, path, split: targetSplit });
+        return;
+      }
+      setNavSection('workspace');
+      if (targetSplit && workspaceFiles.openFileInSplit) {
+        void workspaceFiles.openFileInSplit(path);
+      } else {
+        void workspaceFiles.openFile(path, { activateTab: true });
+      }
+    },
+    [activeProject?.id, navSection, setNavSection, workspaceFiles]
+  );
+
   const openFileInCanvas = useCallback(
     (artifact: Omit<CanvasArtifact, 'id' | 'updatedAt'>) => {
       const id = `art_${Math.random().toString(36).slice(2, 9)}`;
@@ -391,6 +457,7 @@ export default function App() {
         showFiles,
         showCanvas,
         isTerminal: theme.isTerminal,
+        onOpenGlobalSearch: () => setGlobalSearchOpen(true),
         onOpenCommandPalette: () => setCommandPaletteOpen(true),
         onNewChat: () => newSession(activeSession?.mode || 'vibe', { projectId: activeProjectId }),
         onToggleSidebar: () => setSidebarOpen((v) => !v),
@@ -503,6 +570,7 @@ export default function App() {
               showFiles={showFiles}
               onToggleFiles={() => setShowFiles((v) => !v)}
               changesCount={projectChangesCount}
+              onOpenGlobalSearch={() => setGlobalSearchOpen(true)}
               onOpenCommandPalette={() => setCommandPaletteOpen(true)}
               onOpenShortcutsModal={() => setShortcutsModalOpen(true)}
               onOpenThemeStudio={() => setThemeModalOpen(true)}
@@ -536,6 +604,7 @@ export default function App() {
                           <WorkspaceView
                             session={activeSession}
                             allSessions={ws.sessions}
+                            gatewaySessions={gatewaySessions}
                             projectName={activeProject?.name ?? null}
                             appearance={appearance}
                             onUpdateAppearance={theme.updateAppearance}
@@ -548,6 +617,7 @@ export default function App() {
                               if (target) setActiveProjectId(target.projectId);
                               selectSession(sessionId);
                             }}
+                            onOpenGatewaySession={openGatewaySession}
                             onForkSession={(opts) => {
                               const branchId = ws.forkSession(activeSession.id, opts);
                               if (branchId) openSession(branchId);
@@ -735,6 +805,37 @@ export default function App() {
                 onUpdateAppearance={theme.updateAppearance}
                 onUpdateActiveSession={updateActiveSession}
                 onRefreshGateway={refreshAll}
+              />
+            </Suspense>
+          )}
+
+          {globalSearchOpen && (
+            <Suspense fallback={null}>
+              <GlobalSearchModal
+                isOpen={globalSearchOpen}
+                onClose={() => setGlobalSearchOpen(false)}
+                config={config}
+                projects={projects}
+                activeProjectId={activeProjectId}
+                sessions={ws.sessions}
+                activeSessionId={activeSession.id}
+                gatewaySessions={gatewaySessions}
+                workspaceFiles={workspaceFiles}
+                appearance={appearance}
+                onSelectFile={handleGlobalSelectFile}
+                onSelectProject={(projectId) => {
+                  if (navSection !== 'workspace') {
+                    skipNextSessionProjectSyncRef.current = true;
+                  }
+                  selectProject(projectId);
+                  setNavSection('workspace');
+                }}
+                onOpenProjectDetails={(projectId) => openProjectPage(projectId)}
+                onSelectSession={(projectId, sessionId) => {
+                  setActiveProjectId(projectId);
+                  selectSession(sessionId);
+                }}
+                onOpenGatewaySession={openGatewaySession}
               />
             </Suspense>
           )}

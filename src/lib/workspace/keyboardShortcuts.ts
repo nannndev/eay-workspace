@@ -12,6 +12,7 @@ export type ShortcutCategory =
   | 'Terminal & Navigation';
 
 export type AppShortcutActionId =
+  | 'global-search'
   | 'command-palette'
   | 'quick-open-file'
   | 'toggle-sidebar'
@@ -53,6 +54,17 @@ export interface ShortcutDefinition {
  * Updating a binding here updates both App.tsx behavior and the Shortcuts modal.
  */
 export const APP_SHORTCUTS: readonly ShortcutDefinition[] = [
+  {
+    id: 'global:workspace-search',
+    category: 'Global',
+    label: 'Global Workspace Search',
+    description: 'Find and navigate to any file, project, or session across the workspace',
+    key: 'p',
+    mod: 'mod',
+    shift: true,
+    appAction: 'global-search',
+    keywords: ['global', 'search', 'find', 'file', 'project', 'session', 'jump', 'navigate'],
+  },
   {
     id: 'global:command-palette',
     category: 'Global',

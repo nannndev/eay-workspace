@@ -14,6 +14,7 @@ import {
   CharacterId,
   getSavedAgentCharacterId,
 } from '../../lib/agents/agentCharacters';
+import { EayLogo } from '../ui/EayLogo';
 import { GatewayEvent, GatewaySubagentRun } from '../../types/gateway';
 
 export type CharacterModalMode = 'swap' | 'logs' | null;
@@ -188,8 +189,8 @@ export const CharacterQuickActionsPortal: React.FC<CharacterQuickActionsPortalPr
                     : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                <span className="text-xs tracking-widest">[AUTO]</span>
-                <span className="text-[10px] opacity-80">Match by role</span>
+                <EayLogo size={32} animated={false} interactive={false} className="opacity-55" />
+                <span className="text-[10.5px] opacity-85">Auto · by role</span>
               </button>
 
               {AGENT_CHARACTERS.map((ch) => {

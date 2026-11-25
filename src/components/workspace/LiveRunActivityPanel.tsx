@@ -33,6 +33,7 @@ import {
 import { approvalRemainingSeconds, isApprovalActive } from '../../lib/agents/approvalTimer';
 import { extractLatestPlanSteps } from '../../lib/workspace/turnFileChanges';
 import { ProviderIcon } from '../gateway/ProviderIcon';
+import { EayLogo, EayLogoState } from '../ui/EayLogo';
 
 interface LiveRunActivityPanelProps {
   model: string;
@@ -379,7 +380,28 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
         className="w-full px-3 py-2 flex items-center justify-between gap-3 text-left hover:bg-[var(--bg-hover)]/40 transition-colors cursor-pointer"
       >
         <div className="flex items-center gap-2 min-w-0">
-          <PhaseIcon phase={currentPhase} spinning={isStreaming && !isAwaitingAnswer} />
+          {(() => {
+            const logoState: EayLogoState =
+              hasPendingApproval || isAwaitingAnswer
+                ? 'waiting'
+                : currentPhase === 'failed' || currentPhase === 'failover'
+                  ? 'error'
+                  : isStreaming
+                    ? currentPhase === 'calling_tool'
+                      ? 'working'
+                      : 'thinking'
+                    : currentPhase === 'completed'
+                      ? 'success'
+                      : 'idle';
+            return (
+              <EayLogo
+                size={18}
+                state={logoState}
+                animated={isStreaming || currentPhase === 'completed' || currentPhase === 'failed'}
+                interactive={false}
+              />
+            );
+          })()}
           <span
             className={`text-xs font-medium shrink-0 ${
               hasPendingApproval

@@ -28,7 +28,7 @@ import {
   WorkspaceMode,
   WorkspaceSession,
 } from '../../types/gateway';
-import { EayLogo } from '../ui/EayLogo';
+import { EayLogo, EayLogoState } from '../ui/EayLogo';
 import { SessionStatusInfo, StatusIndicator } from './sidebarStatus';
 import { SidebarProjectGroupItem } from './SidebarProjectGroup';
 
@@ -557,7 +557,22 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
           className="group relative w-9 h-9 rounded-[var(--radius-sm)] flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
         >
           <span className="transition-opacity duration-150 group-hover:opacity-0">
-            <EayLogo size={22} terminal={isTerminal} />
+            <EayLogo
+              size={22}
+              terminal={isTerminal}
+              state={(() => {
+                let hasApproval = approvalsCount > 0;
+                let hasRunning = false;
+                for (const info of sessionStatusMap.values()) {
+                  if (info.kind === 'approval') hasApproval = true;
+                  else if (info.kind === 'running') hasRunning = true;
+                }
+                if (hasApproval) return 'waiting' as EayLogoState;
+                if (hasRunning) return 'thinking' as EayLogoState;
+                return 'idle' as EayLogoState;
+              })()}
+              interactive={false}
+            />
           </span>
           <PanelLeftOpen className="w-4 h-4 text-[var(--text-primary)] absolute opacity-0 transition-opacity duration-150 group-hover:opacity-100" />
         </button>

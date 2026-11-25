@@ -4,15 +4,9 @@ import { RefreshCw, RotateCcw, Shuffle, Terminal } from 'lucide-react';
 import {
   AGENT_CHARACTERS,
   AGENT_CHARACTER_EVENT,
-  AgentCharacterDef,
-  AsciiFrame,
   CharacterId,
   CharacterMood,
-  MOOD_FRAME_INTERVAL_MS,
   extractAgentName,
-  getCharacterCompactFrames,
-  getCharacterFrames,
-  getCharacterInlineFrames,
   resolveAgentCharacter,
   saveAgentCharacter,
 } from '../../lib/agents/agentCharacters';
@@ -28,6 +22,8 @@ import { cancelSubagent, toggleAgent, upsertAgent } from '../../lib/gateway';
 import { gwKey } from '../../hooks/gateway/gatewayQueries';
 import { useOptionalGateway } from '../../hooks/gateway/useGatewayConnection';
 import { useContextMenu } from '../ui/ContextMenuProvider';
+import { EayLogo } from '../ui/EayLogo';
+import { AgentHexEmblem } from './AgentHexEmblem';
 import {
   CharacterModalMode,
   CharacterQuickActionsPortal,
@@ -42,11 +38,11 @@ export interface AgentCharacterAvatarProps {
   characterId?: CharacterId | null;
   /** Live reactive expression state */
   mood?: CharacterMood;
-  /** Sizing hint used when `variant="auto"` */
+  /** Sizing hint in px (overrides default tier pixel size when provided) */
   size?: number;
-  /** Explicit ASCII display tier */
+  /** Explicit emblem display tier */
   variant?: AgentAvatarVariant;
-  /** Optional explicit ASCII animation cadence override */
+  /** Optional explicit animation cadence override */
   animationStyle?: AsciiAnimationStyleId;
   /** Adapt palette contrast for Terminal UI mode */
   isTerminal?: boolean;
@@ -62,18 +58,6 @@ export interface AgentCharacterAvatarProps {
   ariaLabel?: string;
   className?: string;
 }
-
-const MOOD_ACCENT_COLOR: Partial<Record<CharacterMood, string>> = {
-  approval: '#fbbf24',
-  done: '#34d399',
-  error: '#f87171',
-};
-
-const LIGHT_MOOD_COLOR: Partial<Record<CharacterMood, string>> = {
-  approval: '#d97706',
-  done: '#059669',
-  error: '#dc2626',
-};
 
 const MOOD_LABELS: Record<CharacterMood, string> = {
   idle: 'Idle',
@@ -93,22 +77,6 @@ const PREVIEW_MOODS: readonly CharacterMood[] = [
   'error',
 ];
 
-const HIGHLIGHT_CHARS = new Set([
-  'o',
-  'O',
-  '*',
-  '+',
-  '!',
-  '?',
-  '^',
-  'w',
-  'x',
-  'X',
-  '>',
-  '<',
-  '#',
-]);
-
 function detectTerminalMode(): boolean {
   if (typeof document === 'undefined') return false;
   return document.documentElement.dataset.interfaceMode === 'terminal';
@@ -123,130 +91,37 @@ function detectDarkMode(): boolean {
   return true;
 }
 
-function prefersReducedMotion(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
 function resolveVariant(
   variant: AgentAvatarVariant,
-  size: number
+  size?: number
 ): Exclude<AgentAvatarVariant, 'auto'> {
   if (variant !== 'auto') return variant;
-  if (size <= 20) return 'inline';
-  if (size <= 30) return 'compact';
+  const s = size ?? 28;
+  if (s <= 20) return 'inline';
+  if (s <= 32) return 'compact';
   return 'stage';
 }
 
-function useAnimatedFrameIndex(
-  mood: CharacterMood,
-  frameCount: number,
-  intervalMultiplier = 1
+function resolvePixelSize(
+  tier: Exclude<AgentAvatarVariant, 'auto'>,
+  explicitSize?: number
 ): number {
-  const [frameIndex, setFrameIndex] = useState(0);
-
-  useEffect(() => {
-    setFrameIndex(0);
-    if (frameCount <= 1 || intervalMultiplier <= 0 || prefersReducedMotion()) return;
-    const baseMs = MOOD_FRAME_INTERVAL_MS[mood] ?? 500;
-    const intervalMs = Math.max(80, Math.round(baseMs * intervalMultiplier));
-    const timer = window.setInterval(() => {
-      setFrameIndex((prev) => (prev + 1) % frameCount);
-    }, intervalMs);
-    return () => window.clearInterval(timer);
-  }, [mood, frameCount, intervalMultiplier]);
-
-  return frameCount > 0 ? frameIndex % frameCount : 0;
-}
-
-interface ColorRun {
-  text: string;
-  highlight: boolean;
-}
-
-function splitLineRuns(line: string): ColorRun[] {
-  const runs: ColorRun[] = [];
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    const hl = HIGHLIGHT_CHARS.has(ch);
-    const last = runs[runs.length - 1];
-    if (last && last.highlight === hl) {
-      last.text += ch;
-    } else {
-      runs.push({ text: ch, highlight: hl });
-    }
-  }
-  return runs;
-}
-
-function AsciiBlock({
-  frame,
-  character,
-  mood,
-  tier,
-  terminalActive,
-  darkMode,
-}: {
-  frame: AsciiFrame;
-  character: AgentCharacterDef;
-  mood: CharacterMood;
-  tier: 'compact' | 'stage';
-  terminalActive: boolean;
-  darkMode: boolean;
-}) {
-  const eyeColor = terminalActive
-    ? MOOD_ACCENT_COLOR[mood] || 'var(--accent)'
-    : darkMode
-      ? MOOD_ACCENT_COLOR[mood] || character.palette.eye
-      : LIGHT_MOOD_COLOR[mood] || character.palette.accent;
-
-  const bodyColor = terminalActive
-    ? 'var(--text-primary)'
-    : darkMode
-      ? character.palette.highlight
-      : character.palette.body;
-
-  return (
-    <pre
-      aria-hidden="true"
-      style={{
-        filter:
-          darkMode && !terminalActive
-            ? `drop-shadow(0 0 6px ${character.palette.accent}2e)`
-            : undefined,
-      }}
-      className={`m-0 font-mono whitespace-pre select-none tabular-nums tracking-normal bg-transparent ${
-        tier === 'stage' ? 'text-[11px] leading-[1.15]' : 'text-[9.5px] leading-[1.12]'
-      }`}
-    >
-      {frame.map((line, rowIdx) => (
-        <span key={rowIdx} className="block">
-          {splitLineRuns(line).map((run, runIdx) => (
-            <span
-              key={runIdx}
-              style={{
-                color: run.highlight ? eyeColor : bodyColor,
-              }}
-            >
-              {run.text}
-            </span>
-          ))}
-        </span>
-      ))}
-    </pre>
-  );
+  if (explicitSize !== undefined) return explicitSize;
+  if (tier === 'inline') return 18;
+  if (tier === 'compact') return 28;
+  return 42;
 }
 
 /**
- * Renders an agent's multi-frame animated ASCII character with a clean
- * transparent background (no box or border) and a right-click quick actions
- * context menu across stage, compact, and inline slots.
+ * Renders an agent's brand-pattern Hexagonal Conduit Vector Emblem matching EayLogo
+ * with multi-state live animations and right-click quick actions across stage, compact,
+ * and inline slots.
  */
 export const AgentCharacterAvatar: React.FC<AgentCharacterAvatarProps> = ({
   agentName,
   characterId,
   mood = 'idle',
-  size = 28,
+  size,
   variant = 'auto',
   animationStyle,
   isTerminal,
@@ -318,25 +193,15 @@ export const AgentCharacterAvatar: React.FC<AgentCharacterAvatarProps> = ({
   const terminalActive = isTerminal ?? detectTerminalMode();
   const darkMode = detectDarkMode();
   const tier = resolveVariant(variant, size);
+  const pixelSize = resolvePixelSize(tier, size);
   const cleanAgentKey = extractAgentName(agentName) || 'eay';
   const title = `${character.name} (${character.archetype}) · ${MOOD_LABELS[effectiveMood]}`;
 
-  const inlineList = getCharacterInlineFrames(character, effectiveMood);
-  const compactList = getCharacterCompactFrames(character, effectiveMood);
-  const stageList = getCharacterFrames(character, effectiveMood);
-
-  const frameCount =
-    tier === 'inline'
-      ? inlineList.length
-      : tier === 'compact'
-        ? compactList.length
-        : stageList.length;
-
-  const activeIdx = useAnimatedFrameIndex(
-    effectiveMood,
-    frameCount,
-    activeAnimationStyle.intervalMultiplier
-  );
+  const accentColor = terminalActive
+    ? 'var(--accent)'
+    : darkMode
+      ? character.palette.accent
+      : character.palette.body;
 
   const cachedAgents =
     gw && queryClient
@@ -429,23 +294,20 @@ export const AgentCharacterAvatar: React.FC<AgentCharacterAvatarProps> = ({
     e.preventDefault();
     e.stopPropagation();
 
-    const headerColor = terminalActive
-      ? 'var(--accent)'
-      : darkMode
-        ? character.palette.accent
-        : character.palette.body;
-
     openContextMenu(e, {
       title: character.name,
       subtitle:
         extractAgentName(agentName) ? `agent/${cleanAgentKey}` : character.archetype,
       headerIcon: (
-        <span
-          className="font-mono text-[11px] font-semibold leading-none whitespace-pre"
-          style={{ color: headerColor }}
-        >
-          {inlineList[0]}
-        </span>
+        <AgentHexEmblem
+          characterId={character.id}
+          mood={effectiveMood}
+          size={18}
+          accentColor={accentColor}
+          terminal={terminalActive}
+          tempoMultiplier={0}
+          interactive={false}
+        />
       ),
       items: [
         {
@@ -509,6 +371,7 @@ export const AgentCharacterAvatar: React.FC<AgentCharacterAvatarProps> = ({
           characterId={id}
           mood="idle"
           variant="stage"
+          size={36}
           isTerminal={terminalActive}
           disableContextMenu
         />
@@ -516,59 +379,29 @@ export const AgentCharacterAvatar: React.FC<AgentCharacterAvatarProps> = ({
     />
   ) : null;
 
-  if (tier === 'inline') {
-    const face = inlineList[activeIdx] || inlineList[0];
-    const inlineColor = terminalActive
-      ? MOOD_ACCENT_COLOR[effectiveMood] || 'var(--accent)'
-      : darkMode
-        ? MOOD_ACCENT_COLOR[effectiveMood] || character.palette.accent
-        : LIGHT_MOOD_COLOR[effectiveMood] || character.palette.body;
-    return (
-      <>
-        <span
-          role="img"
-          aria-label={ariaLabel || title}
-          title={title}
-          onContextMenu={handleContextMenu}
-          style={{ color: inlineColor }}
-          className={`inline-flex items-center justify-center font-mono text-[11px] font-semibold whitespace-pre leading-none select-none shrink-0 bg-transparent ${
-            disableContextMenu ? '' : 'cursor-context-menu'
-          } ${className}`}
-        >
-          {face}
-        </span>
-        {portal}
-      </>
-    );
-  }
-
-  const activeFrame = tier === 'compact' ? compactList[activeIdx] : stageList[activeIdx];
-  const subtleBob =
-    activeAnimationStyle.allowMotionBob &&
-    !prefersReducedMotion() &&
-    (effectiveMood === 'working' || effectiveMood === 'approval') &&
-    activeIdx % 2 === 1
-      ? '-translate-y-[1px]'
-      : 'translate-y-0';
-
   return (
     <>
       <span
         role="img"
         aria-label={ariaLabel || title}
         title={title}
+        data-avatar-variant={tier}
+        data-character-id={character.id}
+        data-character-mood={effectiveMood}
         onContextMenu={handleContextMenu}
-        className={`inline-flex items-center justify-center shrink-0 select-none bg-transparent transition-transform duration-150 ${subtleBob} ${
+        className={`inline-flex items-center justify-center shrink-0 select-none bg-transparent ${
           disableContextMenu ? '' : 'cursor-context-menu'
         } ${className}`}
       >
-        <AsciiBlock
-          frame={activeFrame}
-          character={character}
+        <AgentHexEmblem
+          characterId={character.id}
           mood={effectiveMood}
-          tier={tier}
-          terminalActive={terminalActive}
-          darkMode={darkMode}
+          size={pixelSize}
+          accentColor={accentColor}
+          terminal={terminalActive}
+          tempoMultiplier={activeAnimationStyle.intervalMultiplier}
+          ambient={tier === 'stage' && activeAnimationStyle.allowMotionBob}
+          interactive={!disableContextMenu && tier !== 'inline'}
         />
       </span>
       {portal}
@@ -583,7 +416,7 @@ interface AgentCharacterPickerProps {
 }
 
 /**
- * Interactive character picker with live multi-frame ASCII stage preview
+ * Interactive emblem picker with live brand-pattern hexagonal conduit preview
  * across all six agent moods.
  */
 export const AgentCharacterPicker: React.FC<AgentCharacterPickerProps> = ({
@@ -603,6 +436,7 @@ export const AgentCharacterPicker: React.FC<AgentCharacterPickerProps> = ({
             characterId={value}
             mood={previewMood}
             variant="stage"
+            size={44}
           />
           <div className="min-w-0">
             <div className="flex items-center gap-2">
@@ -643,14 +477,19 @@ export const AgentCharacterPicker: React.FC<AgentCharacterPickerProps> = ({
           type="button"
           onClick={() => onChange(null)}
           aria-pressed={value === null}
-          className={`flex flex-col items-center justify-center gap-1.5 p-2 rounded-[var(--radius-sm)] border text-[11px] font-mono transition-colors cursor-pointer min-h-[82px] ${
+          className={`flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-[var(--radius-sm)] border text-[11px] font-mono transition-colors cursor-pointer min-h-[82px] ${
             value === null
               ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-semibold'
               : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <span className="text-sm leading-none tracking-widest">[AUTO]</span>
-          <span className="text-[10px] opacity-80">Match by role</span>
+          <EayLogo
+            size={32}
+            animated={false}
+            interactive={false}
+            className="opacity-55"
+          />
+          <span className="text-[10.5px] leading-tight">Auto · by role</span>
         </button>
 
         {AGENT_CHARACTERS.map((ch) => {
@@ -662,7 +501,7 @@ export const AgentCharacterPicker: React.FC<AgentCharacterPickerProps> = ({
               onClick={() => onChange(ch.id)}
               aria-pressed={selected}
               title={`${ch.name} — ${ch.tagline}`}
-              className={`flex flex-col items-center justify-center gap-1.5 p-2 rounded-[var(--radius-sm)] border text-[11px] transition-colors cursor-pointer ${
+              className={`flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-[var(--radius-sm)] border text-[11px] transition-colors cursor-pointer min-h-[82px] ${
                 selected
                   ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
                   : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
@@ -672,6 +511,7 @@ export const AgentCharacterPicker: React.FC<AgentCharacterPickerProps> = ({
                 characterId={ch.id}
                 mood={previewMood}
                 variant="stage"
+                size={36}
                 disableContextMenu
               />
               <span className="truncate max-w-full leading-tight font-mono text-[10.5px]">
