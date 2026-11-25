@@ -18,6 +18,7 @@ import {
   Pencil,
   PenLine,
   Plus,
+  Settings,
   Trash2,
 } from 'lucide-react';
 import {
@@ -300,11 +301,11 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenProjectModal(group.project)}
-                aria-label={`Edit ${group.name}`}
-                title="Edit project settings"
+                aria-label={`Project settings for ${group.name}`}
+                title="Project details & settings"
                 className="p-1 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--icon-edit)] hover:bg-[var(--bg-canvas)]/80 transition-colors cursor-pointer"
               >
-                <Pencil className="w-3 h-3" />
+                <Settings className="w-3 h-3" />
               </button>
             )}
             {source === 'local' && !group.isHidden && (

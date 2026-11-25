@@ -49,6 +49,7 @@ import {
   matchAppShortcut,
 } from './lib/workspace/keyboardShortcuts';
 import { WorkspaceView } from './components/workspace/WorkspaceView';
+import { buildSessionOverridesFromProject } from './components/projects/projectDefaults';
 
 const AgentsTeamsView = lazy(() =>
   import('./components/agents/AgentsTeamsView').then((m) => ({ default: m.AgentsTeamsView }))
@@ -71,6 +72,9 @@ const ThemeStudioModal = lazy(() =>
 const ProjectModal = lazy(() =>
   import('./components/layout/ProjectModal').then((m) => ({ default: m.ProjectModal }))
 );
+const ProjectDetailView = lazy(() =>
+  import('./components/projects/ProjectDetailView').then((m) => ({ default: m.ProjectDetailView }))
+);
 const ProjectFilesTree = lazy(() =>
   import('./components/files/ProjectFilesTree').then((m) => ({ default: m.ProjectFilesTree }))
 );
@@ -89,7 +93,7 @@ const ViewLoadingFallback = (
   </div>
 );
 
-const SECTIONS: NavSection[] = ['workspace', 'agents', 'activity', 'skills', 'mcp', 'gateway'];
+const SECTIONS: NavSection[] = ['workspace', 'projects', 'agents', 'activity', 'skills', 'mcp', 'gateway'];
 
 /** `/agents/...` → 'agents'; anything unknown counts as the workspace. */
 export function sectionFromPath(pathname: string): NavSection {
@@ -102,6 +106,7 @@ export default function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const sessionMatch = useMatch('/workspace/:sessionId');
+  const projectRouteMatch = useMatch('/projects/:projectId/*');
   const navSection = sectionFromPath(location.pathname);
 
   const gw = useGateway();
@@ -159,8 +164,31 @@ export default function App() {
   const [projectChangesCount, setProjectChangesCount] = useState(0);
   const [pendingPrompt, setPendingPrompt] = useState<{ id: number; prompt: string } | null>(null);
 
-  const activeProject = projects.find((p) => p.id === activeProjectId) || null;
-  const openProjectModal = (editing: GatewayProject | null) => setProjectModal({ open: true, editing });
+  const routeProjectId = projectRouteMatch?.params.projectId ?? null;
+  useEffect(() => {
+    if (routeProjectId && routeProjectId !== activeProjectId) {
+      setActiveProjectId(routeProjectId);
+    }
+  }, [routeProjectId, activeProjectId]);
+
+  const activeProject = projects.find((p) => p.id === (routeProjectId || activeProjectId)) || null;
+  const openProjectPage = useCallback(
+    (projectId: string, tab?: string) => {
+      setActiveProjectId(projectId);
+      navigate(tab ? `/projects/${projectId}/${tab}` : `/projects/${projectId}`);
+    },
+    [navigate]
+  );
+  const openProjectModal = useCallback(
+    (editing: GatewayProject | null) => {
+      if (editing) {
+        openProjectPage(editing.id);
+        return;
+      }
+      setProjectModal({ open: true, editing: null });
+    },
+    [openProjectPage]
+  );
 
   const handleActivateFileTab = useCallback(() => {
     setNavSection('workspace');
@@ -238,10 +266,22 @@ export default function App() {
   }, [runAppShortcutAction]);
 
   const newSession = (
-    mode: WorkspaceMode = activeSession?.mode || 'vibe',
+    mode?: WorkspaceMode,
     overrides: Partial<WorkspaceSession> = {}
   ) => {
-    openSession(ws.addSession(mode, activeProjectId, overrides));
+    const targetProjectId =
+      overrides.projectId !== undefined ? overrides.projectId : activeProjectId;
+    const targetProject = targetProjectId
+      ? projects.find((p) => p.id === targetProjectId) || null
+      : null;
+    const projectDefaults = buildSessionOverridesFromProject(targetProject);
+    const resolvedMode = mode || projectDefaults.mode || activeSession?.mode || 'vibe';
+    openSession(
+      ws.addSession(resolvedMode, targetProjectId, {
+        ...projectDefaults.overrides,
+        ...overrides,
+      })
+    );
   };
 
   const launchChat = (model: string, teamId?: string | null) =>
@@ -401,7 +441,7 @@ export default function App() {
                 }}
                 onNewSession={(projectId) => {
                   selectProject(projectId);
-                  newSession(activeSession?.mode || 'vibe', { projectId });
+                  newSession(undefined, { projectId });
                 }}
                 onForkSession={(sessionId) => {
                   const branchId = ws.forkSession(sessionId);
@@ -443,6 +483,7 @@ export default function App() {
               onOpenSidebar={() => setSidebarOpen(true)}
               isTerminal={theme.isTerminal}
               projectName={activeProject?.name}
+              onOpenProjectPage={activeProject ? () => openProjectPage(activeProject.id) : undefined}
               sessionTitle={activeSession.title}
               artifactCount={activeSession.artifacts.length}
               showCanvas={showCanvas}
@@ -513,6 +554,31 @@ export default function App() {
                             onSendFileToChat={sendFileToChat}
                           />
                         )
+                      }
+                    />
+                    <Route
+                      path="/projects/:projectId/:tab?"
+                      element={
+                        <Suspense fallback={ViewLoadingFallback}>
+                          <ProjectDetailView
+                            sessions={ws.sessions}
+                            onBackToWorkspace={() => openSession(activeSession.id)}
+                            onNewChatInProject={(pid) => {
+                              setActiveProjectId(pid);
+                              newSession(undefined, { projectId: pid });
+                            }}
+                            onOpenLocalSession={(pid, sessionId) => {
+                              setActiveProjectId(pid);
+                              selectSession(sessionId);
+                            }}
+                            onOpenGatewaySession={openGatewaySession}
+                            onToggleFiles={() => setShowFiles((v) => !v)}
+                            onProjectDeleted={(deletedId) => {
+                              if (activeProjectId === deletedId) setActiveProjectId(null);
+                              openSession(activeSession.id);
+                            }}
+                          />
+                        </Suspense>
                       }
                     />
                     <Route

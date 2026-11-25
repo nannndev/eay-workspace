@@ -17,6 +17,7 @@ import { ThemeSwitcherDropdown } from '../theme/ThemeSwitcherDropdown';
 import { useContextMenu } from '../ui/ContextMenuProvider';
 
 const SECTION_TITLES: Record<Exclude<NavSection, 'workspace'>, string> = {
+  projects: 'Project Details',
   agents: 'Agents & Teams',
   activity: 'Agent Tree & Activity',
   skills: 'Skills',
@@ -39,6 +40,7 @@ interface AppTopBarProps {
   onOpenSidebar: () => void;
   isTerminal: boolean;
   projectName?: string;
+  onOpenProjectPage?: () => void;
   sessionTitle: string;
   artifactCount: number;
   showCanvas: boolean;
@@ -157,7 +159,18 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
         <div className="flex items-center gap-2 text-sm min-w-0">
           {props.projectName && (
             <>
-              <span className="text-[var(--text-muted)] truncate max-w-[140px]">{props.projectName}</span>
+              {props.onOpenProjectPage ? (
+                <button
+                  type="button"
+                  onClick={props.onOpenProjectPage}
+                  title={`Open ${props.projectName} details & settings`}
+                  className="text-[var(--text-muted)] hover:text-[var(--text-primary)] truncate max-w-[160px] transition-colors cursor-pointer"
+                >
+                  {props.projectName}
+                </button>
+              ) : (
+                <span className="text-[var(--text-muted)] truncate max-w-[160px]">{props.projectName}</span>
+              )}
               <span className="text-[var(--text-muted)]" aria-hidden="true">/</span>
             </>
           )}

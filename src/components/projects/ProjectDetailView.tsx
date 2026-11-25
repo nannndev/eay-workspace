@@ -1,0 +1,444 @@
+import React, { useMemo, useState } from 'react';
+import { useNavigate, useParams } from 'react-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  ArrowLeft,
+  BarChart3,
+  FileCode2,
+  FolderGit2,
+  FolderOpen,
+  LayoutDashboard,
+  MessageSquarePlus,
+  Settings,
+  SlidersHorizontal,
+  Users,
+} from 'lucide-react';
+import {
+  GatewayProject,
+  GatewaySessionSummary,
+  WorkspaceSession,
+} from '../../types/gateway';
+import {
+  deleteProject,
+  getProjectDetail,
+  getProjectFootprint,
+  getProjectGitStatus,
+  getProjectUsage,
+  updateProject,
+} from '../../lib/gateway';
+import { useGateway } from '../../hooks/gateway/useGatewayConnection';
+import {
+  gwKey,
+  useMcpServers,
+  useModels,
+  useProjects,
+  useSkills,
+  useTeams,
+} from '../../hooks/gateway/gatewayQueries';
+import {
+  mergeProjectDefaultsIntoMetadata,
+  ProjectDefaults,
+} from './projectDefaults';
+import { ProjectOverviewTab } from './ProjectOverviewTab';
+import { ProjectInstructionsTab } from './ProjectInstructionsTab';
+import { ProjectDefaultsTab } from './ProjectDefaultsTab';
+import { ProjectTeamsAccessTab } from './ProjectTeamsAccessTab';
+import { ProjectUsageTab } from './ProjectUsageTab';
+import { ProjectSettingsTab } from './ProjectSettingsTab';
+
+export type ProjectTabId =
+  | 'overview'
+  | 'instructions'
+  | 'defaults'
+  | 'teams'
+  | 'usage'
+  | 'settings';
+
+interface ProjectTabDef {
+  id: ProjectTabId;
+  label: string;
+  icon: React.FC<{ className?: string }>;
+}
+
+/**
+ * Extensible registry for per-project views.
+ * Future project modules (e.g. Tasks, Environments, Releases) can be registered here
+ * without changing the shell layout or routing contract.
+ */
+const PROJECT_TABS: readonly ProjectTabDef[] = [
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'instructions', label: 'Instructions & .eay', icon: FileCode2 },
+  { id: 'defaults', label: 'Defaults', icon: SlidersHorizontal },
+  { id: 'teams', label: 'Teams & Access', icon: Users },
+  { id: 'usage', label: 'Usage', icon: BarChart3 },
+  { id: 'settings', label: 'Settings', icon: Settings },
+] as const;
+
+const VALID_TABS = new Set<string>(PROJECT_TABS.map((t) => t.id));
+
+interface ProjectDetailViewProps {
+  sessions: WorkspaceSession[];
+  onBackToWorkspace: () => void;
+  onNewChatInProject: (projectId: string) => void;
+  onOpenLocalSession: (projectId: string, sessionId: string) => void;
+  onOpenGatewaySession: (summary: GatewaySessionSummary) => void;
+  onToggleFiles?: () => void;
+  onProjectDeleted: (projectId: string) => void;
+}
+
+export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
+  sessions,
+  onBackToWorkspace,
+  onNewChatInProject,
+  onOpenLocalSession,
+  onOpenGatewaySession,
+  onToggleFiles,
+  onProjectDeleted,
+}) => {
+  const { projectId, tab } = useParams<{ projectId: string; tab?: string }>();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { config, isConnected } = useGateway();
+
+  const { data: projects = [] } = useProjects();
+  const { data: models = [] } = useModels();
+  const { data: skills = [] } = useSkills();
+  const { data: mcpServers = [] } = useMcpServers();
+  const { data: allTeams = [] } = useTeams();
+
+  const [usageDays, setUsageDays] = useState(7);
+  const [notice, setNotice] = useState<{ message: string; kind: 'success' | 'error' } | null>(null);
+
+  const activeTab: ProjectTabId =
+    tab && VALID_TABS.has(tab) ? (tab as ProjectTabId) : 'overview';
+
+  const projectFromList = useMemo(
+    () => projects.find((p) => p.id === projectId) || null,
+    [projects, projectId]
+  );
+
+  const detailQuery = useQuery({
+    queryKey: [...gwKey(config, 'projectDetail'), projectId] as const,
+    queryFn: () => getProjectDetail(config, projectId!),
+    enabled: isConnected && Boolean(projectId),
+  });
+
+  const project: GatewayProject | null = detailQuery.data?.project || projectFromList;
+
+  const footprintQuery = useQuery({
+    queryKey: [...gwKey(config, 'projectFootprint'), projectId] as const,
+    queryFn: () => getProjectFootprint(config, projectId!),
+    enabled: isConnected && Boolean(projectId),
+  });
+
+  const gitQuery = useQuery({
+    queryKey: [...gwKey(config, 'projectGit'), projectId] as const,
+    queryFn: () => getProjectGitStatus(config, projectId!),
+    enabled: isConnected && Boolean(projectId) && Boolean(project?.root),
+  });
+
+  const usageQuery = useQuery({
+    queryKey: [...gwKey(config, 'projectUsage'), projectId, usageDays] as const,
+    queryFn: () => getProjectUsage(config, projectId!, usageDays),
+    enabled: isConnected && Boolean(projectId),
+  });
+
+  const localSessions = useMemo(
+    () => sessions.filter((s) => s.projectId === projectId),
+    [sessions, projectId]
+  );
+
+  const showNotice = (message: string, kind: 'success' | 'error' = 'success') => {
+    setNotice({ message, kind });
+    window.setTimeout(() => {
+      setNotice((curr) => (curr?.message === message ? null : curr));
+    }, 3200);
+  };
+
+  const selectTab = (nextTab: string) => {
+    if (!projectId) return;
+    navigate(nextTab === 'overview' ? `/projects/${projectId}` : `/projects/${projectId}/${nextTab}`);
+  };
+
+  const invalidateProjectQueries = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: gwKey(config, 'projects') }),
+      queryClient.invalidateQueries({ queryKey: [...gwKey(config, 'projectDetail'), projectId] }),
+      queryClient.invalidateQueries({ queryKey: [...gwKey(config, 'projectFootprint'), projectId] }),
+      queryClient.invalidateQueries({ queryKey: [...gwKey(config, 'projectGit'), projectId] }),
+    ]);
+  };
+
+  const handleSaveInstructions = async (instructions: string) => {
+    if (!project) return;
+    await updateProject(config, project.id, {
+      name: project.name,
+      instructions,
+      metadata: project.metadata || {},
+      root: project.root,
+    });
+    await invalidateProjectQueries();
+  };
+
+  const handleSaveDefaults = async (defaults: ProjectDefaults) => {
+    if (!project) return;
+    const metadata = mergeProjectDefaultsIntoMetadata(project.metadata, defaults);
+    await updateProject(config, project.id, {
+      name: project.name,
+      instructions: project.instructions || '',
+      metadata,
+      root: project.root,
+    });
+    await invalidateProjectQueries();
+  };
+
+  const handleUpdateSettings = async (payload: {
+    name: string;
+    root?: string;
+    create?: boolean;
+    metadata: Record<string, unknown>;
+  }) => {
+    if (!project) return;
+    await updateProject(config, project.id, {
+      name: payload.name,
+      instructions: project.instructions || '',
+      metadata: payload.metadata,
+      root: payload.root,
+      create: payload.create,
+    });
+    await invalidateProjectQueries();
+  };
+
+  const handleDeleteProject = async () => {
+    if (!project) return;
+    await deleteProject(config, project.id);
+    await queryClient.invalidateQueries({ queryKey: gwKey(config, 'projects') });
+    onProjectDeleted(project.id);
+  };
+
+  if (!project) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center bg-[var(--bg-canvas)] px-6 text-center">
+        <FolderOpen className="w-8 h-8 text-[var(--text-muted)]" />
+        <h1 className="mt-3 text-base font-semibold text-[var(--text-primary)]">
+          Project not found
+        </h1>
+        <p className="mt-1 text-xs text-[var(--text-muted)] max-w-sm">
+          This project may have been removed or the gateway is still loading your projects list.
+        </p>
+        <div className="mt-4 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onBackToWorkspace}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-contrast)] hover:opacity-90 cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Back to Workspace
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const linkedTeamCount =
+    detailQuery.data?.teams?.length ??
+    allTeams.filter((t) => t.project === project.id).length;
+
+  return (
+    <div className="flex-1 flex flex-col min-h-0 bg-[var(--bg-canvas)] text-[var(--text-primary)] overflow-hidden">
+      {/* Page Header & Tab Bar */}
+      <header className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 pt-4">
+        <div className="max-w-5xl mx-auto">
+          <div className="flex flex-wrap items-start justify-between gap-4 pb-3.5">
+            <div className="min-w-0 space-y-1">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onBackToWorkspace}
+                  className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  Back to Chat
+                </button>
+                <span className="text-[var(--text-muted)]">/</span>
+                <span className="text-xs text-[var(--text-muted)]">Project</span>
+              </div>
+
+              <div className="flex items-center gap-2.5 min-w-0">
+                <FolderGit2 className="w-5 h-5 text-[var(--accent)] shrink-0" />
+                <h1 className="text-lg font-semibold tracking-tight text-[var(--text-primary)] truncate">
+                  {project.name}
+                </h1>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono text-[var(--text-muted)]">
+                <span className="truncate max-w-md">{project.root || 'No workspace root'}</span>
+                {gitQuery.data?.isGit && (
+                  <>
+                    <span>·</span>
+                    <span>{gitQuery.data.branch || 'HEAD'}</span>
+                  </>
+                )}
+                <span>·</span>
+                <span className="tabular-nums">
+                  {localSessions.length} session{localSessions.length === 1 ? '' : 's'}
+                </span>
+                <span>·</span>
+                <span className="tabular-nums">
+                  {linkedTeamCount} team{linkedTeamCount === 1 ? '' : 's'}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {project.root && onToggleFiles && (
+                <button
+                  type="button"
+                  onClick={onToggleFiles}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                >
+                  <FolderOpen className="w-3.5 h-3.5" />
+                  Files
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onNewChatInProject(project.id)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-contrast)] hover:opacity-90 transition-opacity cursor-pointer"
+              >
+                <MessageSquarePlus className="w-3.5 h-3.5" />
+                New Chat
+              </button>
+            </div>
+          </div>
+
+          {/* Flush Tab Bar */}
+          <nav
+            aria-label="Project sections"
+            className="flex items-center gap-1 -mb-px overflow-x-auto"
+          >
+            {PROJECT_TABS.map((t) => {
+              const Icon = t.icon;
+              const active = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => selectTab(t.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-medium border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
+                    active
+                      ? 'border-[var(--accent)] text-[var(--text-primary)]'
+                      : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {t.label}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 overflow-y-auto px-6 py-6">
+        <div className="max-w-5xl mx-auto space-y-4">
+          {notice && (
+            <div
+              role="status"
+              className={`px-3.5 py-2 text-xs rounded-[var(--radius-sm)] border ${
+                notice.kind === 'error'
+                  ? 'border-[var(--danger)]/40 bg-[var(--danger)]/10 text-[var(--danger)]'
+                  : 'border-[var(--accent)]/35 bg-[var(--accent)]/10 text-[var(--text-primary)]'
+              }`}
+            >
+              {notice.message}
+            </div>
+          )}
+
+          {activeTab === 'overview' && (
+            <ProjectOverviewTab
+              project={project}
+              detail={detailQuery.data}
+              footprint={footprintQuery.data ?? project.footprint}
+              gitStatus={gitQuery.data}
+              usage7d={usageQuery.data}
+              localSessions={localSessions}
+              onNewChat={() => onNewChatInProject(project.id)}
+              onOpenLocalSession={(sessionId) => onOpenLocalSession(project.id, sessionId)}
+              onOpenGatewaySession={onOpenGatewaySession}
+              onSelectTab={selectTab}
+            />
+          )}
+
+          {activeTab === 'instructions' && (
+            <ProjectInstructionsTab
+              config={config}
+              project={project}
+              footprint={footprintQuery.data ?? project.footprint}
+              onSaveInstructions={handleSaveInstructions}
+              onFootprintChanged={() => {
+                void queryClient.invalidateQueries({
+                  queryKey: [...gwKey(config, 'projectFootprint'), projectId],
+                });
+              }}
+              onOpenSettingsTab={() => selectTab('settings')}
+              onNotify={showNotice}
+            />
+          )}
+
+          {activeTab === 'defaults' && (
+            <ProjectDefaultsTab
+              project={project}
+              models={models}
+              skills={skills}
+              mcpServers={mcpServers}
+              onSaveDefaults={handleSaveDefaults}
+              onNotify={showNotice}
+            />
+          )}
+
+          {activeTab === 'teams' && (
+            <ProjectTeamsAccessTab
+              config={config}
+              project={project}
+              allTeams={allTeams}
+              projectKeys={detailQuery.data?.keys || []}
+              allProjects={projects}
+              onTeamsChanged={() => {
+                void queryClient.invalidateQueries({ queryKey: gwKey(config, 'teams') });
+                void queryClient.invalidateQueries({
+                  queryKey: [...gwKey(config, 'projectDetail'), projectId],
+                });
+              }}
+              onOpenAgentsPage={() => navigate('/agents')}
+              onOpenGatewayKeys={() => navigate('/gateway/keys')}
+              onNotify={showNotice}
+            />
+          )}
+
+          {activeTab === 'usage' && (
+            <ProjectUsageTab
+              days={usageDays}
+              onChangeDays={setUsageDays}
+              usage={usageQuery.data}
+              loading={usageQuery.isLoading}
+            />
+          )}
+
+          {activeTab === 'settings' && (
+            <ProjectSettingsTab
+              config={config}
+              project={project}
+              onUpdateProject={handleUpdateSettings}
+              onDeleteProject={handleDeleteProject}
+              onNotify={showNotice}
+            />
+          )}
+        </div>
+      </main>
+    </div>
+  );
+};
