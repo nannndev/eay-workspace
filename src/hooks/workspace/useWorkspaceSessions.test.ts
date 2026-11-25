@@ -6,9 +6,18 @@ import { saveSessions, createSession } from '../../lib/workspace/workspaceStore'
 
 vi.mock('../../lib/gateway', () => ({
   getGatewaySession: vi.fn(),
+  listWorkspaceSessions: vi.fn(),
+  saveWorkspaceSession: vi.fn(),
+  deleteWorkspaceSession: vi.fn(),
 }));
 
-import { getGatewaySession } from '../../lib/gateway';
+import {
+  deleteWorkspaceSession,
+  getGatewaySession,
+  listWorkspaceSessions,
+  saveWorkspaceSession,
+} from '../../lib/gateway';
+import { waitFor } from '@testing-library/react';
 
 describe('useWorkspaceSessions', () => {
   beforeEach(() => {
@@ -70,5 +79,33 @@ describe('useWorkspaceSessions', () => {
 
     expect(returnedId).toBe('gw_raw_id');
     expect(result.current.sessions.find((s) => s.id === returnedId)?.title).toBe('Updated title');
+  });
+
+  it('hydrates from the gateway DB, migrates local chats, writes changes through and deletes remotely', async () => {
+    const cfg = { baseUrl: 'http://gw', adminToken: '', virtualKey: '' };
+    const msg = { id: 'm1', role: 'user' as const, content: 'hi', createdAt: 1 };
+    const localOnly = createSession('vibe', null, { id: 'local_1', messages: [msg], updatedAt: 10 });
+    const remote = createSession('research', 'prj_9', { id: 'remote_1', messages: [msg], updatedAt: 20 });
+    saveSessions([localOnly]);
+    vi.mocked(listWorkspaceSessions).mockResolvedValue([remote]);
+    vi.mocked(saveWorkspaceSession).mockResolvedValue();
+    vi.mocked(deleteWorkspaceSession).mockResolvedValue();
+
+    const { result } = renderHook(() => useWorkspaceSessions('remote_1', cfg, true));
+    await waitFor(() => expect(result.current.syncedWithGateway).toBe(true));
+    expect(result.current.sessions.map((x) => x.id)).toEqual(['remote_1', 'local_1']);
+    await waitFor(() => expect(saveWorkspaceSession).toHaveBeenCalledWith(cfg, expect.objectContaining({ id: 'local_1' })));
+
+    vi.mocked(saveWorkspaceSession).mockClear();
+    act(() => result.current.renameSession('remote_1', 'Renamed'));
+    await waitFor(
+      () => expect(saveWorkspaceSession).toHaveBeenCalledWith(cfg, expect.objectContaining({ id: 'remote_1', title: 'Renamed' })),
+      { timeout: 2000 }
+    );
+
+    act(() => {
+      result.current.deleteSession('remote_1', null);
+    });
+    await waitFor(() => expect(deleteWorkspaceSession).toHaveBeenCalledWith(cfg, 'remote_1'));
   });
 });

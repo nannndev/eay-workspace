@@ -527,6 +527,8 @@ export interface WorkspaceSession {
   executionMode?: ExecutionMode;
   /** Live web search & URL fetch (`x-eay-web-search: true`); defaults to true in `research` mode. */
   webSearch?: boolean;
+  /** Deep research (`x-eay-web-search: deep`): multi-query search, reads several sources, cited report. */
+  deepResearch?: boolean;
   redactSecrets: boolean;
   maxContextChars: number;
   temperature: number;

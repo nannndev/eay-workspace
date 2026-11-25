@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { ProjectFileEntry } from '../../lib/gateway';
 import { renderFileIcon } from '../../lib/files/fileIcons';
+import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
 
 export interface FileBreadcrumbBarProps {
   filePath: string;
@@ -210,7 +211,7 @@ export const FileBreadcrumbBar: React.FC<FileBreadcrumbBarProps> = ({
                   style={{ color: 'var(--icon-folder)' }}
                 />
               )}
-              <span className="truncate max-w-[140px]">{projectName}</span>
+              <span className={`truncate max-w-[140px] ${NAME_PRIVACY_CLASS}`}>{projectName}</span>
             </button>
           </li>
         )}

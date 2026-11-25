@@ -9,6 +9,7 @@ import {
   WorkspaceTabDragItem,
 } from '../../lib/files/dndTypes';
 import { SafeDndProvider } from '../ui/SafeDndProvider';
+import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
 
 interface WorkspaceTabBarProps {
   sessionTitle: string;
@@ -274,7 +275,7 @@ const WorkspaceTabBarInner: React.FC<WorkspaceTabBarProps> = ({
         }`}
       >
         <MessageSquare className="w-3.5 h-3.5 shrink-0 text-[var(--accent)]" />
-        <span className="truncate">{sessionTitle || 'Chat'}</span>
+        <span className={`truncate ${NAME_PRIVACY_CLASS}`}>{sessionTitle || 'Chat'}</span>
         {isStreaming && activeFileTab && (
           <span
             title="Assistant streaming in Chat"

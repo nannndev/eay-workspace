@@ -26,6 +26,8 @@ export interface StreamChatOptions {
   reasoningEffort?: ReasoningEffort;
   executionMode?: ExecutionMode;
   webSearch?: boolean;
+  /** Deep research mode; implies web search. */
+  deepResearch?: boolean;
   redactSecrets?: boolean;
   maxContextChars?: number;
   temperature?: number;
@@ -68,7 +70,8 @@ export function buildChatRequestSpec(opts: Omit<StreamChatOptions, 'onToken' | '
     headers['x-eay-skills'] = opts.skills.join(',');
   }
   if (opts.mcpServers && opts.mcpServers.length > 0) headers['x-eay-mcp'] = opts.mcpServers.join(',');
-  if (opts.webSearch) headers['x-eay-web-search'] = 'true';
+  if (opts.deepResearch) headers['x-eay-web-search'] = 'deep';
+  else if (opts.webSearch) headers['x-eay-web-search'] = 'true';
   if (opts.redactSecrets) headers['x-eay-redact'] = 'true';
   if (opts.executionMode === 'ask_writes') {
     headers['x-eay-tool-mode'] = 'all';

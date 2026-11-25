@@ -1,8 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CalendarRange,
   Cloud,
   GitBranch,
+  Maximize2,
+  Minimize2,
   X,
 } from 'lucide-react';
 import {
@@ -21,6 +23,7 @@ import {
   formatShortDate,
   formatTimeOfDay,
 } from '../../lib/workspace/sessionActivityHistory';
+import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
 
 type ActivityViewMode = 'split' | 'heatmap' | 'timeline';
 
@@ -32,6 +35,9 @@ export interface SessionActivityHistoryPanelProps {
   onSelectSession?: (sessionId: string) => void;
   onOpenGatewaySession?: (summary: GatewaySessionSummary) => void;
   onClose: () => void;
+  /** Expanded: fills the workspace column (layout stays, chat is hidden). Controlled by the parent. */
+  expanded?: boolean;
+  onToggleExpanded?: () => void;
 }
 
 const RANGE_OPTIONS: Array<{ value: ActivityRangeWeeks; label: string }> = [
@@ -96,6 +102,8 @@ export const SessionActivityHistoryPanel: React.FC<SessionActivityHistoryPanelPr
   onSelectSession,
   onOpenGatewaySession,
   onClose,
+  expanded: fullscreen = false,
+  onToggleExpanded,
 }) => {
   const hasProjectScope = Boolean(session.projectId);
   const [scope, setScope] = useState<ActivityScope>(hasProjectScope ? 'project' : 'all');
@@ -103,6 +111,19 @@ export const SessionActivityHistoryPanel: React.FC<SessionActivityHistoryPanelPr
   const [viewMode, setViewMode] = useState<ActivityViewMode>('split');
   const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
   const [hoveredCell, setHoveredCell] = useState<ActivityDayCell | null>(null);
+
+  // Esc collapses the expanded view back to the inline panel.
+  useEffect(() => {
+    if (!fullscreen || !onToggleExpanded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onToggleExpanded();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [fullscreen, onToggleExpanded]);
 
   const effectiveScope: ActivityScope = hasProjectScope ? scope : 'all';
 
@@ -139,6 +160,7 @@ export const SessionActivityHistoryPanel: React.FC<SessionActivityHistoryPanelPr
   }, [data.timelineDays, selectedDateKey]);
 
   const handleOpenEntry = (entry: ActivitySessionDayEntry) => {
+    if (fullscreen) onToggleExpanded?.();
     if (entry.isGatewayOnly && entry.gatewaySession) {
       onOpenGatewaySession?.(entry.gatewaySession);
       return;
@@ -158,9 +180,13 @@ export const SessionActivityHistoryPanel: React.FC<SessionActivityHistoryPanelPr
   return (
     <section
       aria-label="Session Activity History"
-      className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-3.5 text-xs"
+      className={
+        fullscreen
+          ? 'flex-1 min-h-0 overflow-y-auto bg-[var(--bg-surface)] px-6 py-5 text-xs'
+          : 'shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-3.5 text-xs'
+      }
     >
-      <div className="max-w-5xl mx-auto space-y-3">
+      <div className={`${fullscreen ? 'max-w-7xl' : 'max-w-5xl'} mx-auto space-y-3`}>
         {/* Top Row: Heading + Inline Summary Metrics + Segmented Controls */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 space-y-0.5">
@@ -172,7 +198,7 @@ export const SessionActivityHistoryPanel: React.FC<SessionActivityHistoryPanelPr
               <span className="text-[var(--text-muted)]" aria-hidden="true">
                 ·
               </span>
-              <span className="text-[11px] text-[var(--text-secondary)] truncate">
+              <span className={`text-[11px] text-[var(--text-secondary)] truncate ${NAME_PRIVACY_CLASS}`}>
                 {scopeTitle}
               </span>
             </div>
@@ -310,6 +336,17 @@ export const SessionActivityHistoryPanel: React.FC<SessionActivityHistoryPanelPr
               ))}
             </div>
 
+            {onToggleExpanded && (
+            <button
+              type="button"
+              onClick={onToggleExpanded}
+              aria-label={fullscreen ? 'Exit full screen' : 'Open activity history full screen'}
+              title={fullscreen ? 'Exit full screen (Esc)' : 'Full screen'}
+              className="p-1 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+            >
+              {fullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            </button>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -500,7 +537,7 @@ export const SessionActivityHistoryPanel: React.FC<SessionActivityHistoryPanelPr
                   </div>
                 </div>
               ) : (
-                <div className="max-h-44 overflow-y-auto pr-1 space-y-3">
+                <div className={`${fullscreen ? 'max-h-none' : 'max-h-44'} overflow-y-auto pr-1 space-y-3`}>
                   {visibleTimelineDays.map((dayGroup) => (
                     <div key={dayGroup.dateKey} className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono tabular-nums text-[var(--text-muted)]">
@@ -555,7 +592,7 @@ export const SessionActivityHistoryPanel: React.FC<SessionActivityHistoryPanelPr
                                   {entry.branchLabel && (
                                     <GitBranch className="w-3 h-3 text-[var(--accent)] shrink-0" />
                                   )}
-                                  <span className="text-xs font-medium text-[var(--text-primary)] truncate">
+                                  <span className={`text-xs font-medium text-[var(--text-primary)] truncate ${NAME_PRIVACY_CLASS}`}>
                                     {entry.title}
                                   </span>
                                   {entry.isActiveSession && (

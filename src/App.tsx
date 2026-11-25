@@ -124,8 +124,8 @@ export default function App() {
   const { data: teams = [] } = useTeams();
   const { data: subagentTree = [] } = useSubagentTree();
   const theme = useThemeState();
-  const ws = useWorkspaceSessions(sessionMatch?.params.sessionId);
   const { config } = gw;
+  const ws = useWorkspaceSessions(sessionMatch?.params.sessionId, config, gw.isConnected);
   const { appearance } = theme;
   const { activeSession } = ws;
 

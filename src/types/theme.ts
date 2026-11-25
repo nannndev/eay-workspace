@@ -166,6 +166,10 @@ export interface AppearancePreferences {
   snapshotLayout: SnapshotLayout;
   agentSoundOn: boolean;
   agentSoundStyle: AgentSoundStyle;
+  /** Blur email addresses (account lists, owners) for screen sharing. */
+  privacyEmails: boolean;
+  /** Blur project names and chat/session titles for screen sharing. */
+  privacyNames: boolean;
 }
 
 export const DEFAULT_APPEARANCE: AppearancePreferences = {
@@ -187,6 +191,8 @@ export const DEFAULT_APPEARANCE: AppearancePreferences = {
   snapshotLayout: 'popover',
   agentSoundOn: true,
   agentSoundStyle: 'ping',
+  privacyEmails: false,
+  privacyNames: false,
 };
 
 export interface ThemeSyntaxPalette {

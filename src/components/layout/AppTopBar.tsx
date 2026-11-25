@@ -17,6 +17,7 @@ import { AppearancePreferences, ThemeTransitionPattern, WorkspaceTheme } from '.
 import { isMacPlatform } from '../../lib/workspace/keyboardShortcuts';
 import { ThemeSwitcherDropdown } from '../theme/ThemeSwitcherDropdown';
 import { useContextMenu } from '../ui/ContextMenuProvider';
+import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
 
 const SECTION_TITLES: Record<Exclude<NavSection, 'workspace'>, string> = {
   projects: 'Project Details',
@@ -179,17 +180,17 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
                   type="button"
                   onClick={props.onOpenProjectPage}
                   title={`Open ${props.projectName} details & settings`}
-                  className="text-[var(--text-muted)] hover:text-[var(--text-primary)] truncate max-w-[160px] transition-colors cursor-pointer"
+                  className={`text-[var(--text-muted)] hover:text-[var(--text-primary)] truncate max-w-[160px] transition-colors cursor-pointer ${NAME_PRIVACY_CLASS}`}
                 >
                   {props.projectName}
                 </button>
               ) : (
-                <span className="text-[var(--text-muted)] truncate max-w-[160px]">{props.projectName}</span>
+                <span className={`text-[var(--text-muted)] truncate max-w-[160px] ${NAME_PRIVACY_CLASS}`}>{props.projectName}</span>
               )}
               <span className="text-[var(--text-muted)]" aria-hidden="true">/</span>
             </>
           )}
-          <span className="font-semibold text-[var(--text-primary)] truncate">
+          <span className={`font-semibold text-[var(--text-primary)] truncate ${navSection === 'workspace' ? NAME_PRIVACY_CLASS : ''}`}>
             {navSection === 'workspace' ? props.sessionTitle : SECTION_TITLES[navSection]}
           </span>
         </div>

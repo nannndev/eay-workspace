@@ -20,6 +20,7 @@ import {
 } from '../../types/gateway';
 import { ProjectGitStatusResponse } from '../../lib/gateway';
 import { countConfiguredDefaults, extractProjectDefaults } from './projectDefaults';
+import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
 
 interface ProjectOverviewTabProps {
   project: GatewayProject;
@@ -168,7 +169,7 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
             <div>
               <h2 className="text-sm font-semibold text-[var(--text-primary)]">Recent Sessions</h2>
               <p className="text-xs text-[var(--text-muted)]">
-                Threads scoped to {project.name}
+                Threads scoped to <span className={NAME_PRIVACY_CLASS}>{project.name}</span>
               </p>
             </div>
             <button

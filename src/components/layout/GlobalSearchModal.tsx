@@ -39,6 +39,7 @@ import {
   saveRecentGlobalSearchId,
   splitHighlightSegments,
 } from '../../lib/workspace/globalSearch';
+import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
 
 export interface GlobalSearchModalProps {
   isOpen: boolean;
@@ -662,7 +663,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                               <div className="flex items-center gap-2 min-w-0">
                                 <span
                                   className={`text-xs font-medium text-[var(--text-primary)] truncate ${
-                                    item.kind === 'file' ? 'font-mono' : ''
+                                    item.kind === 'file' ? 'font-mono' : NAME_PRIVACY_CLASS
                                   }`}
                                 >
                                   <HighlightedText text={item.title} query={effectiveQuery} />
@@ -692,7 +693,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                               {item.subtitle && (
                                 <div
                                   className={`text-[11px] text-[var(--text-muted)] truncate mt-0.5 ${
-                                    item.kind === 'file' ? 'font-mono' : ''
+                                    item.kind === 'file' ? 'font-mono' : NAME_PRIVACY_CLASS
                                   }`}
                                 >
                                   <HighlightedText text={item.subtitle} query={effectiveQuery} />

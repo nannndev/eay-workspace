@@ -31,6 +31,7 @@ import {
 import { EayLogo, EayLogoState } from '../ui/EayLogo';
 import { SessionStatusInfo, StatusIndicator } from './sidebarStatus';
 import { SidebarProjectGroupItem } from './SidebarProjectGroup';
+import { NAME_PRIVACY_CLASS, emailPrivacyClass } from '../../lib/ui/privacy';
 
 const SESSION_MODE_META: Record<
   WorkspaceMode,
@@ -419,7 +420,7 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
                                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                                   }`}
                                 >
-                                  {group.name}
+                                  <span className={NAME_PRIVACY_CLASS}>{group.name}</span>
                                 </button>
                                 <button
                                   type="button"
@@ -476,7 +477,7 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
                                       style={{ color: modeMeta.color }}
                                     />
                                     <div className="min-w-0 flex-1">
-                                      <div className="text-xs font-medium truncate leading-tight">
+                                      <div className={`text-xs font-medium truncate leading-tight ${NAME_PRIVACY_CLASS}`}>
                                         {s.title}
                                       </div>
                                       <div className="text-[10px] font-mono text-[var(--text-muted)] truncate mt-0.5">
@@ -505,11 +506,11 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
                                     style={{ color: 'var(--icon-db)' }}
                                   />
                                   <div className="min-w-0 flex-1">
-                                    <div className="text-xs font-medium truncate leading-tight">
+                                    <div className={`text-xs font-medium truncate leading-tight ${NAME_PRIVACY_CLASS}`}>
                                       {g.title || g.session || g.id}
                                     </div>
                                     {g.owner && (
-                                      <div className="text-[10px] font-mono text-[var(--text-muted)] truncate mt-0.5">
+                                      <div className={`text-[10px] font-mono text-[var(--text-muted)] truncate mt-0.5 ${emailPrivacyClass(g.owner)}`}>
                                         {g.owner}
                                       </div>
                                     )}

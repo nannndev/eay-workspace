@@ -9,6 +9,7 @@ import {
 } from '../../lib/gateway';
 import { OAUTH_PROVIDER_CATALOG, OAuthProviderCatalogItem } from '../../lib/gateway/providerCatalog';
 import { ProviderIcon } from './ProviderIcon';
+import { emailPrivacyClass } from '../../lib/ui/privacy';
 
 interface OAuthProvidersSectionProps {
   config: GatewayConfig;
@@ -91,7 +92,7 @@ export const OAuthProvidersSection: React.FC<OAuthProvidersSectionProps> = ({
                       return (
                         <div key={acc.id} className="space-y-1.5">
                           <div className="flex items-center justify-between gap-2 text-xs">
-                            <span className="font-mono text-[var(--text-primary)] truncate">
+                            <span className={`font-mono text-[var(--text-primary)] truncate ${emailPrivacyClass(acc.label || acc.email)}`}>
                               {acc.label || acc.email || acc.id}
                             </span>
                             <div className="flex items-center gap-1.5 shrink-0">

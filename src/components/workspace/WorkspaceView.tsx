@@ -38,6 +38,7 @@ import { LOCAL_CANVAS_DEMO_HTML, computeRunLineageMaps } from './workspaceRunLin
 import { WorkspaceTabBar } from './WorkspaceTabBar';
 import { WorkspaceBannersAndUtilityBar } from './WorkspaceBannersAndUtilityBar';
 import { SessionActivityHistoryPanel } from './SessionActivityHistoryPanel';
+import { getWebMode } from '../../lib/workspace/webMode';
 
 const RequestInspectorModal = lazy(() =>
   import('./RequestInspectorModal').then((m) => ({ default: m.RequestInspectorModal }))
@@ -155,9 +156,11 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
       return false;
     }
   });
+  const [activityExpanded, setActivityExpanded] = useState(false);
   const toggleActivityHistory = () => {
     setActivityHistoryOpen((prev) => {
       const next = !prev;
+      if (!next) setActivityExpanded(false);
       try {
         localStorage.setItem('eay_workspace_activity_history_open_v1', next ? '1' : '0');
       } catch {
@@ -573,7 +576,8 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
       mcpServers: session.mcpServers,
       reasoningEffort: session.reasoningEffort,
       executionMode: session.executionMode,
-      webSearch: session.webSearch ?? session.mode === 'research',
+      webSearch: getWebMode(session) !== 'off',
+      deepResearch: getWebMode(session) === 'deep',
       redactSecrets: session.redactSecrets,
       maxContextChars: session.maxContextChars,
       temperature: session.temperature,
@@ -757,6 +761,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
               {activityHistoryOpen && (
                 <motion.div
                   key="workspace-activity-history"
+                  className={activityExpanded ? 'flex-1 min-h-0 flex flex-col' : undefined}
                   initial={{ opacity: 0, y: -6 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
@@ -772,7 +777,10 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
                     projectName={projectName || workspaceFiles?.displayTitle}
                     onSelectSession={onSelectSession}
                     onOpenGatewaySession={onOpenGatewaySession}
+                    expanded={activityExpanded}
+                    onToggleExpanded={() => setActivityExpanded((v) => !v)}
                     onClose={() => {
+                      setActivityExpanded(false);
                       setActivityHistoryOpen(false);
                       try {
                         localStorage.setItem('eay_workspace_activity_history_open_v1', '0');
@@ -785,6 +793,8 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
               )}
             </AnimatePresence>
 
+            {/* Chat area; hidden (kept mounted) while Activity fills the column. */}
+            <div className={activityExpanded && activityHistoryOpen ? 'hidden' : 'contents'}>
             {/* Snapshot Top Bar (classic) OR slim active-scrub/undo strip (popover/rail/inline) */}
             {snapshotLayout === 'top' ? (
               <SessionScrubberBar {...sharedSnapshotProps} />
@@ -897,6 +907,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
                 workspaceFiles={workspaceFiles}
               />
             )}
+            </div>
           </>
         )}
 

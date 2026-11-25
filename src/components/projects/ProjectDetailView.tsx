@@ -47,6 +47,7 @@ import { ProjectDefaultsTab } from './ProjectDefaultsTab';
 import { ProjectTeamsAccessTab } from './ProjectTeamsAccessTab';
 import { ProjectUsageTab } from './ProjectUsageTab';
 import { ProjectSettingsTab } from './ProjectSettingsTab';
+import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
 
 export type ProjectTabId =
   | 'overview'
@@ -270,7 +271,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
               <div className="flex items-center gap-2.5 min-w-0">
                 <FolderGit2 className="w-5 h-5 text-[var(--accent)] shrink-0" />
-                <h1 className="text-lg font-semibold tracking-tight text-[var(--text-primary)] truncate">
+                <h1 className={`text-lg font-semibold tracking-tight text-[var(--text-primary)] truncate ${NAME_PRIVACY_CLASS}`}>
                   {project.name}
                 </h1>
               </div>

@@ -74,6 +74,8 @@ export interface CommandItem {
   shortcut?: string;
   isActive?: boolean;
   swatches?: [string, string, string];
+  /** Title (and subtitle) hold project/session names: blurred in privacy mode. */
+  sensitive?: boolean;
   onSelect: (origin?: { x: number; y: number }) => void;
 }
 
@@ -210,6 +212,7 @@ export function buildCommandCatalog({
   projects.forEach((p) => {
     items.push({
       id: `project:${p.id}`,
+      sensitive: true,
       title: p.name,
       subtitle: p.instructions ? p.instructions.slice(0, 70) : `Project ID · ${p.id}`,
       category: 'Projects',
@@ -241,6 +244,7 @@ export function buildCommandCatalog({
       : undefined;
     items.push({
       id: `session:${sess.id}`,
+      sensitive: true,
       title: sess.title,
       subtitle: `${MODE_LABELS[sess.mode]} · ${sess.model}${projName ? ` · ${projName}` : ''}`,
       category: 'Sessions',
@@ -258,6 +262,7 @@ export function buildCommandCatalog({
     const count = gs.message_count ?? gs.messages_count ?? 0;
     items.push({
       id: `gw-session:${gs.id}`,
+      sensitive: true,
       title: gs.session || gs.id,
       subtitle: `SQLite Session${gs.team ? ` · Team ${gs.team}` : ''}${gs.owner ? ` · ${gs.owner}` : ''}`,
       category: 'Sessions',
@@ -495,6 +500,30 @@ export function buildCommandCatalog({
       isActive: appearance.terminalScanlines,
       onSelect: () =>
         onUpdateAppearance({ terminalScanlines: !appearance.terminalScanlines }),
+    },
+    {
+      id: 'setting:privacy-emails',
+      title: 'Toggle Hide Email Addresses',
+      subtitle: 'Blur account emails for screen sharing',
+      category: 'Quick Settings',
+      scope: 'settings',
+      keywords: ['privacy', 'email', 'hide', 'blur', 'sensor', 'censor', 'screen share'],
+      icon: <Sliders className="w-4 h-4" />,
+      rightText: appearance.privacyEmails ? 'On' : 'Off',
+      isActive: appearance.privacyEmails,
+      onSelect: () => onUpdateAppearance({ privacyEmails: !appearance.privacyEmails }),
+    },
+    {
+      id: 'setting:privacy-names',
+      title: 'Toggle Hide Project & Chat Names',
+      subtitle: 'Blur project names and session titles for screen sharing',
+      category: 'Quick Settings',
+      scope: 'settings',
+      keywords: ['privacy', 'project', 'session', 'title', 'hide', 'blur', 'sensor', 'censor', 'screen share'],
+      icon: <Sliders className="w-4 h-4" />,
+      rightText: appearance.privacyNames ? 'On' : 'Off',
+      isActive: appearance.privacyNames,
+      onSelect: () => onUpdateAppearance({ privacyNames: !appearance.privacyNames }),
     },
     {
       id: 'setting:agent-sound',

@@ -28,6 +28,7 @@ import { ExplorerTreeList } from './ExplorerTreeList';
 import { ExplorerSearchTab } from './ExplorerSearchTab';
 import { ExplorerChangesTab } from './ExplorerChangesTab';
 import { ExplorerContextMenu, ExplorerFsActionForm } from './ExplorerContextMenu';
+import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
 
 const QUICK_LOOK_OPEN_DELAY_MS = 480;
 const QUICK_LOOK_SWITCH_DELAY_MS = 180;
@@ -436,7 +437,7 @@ export const ProjectFilesTree: React.FC<Props> = ({
       {/* Header: Project folder & quick actions */}
       <div className="flex items-center justify-between gap-1.5 px-1 pb-2">
         <span
-          className="text-[11px] font-medium text-[var(--text-primary)] truncate"
+          className={`text-[11px] font-medium text-[var(--text-primary)] truncate ${NAME_PRIVACY_CLASS}`}
           title={localFolderName ? `Local folder: ${localFolderName}` : displayTitle}
         >
           {displayTitle}

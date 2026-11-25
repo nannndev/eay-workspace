@@ -8,6 +8,7 @@ import {
 } from '../../types/gateway';
 import { cancelSubagent, streamChatCompletion } from '../../lib/gateway';
 import { extractArtifactsFromMarkdown } from '../../lib/workspace/workspaceStore';
+import { getWebMode } from '../../lib/workspace/webMode';
 
 type SessionUpdater = (updater: (prev: WorkspaceSession) => WorkspaceSession) => void;
 type SessionByIdUpdater = (
@@ -159,7 +160,8 @@ export function useChatStream(
           mcpServers: session.mcpServers,
           reasoningEffort: session.reasoningEffort,
           executionMode: session.executionMode,
-          webSearch: session.webSearch ?? session.mode === 'research',
+          webSearch: getWebMode(session) !== 'off',
+      deepResearch: getWebMode(session) === 'deep',
           redactSecrets: session.redactSecrets,
           maxContextChars: session.maxContextChars,
           temperature: session.temperature,
