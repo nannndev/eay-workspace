@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ProjectFilesTree } from './ProjectFilesTree';
 import type { ProjectWorkspaceFilesController } from '../../hooks/files/useProjectWorkspaceFiles';
 
@@ -375,6 +375,137 @@ describe('ProjectFilesTree zero-redundancy preview & split actions', () => {
     expect(openFileInSplit).toHaveBeenCalledWith('src/components/App.tsx');
   });
 });
+
+describe('ProjectFilesTree hover quick-look preview', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    cleanup();
+  });
+
+  it('shows a floating preview after hovering a file for a short duration without opening a tab', async () => {
+    const readFilePreview = vi.fn().mockResolvedValue({
+      path: 'src/components/App.tsx',
+      content: 'export function App() {\n  return <div>Hello Quick Look</div>;\n}',
+      size: 62,
+    });
+    const controller = createMockController({ readFilePreview });
+    render(<ProjectFilesTree controller={controller} />);
+
+    const fileRow = screen.getByTitle('src/components/App.tsx');
+    fireEvent.mouseEnter(fileRow);
+
+    // Should not open immediately before the hover dwell completes
+    expect(readFilePreview).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: 'Quick look preview for App.tsx' })).toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+
+    expect(readFilePreview).toHaveBeenCalledWith('src/components/App.tsx');
+    expect(controller.openFile).not.toHaveBeenCalled();
+
+    const dialog = screen.getByRole('dialog', { name: 'Quick look preview for App.tsx' });
+    expect(dialog.getAttribute('data-quick-look-path')).toBe('src/components/App.tsx');
+    expect(dialog.textContent).toContain('Hello Quick Look');
+  });
+
+  it('cancels Quick-Look if the pointer leaves the file row before the dwell duration', async () => {
+    const readFilePreview = vi.fn().mockResolvedValue({
+      path: 'README.md',
+      content: '# Demo Workspace',
+      size: 16,
+    });
+    const controller = createMockController({ readFilePreview });
+    render(<ProjectFilesTree controller={controller} />);
+
+    const fileRow = screen.getByTitle('README.md');
+    fireEvent.mouseEnter(fileRow);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    fireEvent.mouseLeave(fileRow);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+
+    expect(readFilePreview).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: /Quick look preview/ })).toBeNull();
+  });
+
+  it('never triggers Quick-Look when hovering over folders', async () => {
+    const readFilePreview = vi.fn().mockResolvedValue({
+      path: 'src',
+      content: '',
+    });
+    const controller = createMockController({ readFilePreview });
+    render(<ProjectFilesTree controller={controller} />);
+
+    const folderRow = screen.getByTitle('src/components');
+    fireEvent.mouseEnter(folderRow);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(700);
+    });
+
+    expect(readFilePreview).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: /Quick look preview/ })).toBeNull();
+  });
+
+  it('keeps Quick-Look open when hovering into the popover, opens file on action click, and dismisses on Escape', async () => {
+    const readFilePreview = vi.fn().mockResolvedValue({
+      path: 'src/components/App.tsx',
+      content: 'export const answer = 42;',
+      size: 25,
+    });
+    const controller = createMockController({ readFilePreview });
+    render(<ProjectFilesTree controller={controller} />);
+
+    const fileRow = screen.getByTitle('src/components/App.tsx');
+    fireEvent.mouseEnter(fileRow);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+
+    const dialog = screen.getByRole('dialog', { name: 'Quick look preview for App.tsx' });
+
+    // Moving pointer from file row into popover should keep it open past close delay
+    fireEvent.mouseLeave(fileRow);
+    fireEvent.mouseEnter(dialog);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(screen.getByRole('dialog', { name: 'Quick look preview for App.tsx' })).toBeTruthy();
+
+    // Pressing Escape dismisses Quick-Look
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(screen.queryByRole('dialog', { name: 'Quick look preview for App.tsx' })).toBeNull();
+
+    // Re-open via hover and click "Open in Workspace Tab"
+    fireEvent.mouseEnter(fileRow);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    const openBtn = screen.getByRole('button', { name: 'Open App.tsx in Workspace Tab' });
+    fireEvent.click(openBtn);
+
+    expect(controller.openFile).toHaveBeenCalledWith('src/components/App.tsx', {
+      preferDiff: false,
+      activateTab: true,
+    });
+  });
+});
+
 
 
 

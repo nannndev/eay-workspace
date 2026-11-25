@@ -33,6 +33,17 @@ import { useProjectFsOps } from './useProjectFsOps';
 
 export type { FileViewMode };
 
+export interface FileQuickLookData {
+  path: string;
+  content: string;
+  dataUrl?: string;
+  mimeType?: string;
+  isBinary: boolean;
+  size?: number;
+  truncated?: boolean;
+  error?: string;
+}
+
 export interface ProjectWorkspaceFilesController {
   dirs: Record<string, ProjectFileEntry[]>;
   expanded: Set<string>;
@@ -96,6 +107,7 @@ export interface ProjectWorkspaceFilesController {
   updateDraft: (path: string, nextContent: string) => void;
   revertDraft: (path: string) => void;
   saveFile: (path: string, content: string) => Promise<{ saved: boolean; unsupported?: boolean; error?: string }>;
+  readFilePreview?: (path: string) => Promise<FileQuickLookData>;
   buildCombinedPatch: () => string;
 }
 
@@ -131,6 +143,7 @@ export function useProjectWorkspaceFiles({
 
   const baselinesRef = useRef<Map<string, string>>(new Map());
   const diskCacheRef = useRef<Map<string, string>>(new Map());
+  const quickLookCacheRef = useRef<Map<string, FileQuickLookData>>(new Map());
   const [diskSnapshotVersion, setDiskSnapshotVersion] = useState(0);
 
   // Per-project workspace state cache so switching Project A → Project B → Project A
@@ -264,6 +277,7 @@ export function useProjectWorkspaceFiles({
     }
 
     activeProjectKeyRef.current = projectKey;
+    quickLookCacheRef.current.clear();
     resetGitState();
     setError('');
     setGatewayFilesUnsupported(false);
@@ -310,6 +324,7 @@ export function useProjectWorkspaceFiles({
     localFilesMapRef.current = fileMap;
     baselinesRef.current.clear();
     diskCacheRef.current.clear();
+    quickLookCacheRef.current.clear();
     setLocalFolderName(rootName);
     setDirs(nextDirs);
     setExpanded(new Set());
@@ -906,11 +921,164 @@ export function useProjectWorkspaceFiles({
 
   const refreshAll = useCallback(() => {
     if (isLocalMode) return;
+    quickLookCacheRef.current.clear();
     setDirs({});
     void loadDir('');
     expanded.forEach((p) => void loadDir(p));
     void loadGitChanges();
   }, [isLocalMode, loadDir, expanded, loadGitChanges]);
+
+  const readFilePreview = useCallback(
+    async (path: string): Promise<FileQuickLookData> => {
+      const isBinary = isBinaryPreviewFile(path);
+      const mimeType = getFileMimeType(path);
+
+      // 1. Prefer an already-open tab so unsaved edits appear live without extra I/O
+      const openTab = latestStateRef.current.openFiles.find((f) => f.path === path);
+      if (openTab && !openTab.loading && (!openTab.error || openTab.dataUrl)) {
+        return {
+          path,
+          content: openTab.draftContent,
+          dataUrl: openTab.dataUrl,
+          mimeType: openTab.mimeType || mimeType,
+          isBinary: Boolean(openTab.isBinary),
+          size: openTab.size,
+          truncated: openTab.truncated,
+          error: openTab.error,
+        };
+      }
+
+      // 2. Return cached preview if available
+      const cached = quickLookCacheRef.current.get(path);
+      if (cached) return cached;
+
+      const storeCache = (entry: FileQuickLookData): FileQuickLookData => {
+        if (quickLookCacheRef.current.size >= 40) {
+          const oldestKey = quickLookCacheRef.current.keys().next().value;
+          if (oldestKey !== undefined) quickLookCacheRef.current.delete(oldestKey);
+        }
+        quickLookCacheRef.current.set(path, entry);
+        return entry;
+      };
+
+      const changeRec = changeByPath.get(path);
+      const MAX_QUICK_LOOK_BYTES = 32 * 1024;
+
+      // 3. Local browser folder mode
+      if (isLocalMode) {
+        const localFile = localFilesMapRef.current.get(path);
+        if (!localFile) {
+          return {
+            path,
+            content: changeRec?.diff || changeRec?.original || '',
+            mimeType,
+            isBinary,
+            error: changeRec?.diff || changeRec?.original ? undefined : 'File not found in selected folder',
+          };
+        }
+        try {
+          if (isBinary) {
+            if (localFile.size > MAX_LOCAL_BINARY_BYTES) {
+              return storeCache({
+                path,
+                content: '',
+                mimeType: localFile.type || mimeType,
+                isBinary: true,
+                size: localFile.size,
+                error: `File too large for quick preview (${(localFile.size / (1024 * 1024)).toFixed(1)} MB)`,
+              });
+            }
+            const dataUrl = await readFileAsDataUrl(localFile);
+            return storeCache({
+              path,
+              content: '',
+              dataUrl,
+              mimeType: localFile.type || mimeType,
+              isBinary: true,
+              size: localFile.size,
+            });
+          }
+          const truncated = localFile.size > MAX_QUICK_LOOK_BYTES;
+          const content = truncated
+            ? await localFile.slice(0, MAX_QUICK_LOOK_BYTES).text()
+            : await localFile.text();
+          return storeCache({
+            path,
+            content,
+            mimeType: localFile.type || mimeType,
+            isBinary: false,
+            size: localFile.size,
+            truncated,
+          });
+        } catch (err) {
+          return {
+            path,
+            content: '',
+            mimeType,
+            isBinary,
+            error: err instanceof Error ? err.message : 'Unable to read file',
+          };
+        }
+      }
+
+      // 4. Gateway project mode
+      if (!project?.id) {
+        return {
+          path,
+          content: changeRec?.modified || changeRec?.original || changeRec?.diff || '',
+          mimeType,
+          isBinary,
+          error:
+            changeRec?.modified || changeRec?.original || changeRec?.diff
+              ? undefined
+              : 'No gateway project active',
+        };
+      }
+
+      if (isBinary) {
+        const bin = await fetchProjectBinaryDataUrl(config, project.id, path, mimeType);
+        return storeCache({
+          path,
+          content: '',
+          dataUrl: bin.dataUrl,
+          mimeType,
+          isBinary: true,
+          size: bin.size,
+          error: bin.dataUrl ? undefined : bin.error,
+        });
+      }
+
+      try {
+        const fileRes = await getProjectFiles(config, project.id, path);
+        return storeCache({
+          path,
+          content: fileRes.content ?? '',
+          dataUrl: fileRes.data_url,
+          mimeType: fileRes.mime_type || mimeType,
+          isBinary: false,
+          size: fileRes.size,
+          truncated: fileRes.truncated,
+        });
+      } catch (err) {
+        if (changeRec?.diff || changeRec?.original) {
+          return {
+            path,
+            content: changeRec.original || changeRec.diff || '',
+            mimeType,
+            isBinary: false,
+          };
+        }
+        return {
+          path,
+          content: '',
+          mimeType,
+          isBinary: false,
+          error: err instanceof Error ? err.message : 'Unable to preview file',
+        };
+      }
+    },
+    [config, project?.id, isLocalMode, changeByPath]
+  );
 
   const buildCombinedPatch = useCallback(
     () => buildCombinedDiffPatch(mergedChanges),
@@ -973,6 +1141,7 @@ export function useProjectWorkspaceFiles({
     updateDraft,
     revertDraft,
     saveFile,
+    readFilePreview,
     buildCombinedPatch,
   };
 }

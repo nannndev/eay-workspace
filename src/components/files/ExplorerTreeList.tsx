@@ -31,6 +31,7 @@ interface ExplorerTreeListProps {
   openFiles: OpenEditorFile[];
   activeWorkspaceTab: 'chat' | string;
   peekFilePath: string | null;
+  quickLookPath?: string | null;
   contextMenuPath: string | null;
   copiedPath: string | null;
   error: string;
@@ -49,6 +50,9 @@ interface ExplorerTreeListProps {
     ev: React.MouseEvent,
     item: { path: string; name: string; isDir: boolean; hasChange: boolean }
   ) => void;
+  onFileHoverStart?: (path: string, rect: DOMRect) => void;
+  onFileHoverEnd?: (path: string) => void;
+  onTreeScroll?: () => void;
   onPickLocalFolderClick: () => void;
   onOpenProjectModal?: () => void;
   renderHighlightedName: (name: string) => React.ReactNode;
@@ -64,6 +68,7 @@ export const ExplorerTreeList: React.FC<ExplorerTreeListProps> = ({
   openFiles,
   activeWorkspaceTab,
   peekFilePath,
+  quickLookPath = null,
   contextMenuPath,
   copiedPath,
   error,
@@ -79,6 +84,9 @@ export const ExplorerTreeList: React.FC<ExplorerTreeListProps> = ({
   onQuickPeek,
   onCopyText,
   onOpenContextMenu,
+  onFileHoverStart,
+  onFileHoverEnd,
+  onTreeScroll,
   onPickLocalFolderClick,
   onOpenProjectModal,
   renderHighlightedName,
@@ -103,12 +111,19 @@ export const ExplorerTreeList: React.FC<ExplorerTreeListProps> = ({
         const folderStatusVisual = folderStatus ? getGitStatusVisual(folderStatus.status) : null;
 
         const isContextTarget = contextMenuPath === child;
+        const isQuickLookTarget = !e.dir && quickLookPath === child;
         const isCopied = copiedPath === child;
 
         return (
           <React.Fragment key={child}>
             <div
               style={{ paddingLeft: 6 + depth * 12 }}
+              onMouseEnter={
+                !e.dir && onFileHoverStart
+                  ? (ev) => onFileHoverStart(child, ev.currentTarget.getBoundingClientRect())
+                  : undefined
+              }
+              onMouseLeave={!e.dir && onFileHoverEnd ? () => onFileHoverEnd(child) : undefined}
               onContextMenu={(ev) =>
                 onOpenContextMenu(ev, {
                   path: child,
@@ -122,6 +137,8 @@ export const ExplorerTreeList: React.FC<ExplorerTreeListProps> = ({
                   ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
                   : isContextTarget
                   ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
+                  : isQuickLookTarget
+                  ? 'bg-[var(--bg-hover)] text-[var(--text-primary)] ring-1 ring-[var(--border-strong)]'
                   : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
               }`}
               title={child}
@@ -252,7 +269,7 @@ export const ExplorerTreeList: React.FC<ExplorerTreeListProps> = ({
       });
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto space-y-[1px]">
+    <div onScroll={onTreeScroll} className="flex-1 min-h-0 overflow-y-auto space-y-[1px]">
       {error && (
         <p className="px-1.5 py-1 text-[11px] text-red-500 dark:text-red-400 m-0">{error}</p>
       )}

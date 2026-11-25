@@ -1,5 +1,14 @@
-import React, { useMemo, useState } from 'react';
-import { Check, CheckCircle2, HelpCircle, Send, Sparkles } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  MessageSquare,
+  PenLine,
+  Send,
+} from 'lucide-react';
 
 export interface InteractiveQuestionItem {
   question: string;
@@ -15,6 +24,13 @@ interface InteractiveQuestionCardProps {
   questions: InteractiveQuestionItem[];
   submitting?: boolean;
   submitLabel?: string;
+  /** Automatically submit on click when there is 1 single-select question. */
+  autoSubmitSingle?: boolean;
+  /** Enable 1–9 number shortcuts & Esc skip (best for docked live prompts). */
+  enableKeyboardShortcuts?: boolean;
+  /** Optional toggle to show the regular chat composer while paused. */
+  onToggleComposer?: () => void;
+  composerVisible?: boolean;
   onSubmit: (answers: Record<string, string | string[]>, formattedMarkdown: string) => void;
   onSkip?: () => void;
 }
@@ -28,7 +44,11 @@ interface InteractiveQuestionCardProps {
 export function parseQuestionsBlock(code: string): InteractiveQuestionItem[] | null {
   try {
     const parsed = JSON.parse(code.trim());
-    const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.questions) ? parsed.questions : null;
+    const list = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.questions)
+        ? parsed.questions
+        : null;
     if (!list || list.length === 0) return null;
     const valid: InteractiveQuestionItem[] = [];
     for (const item of list) {
@@ -61,7 +81,6 @@ export function parseQuestionsBlock(code: string): InteractiveQuestionItem[] | n
  */
 export function extractMarkdownQuestions(content: string): InteractiveQuestionItem[] {
   if (!content || content.length < 30) return [];
-  // Skip if the message already contains an explicit ```questions / ```followup block
   if (/```(?:questions|followup)\b/i.test(content)) return [];
 
   const lines = content.split(/\r?\n/);
@@ -92,18 +111,19 @@ export function extractMarkdownQuestions(content: string): InteractiveQuestionIt
         bullets.push(bm[1].replace(/\*\*/g, '').trim());
         j += 1;
       } else if (bullets.length === 0) {
-        // Continuation of the question text before bullets
         j += 1;
       } else {
         break;
       }
     }
 
-    // Decide whether bullets look like selectable choices (e.g. A) ... B) ... or "(Recommended)")
-    // vs data fields to fill in (e.g. "nama kedai", "alamat lengkap", "jam buka").
     const looksLikeChoices =
       bullets.length >= 2 &&
-      bullets.some((b) => /^[A-Da-d][.)]\s+/.test(b) || /\(recommended\)|\(rekomendasi\)|opsi|pilihan/i.test(b));
+      bullets.some(
+        (b) =>
+          /^[A-Da-d][.)]\s+/.test(b) ||
+          /\(recommended\)|\(rekomendasi\)|opsi|pilihan/i.test(b)
+      );
 
     if (looksLikeChoices) {
       items.push({
@@ -112,7 +132,6 @@ export function extractMarkdownQuestions(content: string): InteractiveQuestionIt
         multi_select: false,
       });
     } else if (bullets.length >= 2 && bullets.length <= 8) {
-      // Turn each bulleted field into its own crisp input row!
       for (const field of bullets) {
         items.push({
           question: field,
@@ -131,77 +150,214 @@ export function extractMarkdownQuestions(content: string): InteractiveQuestionIt
   return items;
 }
 
+const TECHNICAL_BADGES = new Set(['eay_ask_user', 'auto-detected', 'interactive']);
+
 export const InteractiveQuestionCard: React.FC<InteractiveQuestionCardProps> = ({
-  title = 'Follow-up Questions',
+  title = 'Menunggu jawabanmu',
   subtitle,
-  badge = 'Interactive',
+  badge,
   questions,
   submitting = false,
-  submitLabel = 'Submit Answers',
+  submitLabel = 'Kirim Jawaban',
+  autoSubmitSingle = false,
+  enableKeyboardShortcuts = false,
+  onToggleComposer,
+  composerVisible = false,
   onSubmit,
   onSkip,
 }) => {
+  const [stepIdx, setStepIdx] = useState(0);
   const [selected, setSelected] = useState<Record<number, string[]>>({});
   const [customText, setCustomText] = useState<Record<number, string>>({});
+  const [customOpen, setCustomOpen] = useState<Record<number, boolean>>({});
   const [submitted, setSubmitted] = useState(false);
 
-  const answeredCount = useMemo(() => {
-    return questions.filter((_, idx) => {
-      const sel = selected[idx] || [];
-      const txt = (customText[idx] || '').trim();
+  const customInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Keep step index clamped if question count changes
+  const safeStepIdx = Math.min(stepIdx, Math.max(0, questions.length - 1));
+  const currentQ = questions[safeStepIdx];
+  const isMultiQuestion = questions.length > 1;
+  const hasOptions = Boolean(currentQ?.options && currentQ.options.length > 0);
+  const isSingleQuickPick =
+    autoSubmitSingle && !isMultiQuestion && hasOptions && !currentQ?.multi_select;
+
+  const isQuestionAnswered = useCallback(
+    (idx: number, selMap = selected, txtMap = customText) => {
+      const sel = selMap[idx] || [];
+      const txt = (txtMap[idx] || '').trim();
       return sel.length > 0 || txt.length > 0;
-    }).length;
-  }, [questions, selected, customText]);
+    },
+    [selected, customText]
+  );
+
+  const answeredCount = useMemo(
+    () => questions.filter((_, idx) => isQuestionAnswered(idx)).length,
+    [questions, isQuestionAnswered]
+  );
 
   const hasAnyAnswer = answeredCount > 0;
 
-  const toggleOption = (qIdx: number, opt: string, multi?: boolean) => {
-    if (submitted || submitting) return;
-    setSelected((prev) => {
-      const cur = prev[qIdx] || [];
-      if (multi) {
-        return {
-          ...prev,
-          [qIdx]: cur.includes(opt) ? cur.filter((x) => x !== opt) : [...cur, opt],
-        };
+  const buildPayloadAndSubmit = useCallback(
+    (selMap: Record<number, string[]>, txtMap: Record<number, string>) => {
+      if (submitting || submitted) return;
+      const answers: Record<string, string | string[]> = {};
+      const lines: string[] = [];
+
+      questions.forEach((q, idx) => {
+        const sel = selMap[idx] || [];
+        const txt = (txtMap[idx] || '').trim();
+        const combined = txt ? [...sel, txt] : sel;
+        if (combined.length === 0) return;
+
+        answers[q.question] = q.multi_select ? combined : combined.join(' — ');
+        lines.push(`- **${q.question}**: ${combined.join(', ')}`);
+      });
+
+      if (lines.length === 0) return;
+      setSubmitted(true);
+      onSubmit(answers, lines.join('\n'));
+    },
+    [questions, submitting, submitted, onSubmit]
+  );
+
+  const handleOptionSelect = useCallback(
+    (qIdx: number, opt: string, multi?: boolean) => {
+      if (submitted || submitting) return;
+
+      const cur = selected[qIdx] || [];
+      const nextForQ = multi
+        ? cur.includes(opt)
+          ? cur.filter((x) => x !== opt)
+          : [...cur, opt]
+        : cur[0] === opt && !isSingleQuickPick
+          ? []
+          : [opt];
+
+      const nextSelected = { ...selected, [qIdx]: nextForQ };
+      setSelected(nextSelected);
+
+      // 1-click instant submit when there's only 1 single-select question and no open custom text draft
+      if (isSingleQuickPick && !(customText[qIdx] || '').trim()) {
+        buildPayloadAndSubmit(nextSelected, customText);
+        return;
       }
-      return {
-        ...prev,
-        [qIdx]: cur[0] === opt ? [] : [opt],
-      };
-    });
-  };
+
+      // Multi-question stepper: auto-advance to the next unanswered step on single-select
+      if (isMultiQuestion && !multi && nextForQ.length > 0) {
+        const nextUnanswered = questions.findIndex(
+          (_, idx) => idx > qIdx && !isQuestionAnswered(idx, nextSelected, customText)
+        );
+        if (nextUnanswered !== -1) {
+          setStepIdx(nextUnanswered);
+        } else if (qIdx < questions.length - 1) {
+          setStepIdx(qIdx + 1);
+        }
+      }
+    },
+    [
+      submitted,
+      submitting,
+      selected,
+      customText,
+      isSingleQuickPick,
+      isMultiQuestion,
+      questions,
+      isQuestionAnswered,
+      buildPayloadAndSubmit,
+    ]
+  );
+
+  // Keyboard shortcuts (1-9 for options, ArrowLeft/Right for steps, Esc to skip)
+  useEffect(() => {
+    if (!enableKeyboardShortcuts || submitted || submitting || !currentQ) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isEditable =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable);
+
+      if (isEditable) {
+        if (e.key === 'Escape' && hasOptions && customOpen[safeStepIdx]) {
+          e.preventDefault();
+          setCustomOpen((prev) => ({ ...prev, [safeStepIdx]: false }));
+        }
+        return;
+      }
+
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (hasOptions && /^[1-9]$/.test(e.key)) {
+        const optIdx = Number(e.key) - 1;
+        const opt = currentQ.options?.[optIdx];
+        if (opt) {
+          e.preventDefault();
+          handleOptionSelect(safeStepIdx, opt, currentQ.multi_select);
+        }
+        return;
+      }
+
+      if (isMultiQuestion && e.key === 'ArrowLeft' && safeStepIdx > 0) {
+        e.preventDefault();
+        setStepIdx(safeStepIdx - 1);
+        return;
+      }
+
+      if (isMultiQuestion && e.key === 'ArrowRight' && safeStepIdx < questions.length - 1) {
+        e.preventDefault();
+        setStepIdx(safeStepIdx + 1);
+        return;
+      }
+
+      if (e.key === 'Enter' && hasAnyAnswer) {
+        e.preventDefault();
+        buildPayloadAndSubmit(selected, customText);
+        return;
+      }
+
+      if (e.key === 'Escape' && onSkip) {
+        e.preventDefault();
+        onSkip();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    enableKeyboardShortcuts,
+    submitted,
+    submitting,
+    currentQ,
+    hasOptions,
+    customOpen,
+    safeStepIdx,
+    isMultiQuestion,
+    questions.length,
+    hasAnyAnswer,
+    selected,
+    customText,
+    handleOptionSelect,
+    buildPayloadAndSubmit,
+    onSkip,
+  ]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!hasAnyAnswer || submitting || submitted) return;
-
-    const answers: Record<string, string | string[]> = {};
-    const lines: string[] = [];
-
-    questions.forEach((q, idx) => {
-      const sel = selected[idx] || [];
-      const txt = (customText[idx] || '').trim();
-      const combined = txt ? [...sel, txt] : sel;
-      if (combined.length === 0) return;
-
-      answers[q.question] = q.multi_select ? combined : combined.join(' — ');
-      lines.push(`- **${q.question}**: ${combined.join(', ')}`);
-    });
-
-    const formatted = lines.join('\n');
-    setSubmitted(true);
-    onSubmit(answers, formatted);
+    buildPayloadAndSubmit(selected, customText);
   };
 
-  if (questions.length === 0) return null;
+  if (questions.length === 0 || !currentQ) return null;
 
   if (submitted) {
     return (
-      <div className="rounded-[var(--radius-base)] border border-emerald-500/35 bg-emerald-500/5 px-4 py-3 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs text-emerald-300 font-medium">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>Jawaban terkirim ({questions.length} pertanyaan)</span>
+      <div className="rounded-[var(--radius-base)] border border-emerald-500/30 bg-emerald-500/5 px-4 py-2.5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-xs text-emerald-400 font-medium">
+          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+          <span>Jawaban terkirim</span>
         </div>
         <button
           type="button"
@@ -214,130 +370,262 @@ export const InteractiveQuestionCard: React.FC<InteractiveQuestionCardProps> = (
     );
   }
 
+  const sel = selected[safeStepIdx] || [];
+  const showCustomInput = !hasOptions || Boolean(customOpen[safeStepIdx]) || Boolean(customText[safeStepIdx]);
+  const cleanBadge =
+    badge && !TECHNICAL_BADGES.has(badge.trim().toLowerCase()) ? badge.trim() : null;
+
   return (
     <form
       onSubmit={handleSubmit}
-      className="rounded-[var(--radius-base)] border border-[var(--accent)]/55 bg-[var(--bg-surface)] overflow-hidden shadow-xl ring-1 ring-[var(--accent)]/20 flex flex-col"
+      className="rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] overflow-hidden shadow-lg flex flex-col"
     >
-      {/* Card Header */}
-      <div className="px-4 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 flex items-center justify-between gap-2 shrink-0">
+      {/* Compact Header — unboxed metadata, zero pill clutter */}
+      <div className="px-4 py-2.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="p-1 rounded-[var(--radius-sm)] bg-[var(--accent)]/15 text-[var(--accent)] shrink-0">
-            <HelpCircle className="w-3.5 h-3.5" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                {title}
+          <span
+            className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0"
+            aria-hidden="true"
+          />
+          <span className="text-xs font-medium text-[var(--text-primary)] truncate">
+            {title}
+          </span>
+          {cleanBadge && (
+            <>
+              <span className="text-[var(--text-muted)]" aria-hidden="true">
+                ·
               </span>
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] shrink-0">
-                {badge}
+              <span className="text-[11px] text-[var(--text-muted)] truncate">{cleanBadge}</span>
+            </>
+          )}
+          {subtitle && !isMultiQuestion && (
+            <>
+              <span className="hidden sm:inline text-[var(--text-muted)]" aria-hidden="true">
+                ·
               </span>
-            </div>
-            {subtitle && (
-              <div className="text-[11px] text-[var(--text-muted)] truncate">{subtitle}</div>
-            )}
-          </div>
+              <span className="hidden sm:inline text-[11px] text-[var(--text-muted)] truncate">
+                {subtitle}
+              </span>
+            </>
+          )}
         </div>
-        <span className="text-[10.5px] font-mono text-[var(--text-muted)] shrink-0 tabular-nums">
-          {answeredCount}/{questions.length} terjawab
-        </span>
-      </div>
 
-      {/* Questions Body (scrollable so header & submit footer stay pinned) */}
-      <div className="p-4 space-y-4 max-h-[42vh] overflow-y-auto">
-        {questions.map((q, qIdx) => {
-          const hasOptions = Boolean(q.options && q.options.length > 0);
-          const sel = selected[qIdx] || [];
-          return (
-            <div key={qIdx} className="space-y-2">
-              <div className="text-xs font-medium text-[var(--text-primary)] flex items-baseline gap-1.5">
-                <span className="font-mono text-[11px] text-[var(--accent)] shrink-0">
-                  Q{qIdx + 1}.
-                </span>
-                <span>{q.question}</span>
-                {q.multi_select && (
-                  <span className="text-[10px] font-normal text-[var(--text-muted)]">
-                    (pilih beberapa)
-                  </span>
-                )}
-              </div>
-
-              {hasOptions && (
-                <div className="flex flex-wrap gap-1.5">
-                  {q.options!.map((opt, oIdx) => {
-                    const isPicked = sel.includes(opt);
-                    return (
-                      <button
-                        key={oIdx}
-                        type="button"
-                        onClick={() => toggleOption(qIdx, opt, q.multi_select)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-[var(--radius-sm)] border transition-all cursor-pointer text-left ${
-                          isPicked
-                            ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--text-primary)] font-medium shadow-xs'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
-                        }`}
-                      >
-                        <span
-                          className={`w-3.5 h-3.5 rounded-${q.multi_select ? 'xs' : 'full'} border flex items-center justify-center shrink-0 ${
-                            isPicked
-                              ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg,#fff)]'
-                              : 'border-[var(--border-strong)]'
-                          }`}
-                        >
-                          {isPicked && <Check className="w-2.5 h-2.5" />}
-                        </span>
-                        <span>{opt}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              <input
-                type="text"
-                value={customText[qIdx] || ''}
-                onChange={(e) =>
-                  setCustomText((prev) => ({ ...prev, [qIdx]: e.target.value }))
-                }
-                placeholder={
-                  q.placeholder ||
-                  (hasOptions ? 'Atau tulis jawaban custom / catatan tambahan...' : 'Ketik jawaban...')
-                }
-                className="w-full px-3 py-1.5 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)] transition-colors"
-              />
+        <div className="flex items-center gap-2 shrink-0">
+          {isMultiQuestion && (
+            <div className="flex items-center gap-1 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+              <button
+                type="button"
+                disabled={safeStepIdx === 0}
+                onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
+                aria-label="Pertanyaan sebelumnya"
+                className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30 cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <span className="px-1">
+                {safeStepIdx + 1}/{questions.length}
+              </span>
+              <button
+                type="button"
+                disabled={safeStepIdx >= questions.length - 1}
+                onClick={() => setStepIdx((i) => Math.min(questions.length - 1, i + 1))}
+                aria-label="Pertanyaan berikutnya"
+                className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30 cursor-pointer"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
             </div>
-          );
-        })}
-      </div>
-
-      {/* Footer Actions */}
-      <div className="px-4 py-2.5 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)]/40 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
-          <Sparkles className="w-3 h-3 text-[var(--accent)]" />
-          <span>Klik opsi atau isi langsung, lalu kirim</span>
-        </div>
-        <div className="flex items-center gap-2">
+          )}
           {onSkip && (
             <button
               type="button"
               onClick={onSkip}
               disabled={submitting}
-              className="px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer disabled:opacity-40"
+              className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
             >
               Skip
             </button>
           )}
-          <button
-            type="submit"
-            disabled={!hasAnyAnswer || submitting}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg,#fff)] hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer"
-          >
-            <Send className="w-3 h-3" />
-            <span>{submitting ? 'Mengirim...' : submitLabel}</span>
-          </button>
         </div>
       </div>
+
+      {/* Multi-question Stepper Strip */}
+      {isMultiQuestion && (
+        <div className="px-4 py-1.5 border-b border-[var(--border-subtle)]/70 flex items-center gap-1.5 overflow-x-auto bg-[var(--bg-canvas)]/40">
+          {questions.map((q, idx) => {
+            const done = isQuestionAnswered(idx);
+            const active = idx === safeStepIdx;
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => setStepIdx(idx)}
+                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[var(--radius-sm)] text-[11px] font-mono tabular-nums transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  active
+                    ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
+                    : done
+                      ? 'text-emerald-400 hover:bg-[var(--bg-hover)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+                }`}
+                title={q.question}
+              >
+                {done ? <Check className="w-2.5 h-2.5 shrink-0" /> : null}
+                <span>Q{idx + 1}</span>
+              </button>
+            );
+          })}
+          <span className="ml-auto text-[10.5px] font-mono text-[var(--text-muted)] tabular-nums shrink-0">
+            {answeredCount}/{questions.length} terjawab
+          </span>
+        </div>
+      )}
+
+      {/* Focused Question Body */}
+      <div className="px-4 py-3.5 space-y-3">
+        <div className="text-[13.5px] font-medium text-[var(--text-primary)] leading-snug flex items-baseline gap-2">
+          <span>{currentQ.question}</span>
+          {currentQ.multi_select && (
+            <span className="text-[11px] font-normal text-[var(--text-muted)] shrink-0">
+              (bisa pilih lebih dari satu)
+            </span>
+          )}
+        </div>
+
+        {/* Clean Single-Column Option List with 1-N Keycap Shortcuts */}
+        {hasOptions && (
+          <div className="space-y-1.5">
+            {currentQ.options!.map((opt, oIdx) => {
+              const isPicked = sel.includes(opt);
+              return (
+                <button
+                  key={oIdx}
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => handleOptionSelect(safeStepIdx, opt, currentQ.multi_select)}
+                  className={`group w-full flex items-center justify-between gap-3 px-3 py-2 rounded-[var(--radius-sm)] border text-left transition-colors cursor-pointer disabled:opacity-50 ${
+                    isPicked
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]/60'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className={`w-5 h-5 rounded-[4px] border font-mono text-[10.5px] tabular-nums flex items-center justify-center shrink-0 transition-colors ${
+                        isPicked
+                          ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg,#fff)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] group-hover:border-[var(--border-strong)] group-hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {isPicked ? <Check className="w-3 h-3" /> : oIdx + 1}
+                    </span>
+                    <span className="text-[13px] leading-snug">{opt}</span>
+                  </div>
+                  {isSingleQuickPick && (
+                    <ArrowRight className="w-3.5 h-3.5 text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Custom Answer: Collapsed subtle trigger when options exist, expanded input on click */}
+        {hasOptions && !showCustomInput ? (
+          <button
+            type="button"
+            onClick={() => {
+              setCustomOpen((prev) => ({ ...prev, [safeStepIdx]: true }));
+              requestAnimationFrame(() => customInputRef.current?.focus());
+            }}
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[var(--radius-sm)] border border-dashed border-[var(--border-subtle)] text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer text-left"
+          >
+            <PenLine className="w-3.5 h-3.5 shrink-0" />
+            <span>Tulis jawaban lain atau catatan tambahan…</span>
+          </button>
+        ) : (
+          <div className="flex items-center gap-2">
+            <input
+              ref={customInputRef}
+              type="text"
+              value={customText[safeStepIdx] || ''}
+              onChange={(e) =>
+                setCustomText((prev) => ({ ...prev, [safeStepIdx]: e.target.value }))
+              }
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  if (isMultiQuestion && safeStepIdx < questions.length - 1) {
+                    e.preventDefault();
+                    setStepIdx(safeStepIdx + 1);
+                  }
+                }
+              }}
+              placeholder={
+                currentQ.placeholder ||
+                (hasOptions ? 'Tulis jawaban custom atau catatan…' : 'Ketik jawabanmu…')
+              }
+              className="flex-1 min-w-0 px-3 py-2 text-[13px] rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-strong)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)] transition-colors"
+            />
+            {!isMultiQuestion && !currentQ.multi_select && (
+              <button
+                type="submit"
+                disabled={!hasAnyAnswer || submitting}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg,#fff)] hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                <Send className="w-3 h-3" />
+                <span>{submitting ? 'Mengirim…' : 'Kirim'}</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Minimal Footer — only shows primary CTA when needed (multi-question, multi-select, or non-autoSubmit) */}
+      {(isMultiQuestion ||
+        currentQ.multi_select ||
+        !isSingleQuickPick ||
+        onToggleComposer ||
+        enableKeyboardShortcuts) && (
+        <div className="px-4 py-2 border-t border-[var(--border-subtle)]/70 flex items-center justify-between gap-3 text-[11px] text-[var(--text-muted)]">
+          <div className="flex items-center gap-2 min-w-0 truncate">
+            {enableKeyboardShortcuts && hasOptions ? (
+              <span className="font-mono text-[10.5px] truncate">
+                {isSingleQuickPick
+                  ? `Tekan 1–${currentQ.options!.length} untuk langsung kirim · Esc skip`
+                  : `Tekan 1–${currentQ.options!.length} pilih · Enter kirim`}
+              </span>
+            ) : (
+              <span className="truncate">
+                {isSingleQuickPick
+                  ? 'Klik salah satu opsi untuk langsung lanjut'
+                  : 'Tekan Enter untuk kirim'}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {onToggleComposer && (
+              <button
+                type="button"
+                onClick={onToggleComposer}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-sm)] text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <MessageSquare className="w-3 h-3" />
+                <span>{composerVisible ? 'Sembunyikan chat' : 'Tulis chat'}</span>
+              </button>
+            )}
+            {(isMultiQuestion || currentQ.multi_select || (!isSingleQuickPick && hasOptions)) && (
+              <button
+                type="submit"
+                disabled={!hasAnyAnswer || submitting}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg,#fff)] hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer whitespace-nowrap"
+              >
+                <Send className="w-3 h-3" />
+                <span>{submitting ? 'Mengirim…' : submitLabel}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </form>
   );
 };

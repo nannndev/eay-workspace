@@ -156,6 +156,8 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
   }>({ open: false, tab: 'images', text: '' });
   const [copiedOriginCmd, setCopiedOriginCmd] = useState(false);
   const [scrubCount, setScrubCount] = useState<number | null>(null);
+  const [hasDockedQuestion, setHasDockedQuestion] = useState(false);
+  const [showComposerOverride, setShowComposerOverride] = useState(false);
   const [undoBuffer, setUndoBuffer] = useState<{
     sessionId: string;
     messages: WorkspaceMessage[];
@@ -172,11 +174,18 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
     [isScrubbing, scrubCount, session.messages]
   );
 
-  // Reset scrubber and undo state when switching threads
+  // Reset scrubber, undo state, and composer override when switching threads
   useEffect(() => {
     setScrubCount(null);
     setUndoBuffer(null);
+    setShowComposerOverride(false);
   }, [session.id]);
+
+  useEffect(() => {
+    if (!hasDockedQuestion) {
+      setShowComposerOverride(false);
+    }
+  }, [hasDockedQuestion]);
 
   // Clamp scrubber if session messages shrink externally
   useEffect(() => {
@@ -453,6 +462,16 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
     () => (activeRunId ? eventsByRunId.get(activeRunId) || [] : []),
     [eventsByRunId, activeRunId]
   );
+
+  const sessionRunIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (activeRunId) ids.add(activeRunId);
+    for (const id of activeLineageIds) ids.add(id);
+    for (const m of session.messages) {
+      if (m.runId) ids.add(m.runId);
+    }
+    return ids;
+  }, [activeRunId, activeLineageIds, session.messages]);
 
   // Persist live run events into msg.toolEvents so execution history survives page reloads
   useEffect(() => {
@@ -786,31 +805,40 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
               config={config}
               connected={health.status === 'ok'}
               liveEvents={liveEvents}
+              activeSessionRunIds={sessionRunIds}
+              allSessions={allSessions}
+              onSelectSession={onSelectSession}
+              containerWidthClass={effectiveContainerWidthClass}
+              onActiveQuestionChange={setHasDockedQuestion}
+              composerVisible={showComposerOverride}
+              onToggleComposer={() => setShowComposerOverride((v) => !v)}
             />
 
-            <Composer
-              session={session}
-              onUpdateSession={onUpdateSession}
-              input={input}
-              setInput={setInput}
-              attachments={attachments}
-              setAttachments={setAttachments}
-              textareaRef={textareaRef}
-              isStreaming={isStreaming}
-              isScrubbing={isScrubbing}
-              scrubCount={scrubCount}
-              setScrubCount={setScrubCount}
-              isTerminal={isTerminal}
-              containerWidthClass={effectiveContainerWidthClass}
-              onSend={() => handleSend()}
-              onStop={handleStop}
-              onOpenInspector={() => setInspectOpen(true)}
-              onOpenMedia={(tab = 'images') => setMediaStudio({ open: true, tab, text: '' })}
-              battleUrl={config.battleUrl}
-              gatewayUrl={config.baseUrl}
-              gatewayConfig={config}
-              workspaceFiles={workspaceFiles}
-            />
+            {(!hasDockedQuestion || showComposerOverride) && (
+              <Composer
+                session={session}
+                onUpdateSession={onUpdateSession}
+                input={input}
+                setInput={setInput}
+                attachments={attachments}
+                setAttachments={setAttachments}
+                textareaRef={textareaRef}
+                isStreaming={isStreaming}
+                isScrubbing={isScrubbing}
+                scrubCount={scrubCount}
+                setScrubCount={setScrubCount}
+                isTerminal={isTerminal}
+                containerWidthClass={effectiveContainerWidthClass}
+                onSend={() => handleSend()}
+                onStop={handleStop}
+                onOpenInspector={() => setInspectOpen(true)}
+                onOpenMedia={(tab = 'images') => setMediaStudio({ open: true, tab, text: '' })}
+                battleUrl={config.battleUrl}
+                gatewayUrl={config.baseUrl}
+                gatewayConfig={config}
+                workspaceFiles={workspaceFiles}
+              />
+            )}
           </>
         )}
 

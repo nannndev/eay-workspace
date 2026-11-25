@@ -513,13 +513,17 @@ export const MessageList: React.FC<MessageListProps> = ({
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
                   onContextMenu={(ev) => handleMessageContextMenu(ev, msg, false)}
-                  className={isTerminal ? 'w-full' : 'flex justify-end'}
+                  className={
+                    isTerminal
+                      ? 'group w-full space-y-1'
+                      : 'group flex flex-col items-end space-y-1'
+                  }
                 >
                   <div
                     className={
                       isTerminal
-                        ? 'w-full rounded-[var(--radius-base)] bg-[var(--bg-surface)] border border-[var(--border-strong)] px-4 py-3 space-y-2'
-                        : 'max-w-[85%] rounded-[var(--radius-base)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-4 py-3 space-y-2'
+                        ? 'w-full rounded-[var(--radius-base)] bg-[var(--bg-surface)] border border-[var(--border-strong)] px-4 py-2.5 space-y-2'
+                        : 'max-w-[82%] rounded-[var(--radius-base)] bg-[var(--bg-elevated)]/90 border border-[var(--border-subtle)] px-3.5 py-2.5 space-y-2'
                     }
                   >
                     {msg.attachments && msg.attachments.length > 0 && (
@@ -555,7 +559,11 @@ export const MessageList: React.FC<MessageListProps> = ({
                           onKeyDown={(e) => {
                             if (e.key === 'Escape') {
                               setEditingMsgId(null);
-                            } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && editingDraft.trim()) {
+                            } else if (
+                              (e.metaKey || e.ctrlKey) &&
+                              e.key === 'Enter' &&
+                              editingDraft.trim()
+                            ) {
                               e.preventDefault();
                               onEditUserMessage?.(msg.id, editingDraft.trim());
                               setEditingMsgId(null);
@@ -586,86 +594,112 @@ export const MessageList: React.FC<MessageListProps> = ({
                         </div>
                       </div>
                     ) : (
-                      <>
-                        {msg.content && (
-                          <div
-                            className={
-                              isTerminal
-                                ? 'text-sm leading-relaxed font-mono text-[var(--text-primary)] whitespace-pre-wrap flex items-start gap-2'
-                                : 'text-[15px] leading-relaxed text-[var(--text-primary)] whitespace-pre-wrap'
-                            }
-                          >
-                            {isTerminal && (
-                              <span className="text-[var(--accent)] select-none shrink-0">
-                                $
-                              </span>
-                            )}
-                            <span>{msg.content}</span>
-                          </div>
-                        )}
-                        {msg.content && (
-                          <div className="flex flex-wrap items-center justify-end gap-1 pt-0.5">
-                            {msgBranches.length > 0 && onSelectBranch && (
-                              <button
-                                type="button"
-                                onClick={() => onSelectBranch(msgBranches[0].id)}
-                                title={`Switch to ${msgBranches[0].title}`}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] text-[10.5px] font-mono border border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors cursor-pointer"
-                              >
-                                <GitBranch className="w-3 h-3 text-[var(--accent)]" />
-                                <span>
-                                  {msgBranches.length} branch{msgBranches.length === 1 ? '' : 'es'}
-                                </span>
-                              </button>
-                            )}
-                            {!isStreaming && onBranchFromMessage && (
-                              <button
-                                type="button"
-                                onClick={() => onBranchFromMessage(msg.id)}
-                                title="Fork a new conversation branch from this message"
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] text-[10.5px] font-mono text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-                              >
-                                <GitBranch className="w-3 h-3" />
-                                <span>Branch</span>
-                              </button>
-                            )}
-                            {!isStreaming && onEditUserMessage && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingMsgId(msg.id);
-                                  setEditingDraft(msg.content);
-                                }}
-                                title="Edit prompt and resend from here"
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] text-[10.5px] font-mono text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-                              >
-                                <Pencil className="w-3 h-3" />
-                                <span>Edit</span>
-                              </button>
-                            )}
-                            <a
-                              href={buildBattlePromptUrl({
-                                battleUrl,
-                                gatewayUrl,
-                                prompt: msg.content,
-                                model: session.model,
-                                mode: session.mode,
-                                skills: session.skills,
-                                temperature: session.temperature,
-                              })}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              title="Compare this prompt head-to-head across models in eay-battle"
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] text-[10.5px] font-mono text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors no-underline"
-                            >
-                              <Swords className="w-3 h-3 text-[var(--icon-accent)]" />
-                              <span>Compare in eay-battle</span>
-                            </a>
-                          </div>
-                        )}
-                      </>
+                      msg.content && (
+                        <div
+                          className={
+                            isTerminal
+                              ? 'text-sm leading-relaxed font-mono text-[var(--text-primary)] whitespace-pre-wrap flex items-start gap-2'
+                              : 'text-[14.5px] leading-relaxed text-[var(--text-primary)] whitespace-pre-wrap'
+                          }
+                        >
+                          {isTerminal && (
+                            <span className="text-[var(--accent)] select-none shrink-0">
+                              $
+                            </span>
+                          )}
+                          <span>{msg.content}</span>
+                        </div>
+                      )
                     )}
                   </div>
+
+                  {/* Quiet hover-revealed action bar outside the user bubble */}
+                  {msg.content && editingMsgId !== msg.id && (
+                    <div
+                      className={`flex flex-wrap items-center justify-end gap-1 px-0.5 transition-opacity duration-150 ${
+                        msgBranches.length > 0
+                          ? 'opacity-100'
+                          : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
+                      }`}
+                    >
+                      {msgBranches.length > 0 && onSelectBranch && (
+                        <button
+                          type="button"
+                          onClick={() => onSelectBranch(msgBranches[0].id)}
+                          title={`Switch to ${msgBranches[0].title}`}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] text-[10.5px] font-mono border border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors cursor-pointer"
+                        >
+                          <GitBranch className="w-3 h-3 text-[var(--accent)]" />
+                          <span>
+                            {msgBranches.length} branch{msgBranches.length === 1 ? '' : 'es'}
+                          </span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(msg.content).catch(() => {});
+                          setCopiedId(msg.id);
+                          window.setTimeout(
+                            () => setCopiedId((prev) => (prev === msg.id ? null : prev)),
+                            1500
+                          );
+                        }}
+                        title="Copy prompt"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] text-[10.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                      >
+                        {copiedId === msg.id ? (
+                          <Check className="w-3 h-3 text-emerald-400" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                        <span>{copiedId === msg.id ? 'Copied' : 'Copy'}</span>
+                      </button>
+                      {!isStreaming && onEditUserMessage && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingMsgId(msg.id);
+                            setEditingDraft(msg.content);
+                          }}
+                          title="Edit prompt and resend from here"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] text-[10.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          <span>Edit</span>
+                        </button>
+                      )}
+                      {!isStreaming && onBranchFromMessage && (
+                        <button
+                          type="button"
+                          onClick={() => onBranchFromMessage(msg.id)}
+                          title="Fork a new conversation branch from this message"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] text-[10.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                        >
+                          <GitBranch className="w-3 h-3" />
+                          <span>Branch</span>
+                        </button>
+                      )}
+                      <a
+                        href={buildBattlePromptUrl({
+                          battleUrl,
+                          gatewayUrl,
+                          prompt: msg.content,
+                          model: session.model,
+                          mode: session.mode,
+                          skills: session.skills,
+                          temperature: session.temperature,
+                        })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Compare this prompt head-to-head across models in eay-battle"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] text-[10.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors no-underline"
+                      >
+                        <Swords className="w-3 h-3 text-[var(--icon-accent)]" />
+                        <span>Battle</span>
+                      </a>
+                    </div>
+                  )}
                 </motion.div>
               );
             }
@@ -677,7 +711,7 @@ export const MessageList: React.FC<MessageListProps> = ({
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                 onContextMenu={(ev) => handleMessageContextMenu(ev, msg, streamingThis)}
-                className="space-y-2 pb-4 border-b border-[var(--border-subtle)]/70 last:border-b-0"
+                className="group space-y-2.5 pb-5 border-b border-[var(--border-subtle)]/60 last:border-b-0"
               >
                 {/* Unboxed quiet metadata header */}
                 <div className="flex items-center justify-between gap-3 text-xs text-[var(--text-muted)] font-mono tabular-nums">
@@ -731,7 +765,7 @@ export const MessageList: React.FC<MessageListProps> = ({
                   </div>
 
                   {!streamingThis && msg.content && (
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150">
                       {!isStreaming && onBranchFromMessage && (
                         <button
                           type="button"

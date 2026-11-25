@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FilePlus,
   Folder,
@@ -10,8 +10,12 @@ import {
   Search,
   X,
 } from 'lucide-react';
-import { ProjectWorkspaceFilesController } from '../../hooks/files/useProjectWorkspaceFiles';
+import {
+  FileQuickLookData,
+  ProjectWorkspaceFilesController,
+} from '../../hooks/files/useProjectWorkspaceFiles';
 import { FilePreviewDock } from './FilePreviewDock';
+import { FileQuickLookPopover } from './FileQuickLookPopover';
 import {
   ExplorerContextMenuState,
   ExplorerFsActionState,
@@ -24,6 +28,10 @@ import { ExplorerTreeList } from './ExplorerTreeList';
 import { ExplorerSearchTab } from './ExplorerSearchTab';
 import { ExplorerChangesTab } from './ExplorerChangesTab';
 import { ExplorerContextMenu, ExplorerFsActionForm } from './ExplorerContextMenu';
+
+const QUICK_LOOK_OPEN_DELAY_MS = 480;
+const QUICK_LOOK_SWITCH_DELAY_MS = 180;
+const QUICK_LOOK_CLOSE_DELAY_MS = 160;
 
 export type { GitStatusVisual };
 
@@ -47,10 +55,26 @@ export const ProjectFilesTree: React.FC<Props> = ({
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ExplorerContextMenuState | null>(null);
 
+  // Quick-Look floating hover preview state (ephemeral, never opens a workspace tab)
+  const [quickLookPath, setQuickLookPath] = useState<string | null>(null);
+  const [quickLookAnchor, setQuickLookAnchor] = useState<{
+    top: number;
+    left: number;
+    right: number;
+    height: number;
+  } | null>(null);
+  const [quickLookData, setQuickLookData] = useState<FileQuickLookData | null>(null);
+  const [quickLookLoading, setQuickLookLoading] = useState(false);
+
   const searchInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
   const copyTimerRef = useRef<number | null>(null);
   const contextMenuRef = useRef<HTMLDivElement>(null);
+  const quickLookOpenTimerRef = useRef<number | null>(null);
+  const quickLookCloseTimerRef = useRef<number | null>(null);
+  const quickLookReqIdRef = useRef(0);
+  const quickLookPathRef = useRef<string | null>(null);
+  quickLookPathRef.current = quickLookPath;
 
   const {
     dirs,
@@ -81,7 +105,123 @@ export const ProjectFilesTree: React.FC<Props> = ({
     openFile,
     openFileInSplit,
     dismissPeek,
+    readFilePreview,
   } = controller;
+
+  const clearQuickLookTimers = useCallback(() => {
+    if (quickLookOpenTimerRef.current !== null) {
+      window.clearTimeout(quickLookOpenTimerRef.current);
+      quickLookOpenTimerRef.current = null;
+    }
+    if (quickLookCloseTimerRef.current !== null) {
+      window.clearTimeout(quickLookCloseTimerRef.current);
+      quickLookCloseTimerRef.current = null;
+    }
+  }, []);
+
+  const dismissQuickLook = useCallback(() => {
+    clearQuickLookTimers();
+    quickLookReqIdRef.current += 1;
+    quickLookPathRef.current = null;
+    setQuickLookPath(null);
+    setQuickLookAnchor(null);
+    setQuickLookData(null);
+    setQuickLookLoading(false);
+  }, [clearQuickLookTimers]);
+
+  const cancelCloseQuickLook = useCallback(() => {
+    if (quickLookCloseTimerRef.current !== null) {
+      window.clearTimeout(quickLookCloseTimerRef.current);
+      quickLookCloseTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleCloseQuickLook = useCallback(() => {
+    if (quickLookOpenTimerRef.current !== null) {
+      window.clearTimeout(quickLookOpenTimerRef.current);
+      quickLookOpenTimerRef.current = null;
+    }
+    if (!quickLookPathRef.current) return;
+    cancelCloseQuickLook();
+    quickLookCloseTimerRef.current = window.setTimeout(() => {
+      quickLookCloseTimerRef.current = null;
+      dismissQuickLook();
+    }, QUICK_LOOK_CLOSE_DELAY_MS);
+  }, [cancelCloseQuickLook, dismissQuickLook]);
+
+  const handleFileHoverStart = useCallback(
+    (path: string, rect: DOMRect) => {
+      if (contextMenu || fsAction) return;
+      cancelCloseQuickLook();
+      if (quickLookOpenTimerRef.current !== null) {
+        window.clearTimeout(quickLookOpenTimerRef.current);
+        quickLookOpenTimerRef.current = null;
+      }
+
+      const snapshot = {
+        top: rect.top,
+        left: rect.left,
+        right: rect.right,
+        height: rect.height,
+      };
+
+      if (quickLookPathRef.current === path) {
+        setQuickLookAnchor(snapshot);
+        return;
+      }
+
+      const delay = quickLookPathRef.current
+        ? QUICK_LOOK_SWITCH_DELAY_MS
+        : QUICK_LOOK_OPEN_DELAY_MS;
+
+      quickLookOpenTimerRef.current = window.setTimeout(() => {
+        quickLookOpenTimerRef.current = null;
+        quickLookPathRef.current = path;
+        setQuickLookPath(path);
+        setQuickLookAnchor(snapshot);
+
+        const reqId = ++quickLookReqIdRef.current;
+
+        if (readFilePreview) {
+          setQuickLookLoading(true);
+          void readFilePreview(path)
+            .then((result) => {
+              if (quickLookReqIdRef.current !== reqId) return;
+              setQuickLookData(result);
+              setQuickLookLoading(false);
+            })
+            .catch((err) => {
+              if (quickLookReqIdRef.current !== reqId) return;
+              setQuickLookData({
+                path,
+                content: '',
+                isBinary: false,
+                error: err instanceof Error ? err.message : 'Unable to preview file',
+              });
+              setQuickLookLoading(false);
+            });
+          return;
+        }
+
+        const existing = openFiles.find((f) => f.path === path);
+        if (existing) {
+          setQuickLookData({
+            path,
+            content: existing.draftContent,
+            dataUrl: existing.dataUrl,
+            mimeType: existing.mimeType,
+            isBinary: Boolean(existing.isBinary),
+            size: existing.size,
+            error: existing.error,
+          });
+        } else {
+          setQuickLookData(null);
+        }
+        setQuickLookLoading(false);
+      }, delay);
+    },
+    [contextMenu, fsAction, cancelCloseQuickLook, readFilePreview, openFiles]
+  );
 
   useEffect(() => {
     const el = folderInputRef.current;
@@ -108,8 +248,30 @@ export const ProjectFilesTree: React.FC<Props> = ({
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
       }
+      clearQuickLookTimers();
     };
-  }, []);
+  }, [clearQuickLookTimers]);
+
+  useEffect(() => {
+    if (sidebarTab !== 'files' || contextMenu || fsAction) {
+      dismissQuickLook();
+    }
+  }, [sidebarTab, contextMenu, fsAction, dismissQuickLook]);
+
+  useEffect(() => {
+    if (!quickLookPath) return;
+    const handleKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        dismissQuickLook();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', dismissQuickLook);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', dismissQuickLook);
+    };
+  }, [quickLookPath, dismissQuickLook]);
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -158,6 +320,7 @@ export const ProjectFilesTree: React.FC<Props> = ({
   ) => {
     ev.preventDefault();
     ev.stopPropagation();
+    dismissQuickLook();
     const menuWidth = 208;
     const menuHeight = item.isDir ? 104 : item.hasChange ? 204 : 172;
     const x = Math.max(8, Math.min(ev.clientX, window.innerWidth - menuWidth - 8));
@@ -247,6 +410,14 @@ export const ProjectFilesTree: React.FC<Props> = ({
     if (peekFilePath === activeWorkspaceTab || peekFilePath === splitFilePath) return null;
     return openFiles.find((f) => f.path === peekFilePath) || null;
   }, [openFiles, peekFilePath, activeWorkspaceTab, splitFilePath]);
+
+  const quickLookDirty = useMemo(() => {
+    if (!quickLookPath) return false;
+    const openTab = openFiles.find((f) => f.path === quickLookPath);
+    return Boolean(openTab && !openTab.isBinary && openTab.draftContent !== openTab.diskContent);
+  }, [openFiles, quickLookPath]);
+
+  const quickLookChangeRecord = quickLookPath ? changeByPath.get(quickLookPath) : undefined;
 
   const hasLoadedTree = Boolean(dirs[''] && dirs[''].length > 0);
 
@@ -482,6 +653,7 @@ export const ProjectFilesTree: React.FC<Props> = ({
           openFiles={openFiles}
           activeWorkspaceTab={activeWorkspaceTab}
           peekFilePath={peekFilePath}
+          quickLookPath={quickLookPath}
           contextMenuPath={contextMenu?.path ?? null}
           copiedPath={copiedPath}
           error={error}
@@ -492,14 +664,24 @@ export const ProjectFilesTree: React.FC<Props> = ({
           filterQuery={filterQuery}
           normalizedQuery={q}
           onClearFilter={() => setFilterQuery('')}
-          onToggleDir={toggleDir}
-          onOpenFile={openFile}
+          onToggleDir={(path) => {
+            dismissQuickLook();
+            toggleDir(path);
+          }}
+          onOpenFile={async (path, options) => {
+            dismissQuickLook();
+            await openFile(path, options);
+          }}
           onQuickPeek={(path) => {
+            dismissQuickLook();
             setInlinePreviewExpanded(true);
             void openFile(path, { preferDiff: false, activateTab: false });
           }}
           onCopyText={handleCopyText}
           onOpenContextMenu={openContextMenu}
+          onFileHoverStart={handleFileHoverStart}
+          onFileHoverEnd={scheduleCloseQuickLook}
+          onTreeScroll={dismissQuickLook}
           onPickLocalFolderClick={() => folderInputRef.current?.click()}
           onOpenProjectModal={onOpenProjectModal}
           renderHighlightedName={renderHighlightedName}
@@ -569,6 +751,20 @@ export const ProjectFilesTree: React.FC<Props> = ({
           onClose={() => setContextMenu(null)}
         />
       )}
+
+      <FileQuickLookPopover
+        path={quickLookPath}
+        anchorRect={quickLookAnchor}
+        data={quickLookData}
+        loading={quickLookLoading}
+        isDirty={quickLookDirty}
+        changeRecord={quickLookChangeRecord}
+        onMouseEnter={cancelCloseQuickLook}
+        onMouseLeave={scheduleCloseQuickLook}
+        onOpenFile={(path) => void openFile(path, { preferDiff: false, activateTab: true })}
+        onOpenInSplit={openFileInSplit ? (path) => void openFileInSplit(path) : undefined}
+        onDismiss={dismissQuickLook}
+      />
     </div>
   );
 };
