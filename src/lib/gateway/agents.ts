@@ -73,7 +73,7 @@ export async function fetchMarketplaceSkill(
 
 export async function upsertSkill(
   config: GatewayConfig,
-  skill: { name: string; description?: string; prompt: string }
+  skill: { name: string; description?: string; prompt: string; source?: string }
 ): Promise<void> {
   await gwFetch(config, `/gateway/skills/${encodeURIComponent(skill.name)}`, {
     method: 'PUT',

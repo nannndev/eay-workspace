@@ -13,6 +13,11 @@ import {
   isGenerativeWidgetLang,
   McpAuthActionCards,
 } from './GenerativeUiCards';
+import {
+  extractMarkdownQuestions,
+  InteractiveQuestionCard,
+  parseQuestionsBlock,
+} from './InteractiveQuestionCard';
 
 interface MarkdownRendererProps {
   content: string;
@@ -406,12 +411,32 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
 }) => {
   const blocks = useMemo(() => parseMarkdownBlocks(content), [content]);
   const authActions = useMemo(() => extractAuthActions(content), [content]);
+  const autoQuestions = useMemo(
+    () => (onQuickReply ? extractMarkdownQuestions(content) : []),
+    [content, onQuickReply]
+  );
 
   return (
     <div className="space-y-3 text-[15px] leading-[1.65] text-[var(--text-primary)] break-words">
       {blocks.map((block, idx) => {
         switch (block.type) {
-          case 'code':
+          case 'code': {
+            const lowerLang = (block.lang || '').toLowerCase();
+            if (lowerLang === 'questions' || lowerLang === 'followup') {
+              const parsedQs = parseQuestionsBlock(block.code);
+              if (parsedQs && onQuickReply) {
+                return (
+                  <InteractiveQuestionCard
+                    key={idx}
+                    title="Follow-up Questions"
+                    badge="Quick Answer"
+                    questions={parsedQs}
+                    submitLabel="Kirim Jawaban"
+                    onSubmit={(_answers, formatted) => onQuickReply(formatted)}
+                  />
+                );
+              }
+            }
             if (isGenerativeWidgetLang(block.lang)) {
               return (
                 <InlineWidgetCard
@@ -432,6 +457,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
                 onApplyToFile={onApplyToFile}
               />
             );
+          }
           case 'heading': {
             const cls =
               block.level === 1
@@ -521,6 +547,16 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
       })}
       {authActions.length > 0 && (
         <McpAuthActionCards actions={authActions} onQuickReply={onQuickReply} />
+      )}
+      {autoQuestions.length > 0 && onQuickReply && (
+        <InteractiveQuestionCard
+          title="Quick Answer Form"
+          subtitle="Isi langsung di sini tanpa perlu copy-paste ke chat"
+          badge="Auto-detected"
+          questions={autoQuestions}
+          submitLabel="Kirim Jawaban"
+          onSubmit={(_answers, formatted) => onQuickReply(formatted)}
+        />
       )}
     </div>
   );

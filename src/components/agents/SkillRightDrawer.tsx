@@ -73,23 +73,25 @@ export const SkillRightDrawer: React.FC<SkillRightDrawerProps> = ({
   onSkillPromptChange,
   onEditorModeChange,
 }) => {
+  if (!hasRightPane) return null;
+
   return (
-    <AnimatePresence mode="wait">
-      {hasRightPane && (
+    <div className="lg:col-span-5 lg:sticky lg:top-4 lg:self-start z-10 w-full">
+      <AnimatePresence mode="wait">
         <motion.div
           key={
             previewingMarket
               ? `preview-${previewingMarket.item.id}`
               : `form-${editingSkillName || 'new'}`
           }
-          initial={{ opacity: 0, x: 18, scale: 0.985 }}
-          animate={{ opacity: 1, x: 0, scale: 1 }}
-          exit={{ opacity: 0, x: 14, scale: 0.985 }}
-          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-          className="lg:col-span-5 lg:sticky lg:top-6 lg:self-start"
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 8 }}
+          transition={{ duration: 0.18, ease: 'easeOut' }}
+          className="w-full"
         >
           {previewingMarket ? (
-            <div className="p-5 rounded-[var(--radius-base)] border border-[var(--border-strong)] bg-[var(--bg-surface)] space-y-4">
+            <div className="p-5 rounded-[var(--radius-base)] border border-[var(--border-strong)] bg-[var(--bg-surface)] flex flex-col max-h-[calc(100vh-5.5rem)] space-y-4 shadow-xl">
               <div className="flex items-start justify-between gap-2 pb-3 border-b border-[var(--border-subtle)]">
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-[var(--accent)]">
@@ -170,8 +172,8 @@ export const SkillRightDrawer: React.FC<SkillRightDrawerProps> = ({
                 </button>
               </div>
 
-              {/* Rendered Markdown Preview or Smooth Shimmer */}
-              <div className="p-3.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] max-h-[460px] overflow-y-auto text-xs">
+              {/* Rendered Markdown Preview with smooth internal scroll */}
+              <div className="flex-1 min-h-[180px] overflow-y-auto p-3.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs">
                 {previewingMarket.loading || !previewingMarket.detail ? (
                   <MarkdownPreviewShimmer />
                 ) : (
@@ -179,7 +181,7 @@ export const SkillRightDrawer: React.FC<SkillRightDrawerProps> = ({
                 )}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 pt-1 shrink-0">
                 <button
                   type="button"
                   disabled={
@@ -346,7 +348,7 @@ export const SkillRightDrawer: React.FC<SkillRightDrawerProps> = ({
             </form>
           )}
         </motion.div>
-      )}
-    </AnimatePresence>
+      </AnimatePresence>
+    </div>
   );
 };

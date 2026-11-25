@@ -47,6 +47,8 @@ export interface GatewaySkill {
   description?: string;
   prompt: string;
   enabled: boolean;
+  updated_at?: number;
+  source?: string;
 }
 
 export interface MarketplaceRepoStats {
@@ -395,6 +397,22 @@ export interface GatewayApproval {
   tool: string;
   arguments: Record<string, unknown> | string;
   expires_at?: number;
+}
+
+export interface GatewayQuestionItem {
+  question: string;
+  options?: string[];
+  multi_select?: boolean;
+  placeholder?: string;
+}
+
+export interface GatewayQuestion {
+  id: string;
+  run_id: string;
+  agent?: string | null;
+  questions: GatewayQuestionItem[];
+  created_at: number;
+  expires_at: number;
 }
 
 export interface GatewayStats {

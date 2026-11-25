@@ -10,8 +10,8 @@ export const McpView: React.FC = () => {
   const enabledCount = mcpServers.filter((s) => s.enabled).length;
 
   return (
-    <div className="flex-1 overflow-y-auto bg-[var(--bg-canvas)] p-6">
-      <div className="max-w-6xl mx-auto space-y-5">
+    <div className="flex-1 overflow-y-auto bg-[var(--bg-canvas)] p-5 md:p-6">
+      <div className="w-full max-w-[1720px] mx-auto space-y-5">
         <div className="pb-4 border-b border-[var(--border-subtle)] flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
             <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)] m-0">

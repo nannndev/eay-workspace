@@ -215,10 +215,12 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
     setBusy(true);
     onStatus('');
     try {
+      const existing = skills.find((s) => s.name === skillName.trim());
       await upsertSkill(config, {
         name: skillName.trim(),
         description: skillDesc.trim() || undefined,
         prompt: skillPrompt.trim(),
+        source: existing?.source,
       });
       const wasEditing = editingSkillName;
       resetSkillForm();
@@ -286,6 +288,7 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
         name: detail.name,
         description: detail.description,
         prompt: detail.prompt,
+        source: item.source,
       });
       await onRefresh();
       onStatus(`Installed +${detail.name} from skills.sh (${item.source}).`);

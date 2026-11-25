@@ -41,6 +41,7 @@ import { ResizeHandle } from './components/ui/ResizeHandle';
 import { AppSidebar } from './components/layout/AppSidebar';
 import { AppTopBar } from './components/layout/AppTopBar';
 import { FloatingApprovalToast } from './components/layout/FloatingApprovalToast';
+import { FloatingQuestionPrompt } from './components/ui/FloatingQuestionPrompt';
 import { buildGlobalContextMenu } from './components/layout/buildGlobalContextMenu';
 import {
   APP_SHORTCUTS,
@@ -693,6 +694,14 @@ export default function App() {
               await answerApproval(config, id, approved).catch(() => { });
               await queryClient.invalidateQueries({ queryKey: gwKey(config, 'approvals') });
             }}
+          />
+
+          <FloatingQuestionPrompt
+            mode="floating"
+            visible={navSection !== 'workspace'}
+            config={config}
+            connected={gw.health.status === 'ok'}
+            liveEvents={gw.liveEvents}
           />
         </div>
       </ContextMenuProvider>

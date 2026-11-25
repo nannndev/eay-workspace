@@ -80,16 +80,33 @@ export const ComposerContextPopover: React.FC<ComposerContextPopoverProps> = ({
               <CustomSelect
                 value={session.teamId || ''}
                 onChange={(val) =>
-                  onUpdateSession((prev) => ({
-                    ...prev,
-                    teamId: val || null,
-                  }))
+                  onUpdateSession((prev) => {
+                    const picked = val ? teams.find((t) => t.id === val) : null;
+                    if (picked?.lead) {
+                      const currentAgent = prev.model.startsWith('agent/')
+                        ? prev.model.slice('agent/'.length)
+                        : null;
+                      const alreadyOnTeam = currentAgent && picked.members.includes(currentAgent);
+                      return {
+                        ...prev,
+                        teamId: picked.id,
+                        model: alreadyOnTeam ? prev.model : `agent/${picked.lead}`,
+                      };
+                    }
+                    const prevTeam = prev.teamId ? teams.find((t) => t.id === prev.teamId) : null;
+                    const wasTeamLead = prevTeam?.lead && prev.model === `agent/${prevTeam.lead}`;
+                    return {
+                      ...prev,
+                      teamId: null,
+                      model: wasTeamLead ? 'auto' : prev.model,
+                    };
+                  })
                 }
                 options={[
                   { value: '', label: 'None (single model/agent)' },
                   ...teams.map((t) => ({
                     value: t.id,
-                    label: `${t.name} (${t.members.length} agents)`,
+                    label: `${t.name} (${t.members.length} agents · lead: ${t.lead})`,
                   })),
                 ]}
               />

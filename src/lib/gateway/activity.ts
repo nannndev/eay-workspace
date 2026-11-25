@@ -2,6 +2,7 @@ import {
   GatewayApproval,
   GatewayConfig,
   GatewayEvent,
+  GatewayQuestion,
   GatewaySubagentRun,
 } from '../../types/gateway';
 import { gwFetch } from './http';
@@ -88,5 +89,24 @@ export async function answerApproval(
   await gwFetch(config, `/gateway/approvals/${encodeURIComponent(id)}`, {
     method: 'POST',
     body: JSON.stringify({ approve }),
+  });
+}
+
+export async function listQuestions(config: GatewayConfig): Promise<GatewayQuestion[]> {
+  const data = await gwFetch<{ questions?: GatewayQuestion[] } | GatewayQuestion[]>(
+    config,
+    '/gateway/questions'
+  );
+  return Array.isArray(data) ? data : data.questions || [];
+}
+
+export async function answerQuestion(
+  config: GatewayConfig,
+  id: string,
+  answers: Record<string, string | string[]>
+): Promise<void> {
+  await gwFetch(config, `/gateway/questions/${encodeURIComponent(id)}`, {
+    method: 'POST',
+    body: JSON.stringify({ answers }),
   });
 }

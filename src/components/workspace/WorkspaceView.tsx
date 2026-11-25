@@ -3,6 +3,7 @@ import { useGateway } from '../../hooks/gateway/useGatewayConnection';
 import { useApprovals, useSubagentTree, useTeams } from '../../hooks/gateway/gatewayQueries';
 import { AnimatePresence, motion } from 'motion/react';
 import { Terminal } from 'lucide-react';
+import { FloatingQuestionPrompt } from '../ui/FloatingQuestionPrompt';
 import {
   CanvasArtifact,
   MessageAttachment,
@@ -779,6 +780,13 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
                 <SessionSnapshotRail {...sharedSnapshotProps} layout="rail" />
               )}
             </div>
+
+            <FloatingQuestionPrompt
+              mode="inline"
+              config={config}
+              connected={health.status === 'ok'}
+              liveEvents={liveEvents}
+            />
 
             <Composer
               session={session}
