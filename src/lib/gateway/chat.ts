@@ -45,7 +45,28 @@ export function buildChatRequestSpec(opts: Omit<StreamChatOptions, 'onToken' | '
   }
   if (opts.projectId) headers['x-eay-project'] = opts.projectId;
   if (opts.teamId) headers['x-eay-team'] = opts.teamId;
-  if (opts.skills && opts.skills.length > 0) headers['x-eay-skills'] = opts.skills.join(',');
+  if (opts.executionMode !== 'no_tools') {
+    const rawSkills = opts.skills || [];
+    const disabledAll = rawSkills.includes('none') || rawSkills.includes('-');
+    // Also detect inline @skill-name or /skill-name mentions in the latest user prompt
+    const lastUserText =
+      [...opts.messages].reverse().find((m) => m.role === 'user')?.content || '';
+    const inlineSkillMatches = Array.from(
+      lastUserText.matchAll(/(?:^|\s)[@/$]([a-z0-9][a-z0-9-_]{1,48})(?=\s|$)/gi)
+    ).map((m) => m[1].toLowerCase());
+    const mergedSkills = Array.from(
+      new Set([
+        ...rawSkills.filter((s) => s !== 'none' && s !== '-'),
+        ...inlineSkillMatches,
+        ...(disabledAll ? [] : ['*']),
+      ])
+    );
+    if (mergedSkills.length > 0) {
+      headers['x-eay-skills'] = mergedSkills.join(',');
+    }
+  } else if (opts.skills && opts.skills.length > 0) {
+    headers['x-eay-skills'] = opts.skills.join(',');
+  }
   if (opts.mcpServers && opts.mcpServers.length > 0) headers['x-eay-mcp'] = opts.mcpServers.join(',');
   if (opts.webSearch) headers['x-eay-web-search'] = 'true';
   if (opts.redactSecrets) headers['x-eay-redact'] = 'true';

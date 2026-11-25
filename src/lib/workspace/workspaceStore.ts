@@ -52,7 +52,7 @@ export function createSession(
     model: mode === 'vibe' ? 'auto' : 'auto',
     projectId,
     teamId: null,
-    skills: [],
+    skills: ['*'],
     mcpServers: [],
     reasoningEffort: mode === 'research' ? 'high' : mode === 'vibe' ? 'medium' : 'off',
     redactSecrets: false,

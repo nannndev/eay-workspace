@@ -59,9 +59,9 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
       {
         id: 'vision-first',
         name: 'Vision & Multimodal First',
-        badge: 'Disarankan untuk Gambar/File',
+        badge: 'Recommended for Images/PDFs',
         description:
-          'Tempatkan Antigravity (Gemini) di prioritas #1. Paling tangguh untuk membaca gambar, diagram & PDF lampiran dengan kuota besar.',
+          'Prioritizes Antigravity (Gemini) #1. Best for reading image attachments, diagrams, and PDFs with generous quota.',
         icon: Sparkles,
         strategy: 'priority' as const,
         fallback: 'model_first' as const,
@@ -71,9 +71,9 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
       {
         id: 'coding-first',
         name: 'Deep Coding & Reasoning',
-        badge: 'Prioritas ChatGPT Codex',
+        badge: 'ChatGPT Codex Priority',
         description:
-          'Tempatkan Codex (ChatGPT) di prioritas #1 untuk eksekusi kode & turn cepat, lalu otomatis failover ke Gemini saat limit.',
+          'Prioritizes Codex (ChatGPT) #1 for code execution and fast turns, automatically failing over to Gemini on rate limits.',
         icon: Code2,
         strategy: 'priority' as const,
         fallback: 'model_first' as const,
@@ -83,9 +83,9 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
       {
         id: 'round-robin',
         name: 'Multi-Account Load Balancer',
-        badge: 'Rotasi Beban Akun',
+        badge: 'Account Load Rotation',
         description:
-          'Bagi rata request turn secara bergiliran (round-robin) ke seluruh akun aktif untuk mencegah penumpukan limit di satu akun.',
+          'Distributes turns evenly (round-robin) across all active accounts to prevent hitting rate limits on a single account.',
         icon: Scale,
         strategy: 'round_robin' as const,
         fallback: 'model_first' as const,
@@ -94,9 +94,9 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
       {
         id: 'high-availability',
         name: 'Aggressive Failover (Anti-429)',
-        badge: 'Resiliensi Maksimal',
+        badge: 'Maximum Resilience',
         description:
-          'Coba seluruh model di akun saat ini (account_first) sebelum beralih provider, dengan karantina cooldown 120 detik.',
+          'Tries all available models on the current account (account_first) before switching providers, with a 120s cooldown quarantine.',
         icon: ShieldCheck,
         strategy: 'fill_first' as const,
         fallback: 'account_first' as const,
@@ -185,9 +185,9 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
         cooldown_secs: target.cooldownSecs,
         ...(reordered.length > 0 ? { provider_priority: reordered } : {}),
       });
-      setNotice(`Preset "${target.name}" berhasil diterapkan!`);
+      setNotice(`Preset "${target.name}" applied!`);
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Gagal menerapkan preset.');
+      setNotice(err instanceof Error ? err.message : 'Failed to apply preset.');
     } finally {
       setApplyingPreset(null);
     }
@@ -229,7 +229,7 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
               <span>Routing Presets &amp; Optimizer</span>
             </div>
             <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-              Pilih profil penggunaan Anda dengan 1 klik. Gateway akan otomatis menyetel strategi akun, urutan fallback, dan prioritas provider.
+              Pick a usage profile in one click. The gateway will automatically configure account strategy, fallback order, and provider priority.
             </p>
           </div>
           <button
@@ -238,7 +238,7 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors cursor-pointer self-start sm:self-auto shrink-0"
           >
             <BookOpen className="w-3.5 h-3.5 text-[var(--accent)]" />
-            <span>{showDocs ? 'Tutup Panduan' : 'Panduan Routing'}</span>
+            <span>{showDocs ? 'Hide Guide' : 'Routing Guide'}</span>
             {showDocs ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
         </div>
@@ -271,7 +271,7 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
                           : 'bg-[var(--bg-surface)] text-[var(--text-muted)] border border-[var(--border-subtle)]'
                       }`}
                     >
-                      {isActive ? 'Aktif' : preset.badge}
+                      {isActive ? 'Active' : preset.badge}
                     </span>
                   </div>
 
@@ -299,7 +299,7 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
                         : 'bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-40'
                     }`}
                   >
-                    {isApplying ? 'Menerapkan...' : isActive ? '✓ Aktif' : 'Terapkan'}
+                    {isApplying ? 'Applying...' : isActive ? '✓ Active' : 'Apply'}
                   </button>
                 </div>
               </div>
@@ -313,13 +313,13 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
                 <HelpCircle className="w-3.5 h-3.5 text-[var(--accent)]" />
-                <span>Cheat Sheet &amp; Penjelasan Routing</span>
+                <span>Routing Cheat Sheet &amp; Guide</span>
               </div>
               <div className="flex items-center gap-1 flex-wrap">
                 {(
                   [
-                    { id: 'auto', label: '1. Mode Auto & Vision' },
-                    { id: 'strategy', label: '2. Strategi Akun' },
+                    { id: 'auto', label: '1. Auto Mode & Vision' },
+                    { id: 'strategy', label: '2. Account Strategy' },
                     { id: 'fallback', label: '3. Fallback Order' },
                     { id: 'combos', label: '4. Combos & Cooldown' },
                   ] as const
@@ -344,17 +344,17 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
               {activeDocTab === 'auto' && (
                 <>
                   <div className="font-semibold text-[var(--text-primary)]">
-                    Bagaimana Mode <code className="font-mono text-[var(--accent)]">auto</code> Bekerja?
+                    How <code className="font-mono text-[var(--accent)]">auto</code> Mode Works
                   </div>
                   <ul className="list-disc pl-4 space-y-1">
                     <li>
-                      <strong>Prioritas Provider:</strong> Saat memilih model <code className="font-mono">auto</code>, gateway akan mencoba provider teratas pada tabel <em>Auto-Routing Provider Priority</em>.
+                      <strong>Provider Priority:</strong> When <code className="font-mono">auto</code> is selected, the gateway tries providers in the order listed under <em>Auto-Routing Provider Priority</em>.
                     </li>
                     <li>
-                      <strong>Filter Multimodal Otomatis:</strong> Jika chat Anda melampirkan file gambar (PNG/JPG) atau PDF, gateway otomatis memfilter target hanya ke model yang memiliki kapabilitas vision (seperti Gemini 2.5/3, Claude Sonnet, atau GPT-4o). Provider teks-murni otomatis dilewati.
+                      <strong>Automatic Multimodal Filter:</strong> When a chat includes image (PNG/JPG) or PDF attachments, the gateway automatically filters targets to vision-capable models (such as Gemini 2.5/3, Claude Sonnet, or GPT-4o) and skips text-only providers.
                     </li>
                     <li>
-                      <strong>Failover Saat Limit:</strong> Jika provider pertama mengembalikan error HTTP 429 (Too Many Requests), gateway otomatis memindahkan request ke provider berikutnya pada daftar prioritas Anda tanpa memutuskan sesi.
+                      <strong>Rate-Limit Failover:</strong> If the top provider returns HTTP 429 (Too Many Requests), the gateway seamlessly fails over to the next provider in your priority list without dropping the session.
                     </li>
                   </ul>
                 </>
@@ -363,25 +363,25 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
               {activeDocTab === 'strategy' && (
                 <>
                   <div className="font-semibold text-[var(--text-primary)]">
-                    Perbedaan Pilihan Account Strategy
+                    Account Strategy Options
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-1">
                     <div className="p-2.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
                       <div className="font-mono font-semibold text-[var(--accent)]">priority</div>
                       <p className="text-[11px] mt-1 text-[var(--text-muted)]">
-                        Menggunakan akun pertama terus-menerus. Hanya berpindah ke akun ke-2 jika akun pertama terkena rate limit (429) atau error.
+                        Always uses your primary account first, failing over to account #2 only when rate-limited (429) or on error.
                       </p>
                     </div>
                     <div className="p-2.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
                       <div className="font-mono font-semibold text-[var(--accent)]">round_robin</div>
                       <p className="text-[11px] mt-1 text-[var(--text-muted)]">
-                        Membagi beban permintaan secara bergiliran (Akun 1 → Akun 2 → Akun 3 → Akun 1). Mencegah penumpukan kuota habis di satu akun.
+                        Rotates requests evenly across active accounts (Account 1 → Account 2 → Account 3 → Account 1) to spread quota usage.
                       </p>
                     </div>
                     <div className="p-2.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
                       <div className="font-mono font-semibold text-[var(--accent)]">fill_first</div>
                       <p className="text-[11px] mt-1 text-[var(--text-muted)]">
-                        Memaksimalkan pemakaian kuota akun utama sampai benar-benar habis (exhausted), baru mengaktifkan akun cadangan berikutnya.
+                        Uses the current account until its quota is completely exhausted before switching to the next backup account.
                       </p>
                     </div>
                   </div>
@@ -391,19 +391,19 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
               {activeDocTab === 'fallback' && (
                 <>
                   <div className="font-semibold text-[var(--text-primary)]">
-                    Perbedaan Pilihan Fallback Order
+                    Fallback Order Options
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1">
                     <div className="p-2.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
-                      <div className="font-mono font-semibold text-[var(--accent)]">model_first (Disarankan)</div>
+                      <div className="font-mono font-semibold text-[var(--accent)]">model_first (Recommended)</div>
                       <p className="text-[11px] mt-1 text-[var(--text-muted)]">
-                        Mencoba model utama (misal <code className="font-mono">gpt-5.6</code>) di <strong>semua akun</strong> yang tersedia terlebih dahulu. Jika semua akun untuk model tersebut limit, baru turun mencoba model alternatif berikutnya.
+                        Tries the primary model (e.g. <code className="font-mono">gpt-5.6</code>) across <strong>all available accounts</strong> first before stepping down to the next fallback model.
                       </p>
                     </div>
                     <div className="p-2.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
                       <div className="font-mono font-semibold text-[var(--accent)]">account_first</div>
                       <p className="text-[11px] mt-1 text-[var(--text-muted)]">
-                        Mencoba <strong>seluruh varian model</strong> yang ada pada Akun 1 terlebih dahulu (misal: flash → pro → thinking), sebelum beralih memanggil Akun 2.
+                        Tries <strong>all model variants</strong> on Account 1 first (e.g. flash → pro → thinking) before moving to Account 2.
                       </p>
                     </div>
                   </div>
@@ -413,14 +413,14 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
               {activeDocTab === 'combos' && (
                 <>
                   <div className="font-semibold text-[var(--text-primary)]">
-                    Model Combos &amp; Cooldown Karantina
+                    Model Combos &amp; Quarantine Cooldown
                   </div>
                   <ul className="list-disc pl-4 space-y-1">
                     <li>
-                      <strong>Cooldown (seconds):</strong> Saat sebuah akun mengembalikan 429 atau kuota limit, gateway mengkarantinanya selama durasi ini (default: 60 detik) agar chat berikutnya langsung diarahkan ke akun/provider cadangan tanpa jeda.
+                      <strong>Cooldown (seconds):</strong> When an account hits a 429 or quota limit, the gateway quarantines it for this duration (default: 60s) so subsequent requests immediately route to healthy backups.
                     </li>
                     <li>
-                      <strong>Model Combos (<code className="font-mono">auto/&lt;name&gt;</code>):</strong> Buat alias jalur fallback khusus. Contoh combo nama <code className="font-mono">coding</code> dengan isi <code className="font-mono">cx/auto, ag/auto, ds/auto</code>. Saat Anda memilih model <code className="font-mono">auto/coding</code>, request akan memprioritaskan ChatGPT → Antigravity → DeepSeek.
+                      <strong>Model Combos (<code className="font-mono">auto/&lt;name&gt;</code>):</strong> Define custom fallback chains. For example, a combo named <code className="font-mono">coding</code> with <code className="font-mono">cx/auto, ag/auto, ds/auto</code> routes <code className="font-mono">auto/coding</code> through ChatGPT → Antigravity → DeepSeek.
                     </li>
                   </ul>
                 </>
@@ -561,10 +561,10 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
                 />
                 <p className="text-[10px] text-[var(--text-muted)] mt-1.5 leading-tight">
                   {routingSettings?.routing_strategy === 'round_robin'
-                    ? 'Bagi rata setiap turn chat ke seluruh akun bergantian.'
+                    ? 'Rotate each turn evenly across all active accounts.'
                     : routingSettings?.routing_strategy === 'fill_first'
-                    ? 'Habiskan kuota akun pertama hingga 0 sebelum beralih.'
-                    : 'Pakai akun utama terus menerus sampai limit/429.'}
+                    ? 'Exhaust primary account quota completely before switching.'
+                    : 'Use primary account continuously until rate-limited (429).'}
                 </p>
               </div>
 
@@ -588,8 +588,8 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
                 />
                 <p className="text-[10px] text-[var(--text-muted)] mt-1.5 leading-tight">
                   {routingSettings?.fallback_order === 'account_first'
-                    ? 'Coba semua model di akun saat ini dulu sebelum pindah akun.'
-                    : 'Coba model yang sama di seluruh akun dulu sebelum turun model.'}
+                    ? 'Try all models on the current account before switching accounts.'
+                    : 'Try the same model across all accounts before stepping down.'}
                 </p>
               </div>
             </div>

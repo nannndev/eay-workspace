@@ -46,17 +46,20 @@ export const ComposerSkillsStrip: React.FC<ComposerSkillsStripProps> = ({
         </span>
       ))}
 
-      {/* Wildcard All Enabled Skills toggle */}
-      {allSkillsActive ? (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono text-[10.5px] bg-[var(--accent-soft)] border border-[var(--accent)]/40 text-[var(--text-primary)]">
-          <span>* All enabled ({enabledSkills.length})</span>
+      {/* Auto-discoverable enabled skills + pinned skills */}
+      {allSkillsActive && enabledSkills.length > 0 && (
+        <span
+          title="All enabled skills in the Skills tab are automatically discoverable on-demand by the agent"
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono text-[10.5px] bg-[var(--accent-soft)] border border-[var(--accent)]/40 text-[var(--text-primary)]"
+        >
+          <span>Auto ({enabledSkills.length} enabled)</span>
           <button
             type="button"
-            aria-label="Disable all skills"
+            aria-label="Disable auto skills for this session"
             onClick={() =>
               onUpdateSession((prev) => ({
                 ...prev,
-                skills: prev.skills.filter((k) => k !== '*'),
+                skills: ['none', ...prev.skills.filter((k) => k !== '*' && k !== 'none')],
               }))
             }
             className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
@@ -64,46 +67,46 @@ export const ComposerSkillsStrip: React.FC<ComposerSkillsStripProps> = ({
             <X className="w-2.5 h-2.5" />
           </button>
         </span>
-      ) : (
-        session.skills
-          .filter((sk) => !inheritedAgentSkills.includes(sk))
-          .map((sk) => (
-            <span
-              key={`sess-sk-${sk}`}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono text-[10.5px] bg-[var(--accent-soft)] border border-[var(--accent)]/40 text-[var(--text-primary)]"
-            >
-              <span>+{sk}</span>
-              <button
-                type="button"
-                aria-label={`Remove skill ${sk}`}
-                onClick={() =>
-                  onUpdateSession((prev) => ({
-                    ...prev,
-                    skills: prev.skills.filter((k) => k !== sk),
-                  }))
-                }
-                className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                <X className="w-2.5 h-2.5" />
-              </button>
-            </span>
-          ))
       )}
 
-      {/* Quick 1-click toggle for single/auto models when no skills are active yet */}
+      {session.skills
+        .filter((sk) => sk !== '*' && sk !== 'none' && sk !== '-' && !inheritedAgentSkills.includes(sk))
+        .map((sk) => (
+          <span
+            key={`sess-sk-${sk}`}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono text-[10.5px] bg-[var(--bg-elevated)] border border-[var(--accent)]/60 text-[var(--text-primary)]"
+          >
+            <span>@{sk}</span>
+            <button
+              type="button"
+              aria-label={`Remove skill ${sk}`}
+              onClick={() =>
+                onUpdateSession((prev) => ({
+                  ...prev,
+                  skills: prev.skills.filter((k) => k !== sk),
+                }))
+              }
+              className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <X className="w-2.5 h-2.5" />
+            </button>
+          </span>
+        ))}
+
+      {/* Quick 1-click toggle when auto-skills were turned off */}
       {!allSkillsActive && enabledSkills.length > 0 && (
         <button
           type="button"
           onClick={() =>
             onUpdateSession((prev) => ({
               ...prev,
-              skills: ['*'],
+              skills: ['*', ...prev.skills.filter((k) => k !== 'none' && k !== '-' && k !== '*')],
             }))
           }
-          title={`Activate all ${enabledSkills.length} enabled gateway skills for this chat (x-eay-skills: *)`}
+          title={`Enable auto-discovery for all ${enabledSkills.length} enabled gateway skills`}
           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono text-[10.5px] border border-dashed border-[var(--border-strong)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors cursor-pointer"
         >
-          <span>+ Use all ({enabledSkills.length})</span>
+          <span>+ Enable auto ({enabledSkills.length})</span>
         </button>
       )}
       <button
@@ -111,7 +114,7 @@ export const ComposerSkillsStrip: React.FC<ComposerSkillsStripProps> = ({
         onClick={onOpenContextMenu}
         className="text-[10.5px] font-mono text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors cursor-pointer px-1"
       >
-        Pick…
+        Pick / @skill…
       </button>
     </div>
   );

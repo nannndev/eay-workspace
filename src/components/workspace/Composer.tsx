@@ -181,10 +181,36 @@ export const Composer: React.FC<ComposerProps> = ({
     return m ? { full: m[0], query: m[1].toLowerCase() } : null;
   }, [input]);
 
+  const enabledSkills = useMemo(() => skills.filter((s) => s.enabled), [skills]);
+
   const mentionItems = useMemo<MentionItem[]>(() => {
     if (!mentionMatch || dismissedTrigger === input) return [];
     const q = mentionMatch.query;
     const out: MentionItem[] = [];
+
+    // 1. Enabled Gateway Skills (@skill-name)
+    const skillMatches = enabledSkills
+      .filter(
+        (sk) =>
+          !q ||
+          sk.name.toLowerCase().includes(q) ||
+          (sk.description || '').toLowerCase().includes(q)
+      )
+      .sort((a, b) => {
+        const aStarts = a.name.toLowerCase().startsWith(q) ? 1 : 0;
+        const bStarts = b.name.toLowerCase().startsWith(q) ? 1 : 0;
+        return bStarts - aStarts || a.name.localeCompare(b.name);
+      });
+    for (const sk of skillMatches.slice(0, q ? 10 : 6)) {
+      out.push({
+        id: `skill_${sk.name}`,
+        kind: 'skill',
+        label: `@${sk.name}`,
+        sublabel: sk.description ? sk.description.slice(0, 72) : 'Gateway skill',
+        skillName: sk.name,
+      });
+    }
+
     if (
       workspaceFiles &&
       workspaceFiles.mergedChanges.length > 0 &&
@@ -265,19 +291,33 @@ export const Composer: React.FC<ComposerProps> = ({
       out.push({ id: `idx_${c.rel}`, kind: 'file', label: c.rel, path: c.rel });
     }
     return out.slice(0, 20);
-  }, [mentionMatch, dismissedTrigger, input, workspaceFiles, indexedFiles]);
+  }, [mentionMatch, dismissedTrigger, input, workspaceFiles, indexedFiles, enabledSkills]);
+
+  const skillPromptTemplates = useMemo<PromptTemplate[]>(
+    () =>
+      enabledSkills.map((sk) => ({
+        id: `skill_tpl_${sk.name}`,
+        command: `/${sk.name}`,
+        title: `Skill · ${sk.name}`,
+        description: sk.description || `Run with Gateway Skill ${sk.name}`,
+        body: `@${sk.name}`,
+        builtin: true,
+      })),
+    [enabledSkills]
+  );
 
   const filteredPrompts = useMemo(() => {
-    if (promptLibraryOpen) return promptTemplates;
+    const allTemplates = [...promptTemplates, ...skillPromptTemplates];
+    if (promptLibraryOpen) return allTemplates;
     if (!slashMatch || dismissedTrigger === input) return [];
     const q = slashMatch.query;
-    return promptTemplates.filter(
+    return allTemplates.filter(
       (t) =>
         t.command.toLowerCase().includes(q) ||
         t.title.toLowerCase().includes(q) ||
         t.description.toLowerCase().includes(q)
     );
-  }, [promptLibraryOpen, slashMatch, dismissedTrigger, input, promptTemplates]);
+  }, [promptLibraryOpen, slashMatch, dismissedTrigger, input, promptTemplates, skillPromptTemplates]);
 
   const showMentionPopover = mentionItems.length > 0 && !promptLibraryOpen;
   const showPromptPopover =
@@ -285,8 +325,18 @@ export const Composer: React.FC<ComposerProps> = ({
     (Boolean(slashMatch) && dismissedTrigger !== input && filteredPrompts.length > 0);
 
   const handleSelectMention = async (item: MentionItem) => {
-    setInput((prev) => prev.replace(/(^|\s)@[^\s@]*$/, '$1'));
     setPopoverIndex(0);
+    if (item.kind === 'skill' && item.skillName) {
+      const skName = item.skillName;
+      setInput((prev) => prev.replace(/(^|\s)@[^\s@]*$/, `$1@${skName} `));
+      onUpdateSession((prev) => ({
+        ...prev,
+        skills: prev.skills.includes(skName) ? prev.skills : [...prev.skills, skName],
+      }));
+      requestAnimationFrame(() => textareaRef.current?.focus());
+      return;
+    }
+    setInput((prev) => prev.replace(/(^|\s)@[^\s@]*$/, '$1'));
     if (item.kind === 'git-diff' && workspaceFiles) {
       const patch = workspaceFiles.buildCombinedPatch();
       if (patch) {
@@ -336,7 +386,16 @@ export const Composer: React.FC<ComposerProps> = ({
   };
 
   const handleSelectPromptTemplate = (tpl: PromptTemplate) => {
-    setInput(`${tpl.body}\n\n`);
+    if (tpl.id.startsWith('skill_tpl_')) {
+      const skName = tpl.id.slice('skill_tpl_'.length);
+      onUpdateSession((prev) => ({
+        ...prev,
+        skills: prev.skills.includes(skName) ? prev.skills : [...prev.skills, skName],
+      }));
+      setInput(`@${skName} `);
+    } else {
+      setInput(`${tpl.body}\n\n`);
+    }
     setPromptLibraryOpen(false);
     setPopoverIndex(0);
     requestAnimationFrame(() => textareaRef.current?.focus());
@@ -430,9 +489,8 @@ export const Composer: React.FC<ComposerProps> = ({
     return agents.find((a) => a.name === name) || null;
   }, [agents, session.model]);
 
-  const enabledSkills = useMemo(() => skills.filter((s) => s.enabled), [skills]);
   const inheritedAgentSkills = activeAgent?.skills || [];
-  const allSkillsActive = session.skills.includes('*');
+  const allSkillsActive = !session.skills.includes('none') && !session.skills.includes('-');
 
   return (
     <div className="px-5 pb-4 pt-2 bg-[var(--bg-canvas)]/90 backdrop-blur-[2px] workspace-composer-wrap">
@@ -782,24 +840,22 @@ export const Composer: React.FC<ComposerProps> = ({
                     <Paperclip className="w-4 h-4" />
                   </button>
 
-                  {/* @ Context Mention trigger */}
-                  {workspaceFiles && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPromptLibraryOpen(false);
-                        setToolsMenuOpen(false);
-                        setDismissedTrigger(null);
-                        setInput((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}@`);
-                        requestAnimationFrame(() => textareaRef.current?.focus());
-                      }}
-                      aria-label="Mention project file"
-                      title="Mention project file or @git-diff (type @)"
-                      className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-                    >
-                      <AtSign className="w-4 h-4" />
-                    </button>
-                  )}
+                  {/* @ Context & Skill Mention trigger */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPromptLibraryOpen(false);
+                      setToolsMenuOpen(false);
+                      setDismissedTrigger(null);
+                      setInput((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}@`);
+                      requestAnimationFrame(() => textareaRef.current?.focus());
+                    }}
+                    aria-label="Mention skill or project file"
+                    title="Mention @skill, project file, or @git-diff (type @)"
+                    className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                  >
+                    <AtSign className="w-4 h-4" />
+                  </button>
 
                   {barMode === 'clean' ? (
                     <ComposerToolsPopover

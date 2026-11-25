@@ -79,7 +79,12 @@ function humanizeToolName(raw: string): string {
 function summarizeMessage(ev: GatewayEvent): string {
   const toolName = ev.meta?.tool || ev.tool;
   if (ev.phase === 'awaiting_answer') {
-    return 'Menunggu jawabanmu…';
+    return 'Waiting for your answer…';
+  }
+  if (ev.phase === 'answered') {
+    return ev.message && /skipped/i.test(ev.message)
+      ? 'Follow-up skipped (continuing with defaults)'
+      : 'Answers received · click to view';
   }
   if (ev.phase === 'failover' && ev.message) {
     const firstLine = ev.message.split('\n')[0].trim();
@@ -110,7 +115,7 @@ function summarizeMessage(ev: GatewayEvent): string {
     }
     // Strip internal ask_xxxx IDs from waiting messages
     if (/waiting for user answer/i.test(clean)) {
-      return 'Menunggu jawabanmu…';
+      return 'Waiting for your answer…';
     }
     return clean.length > 96 ? `${clean.slice(0, 96)}…` : clean;
   }
@@ -137,7 +142,9 @@ function phaseLabel(phase: string): string {
     case 'awaiting_approval':
       return 'Needs approval';
     case 'awaiting_answer':
-      return 'Menunggu jawaban';
+      return 'Awaiting answer';
+    case 'answered':
+      return 'Answered';
     case 'approved':
       return 'Approved';
     case 'denied':
@@ -181,7 +188,7 @@ function PhaseIcon({ phase, spinning }: { phase: string; spinning?: boolean }) {
       />
     );
   }
-  if (phase === 'completed' || phase === 'approved') {
+  if (phase === 'completed' || phase === 'approved' || phase === 'answered') {
     return <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />;
   }
   if (phase === 'failed' || phase === 'cancelled' || phase === 'denied') {
@@ -328,11 +335,11 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
   const headline = hasPendingApproval
     ? `Approval needed: ${humanizeToolName(liveApprovals[0]?.tool || latestEvent?.tool || 'tool')}`
     : isAwaitingAnswer
-      ? 'Menunggu jawabanmu di bawah…'
+      ? 'Waiting for your answer below…'
       : isStreaming
         ? planSteps.length > 0
           ? planSteps.find((s) => s.status === 'in_progress')?.title ||
-            `${donePlanCount}/${planSteps.length} langkah selesai`
+            `${donePlanCount}/${planSteps.length} steps completed`
           : latestEvent
             ? summarizeMessage(latestEvent)
             : isTeamMode
@@ -640,7 +647,7 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
                           <ChevronRight className="w-3 h-3" />
                         )}
                         <span>
-                          {showRawLog ? 'Sembunyikan detail aktivitas' : `Detail aktivitas (${visibleEvents.length})`}
+                          {showRawLog ? 'Hide activity details' : `Activity details (${visibleEvents.length})`}
                         </span>
                       </button>
                     </div>

@@ -86,7 +86,8 @@ export function extractMarkdownQuestions(content: string): InteractiveQuestionIt
   const lines = content.split(/\r?\n/);
   const items: InteractiveQuestionItem[] = [];
   const qHeaderRe = /^\s*(?:❓|\?|###?\s*)?\s*\*{0,2}Q(\d+)\s*[-–:.]\s*(.+?)\*{0,2}\s*$/i;
-  const optionRe = /^\s*(?:[-*•]|\d+[.)])\s+([A-Da-d][.)]\s+.+|.+)$/;
+  const optionRe = /^\s*(?:[-*•]|\d+[.)])\s+(.+)$/;
+  const recLineRe = /^\s*(?:➡️|->|=>|💡|Rekomendasi\s*:)\s*(.+)$/i;
 
   let i = 0;
   while (i < lines.length && items.length < 6) {
@@ -97,51 +98,78 @@ export function extractMarkdownQuestions(content: string): InteractiveQuestionIt
     }
     const headerText = m[2].replace(/\*\*/g, '').trim();
     const bullets: string[] = [];
+    let recommendation: string | null = null;
     let j = i + 1;
     while (j < lines.length) {
       const next = lines[j];
       if (!next.trim()) {
-        if (bullets.length > 0) break;
         j += 1;
         continue;
       }
       if (qHeaderRe.test(next)) break;
+      const rm = next.match(recLineRe);
+      if (rm) {
+        recommendation = rm[1].replace(/\*\*/g, '').trim();
+        j += 1;
+        continue;
+      }
       const bm = next.match(optionRe);
       if (bm) {
         bullets.push(bm[1].replace(/\*\*/g, '').trim());
         j += 1;
-      } else if (bullets.length === 0) {
-        j += 1;
       } else {
-        break;
+        j += 1;
       }
     }
+
+    // Also extract quoted inline options from header like: "kedai", "kafe", "coffee shop", atau "warung kopi"?
+    const quotedChoices = Array.from(headerText.matchAll(/[""]([^""]{2,40})[""]/g)).map((qm) =>
+      qm[1].trim()
+    );
 
     const looksLikeChoices =
       bullets.length >= 2 &&
       bullets.some(
         (b) =>
-          /^[A-Da-d][.)]\s+/.test(b) ||
+          /^(?:\([A-Da-d1-9]\)|[A-Da-d][.)])\s+/.test(b) ||
           /\(recommended\)|\(rekomendasi\)|opsi|pilihan/i.test(b)
       );
 
     if (looksLikeChoices) {
+      const opts = bullets.slice(0, 6);
+      if (recommendation && !opts.some((o) => o === recommendation)) {
+        opts.unshift(`Recommended: ${recommendation}`);
+      }
       items.push({
         question: headerText,
-        options: bullets.slice(0, 6),
+        options: opts,
         multi_select: false,
+      });
+    } else if (bullets.length === 0 && (quotedChoices.length >= 2 || recommendation)) {
+      const opts: string[] = [];
+      if (recommendation) {
+        opts.push(`Recommended: ${recommendation}`);
+      }
+      for (const qc of quotedChoices) {
+        if (!opts.includes(qc)) opts.push(qc);
+      }
+      items.push({
+        question: headerText,
+        options: opts.length > 0 ? opts.slice(0, 6) : undefined,
+        placeholder: 'Type your answer...',
       });
     } else if (bullets.length >= 2 && bullets.length <= 8) {
       for (const field of bullets) {
         items.push({
           question: field,
-          placeholder: `Isi ${field.toLowerCase()}...`,
+          placeholder: `Enter ${field.toLowerCase()}...`,
         });
       }
     } else {
       items.push({
         question: headerText,
-        placeholder: 'Ketik jawaban Anda...',
+        options: recommendation ? [`Recommended: ${recommendation}`] : undefined,
+        placeholder: 'Type your answer...',
       });
     }
     i = j;
@@ -153,12 +181,12 @@ export function extractMarkdownQuestions(content: string): InteractiveQuestionIt
 const TECHNICAL_BADGES = new Set(['eay_ask_user', 'auto-detected', 'interactive']);
 
 export const InteractiveQuestionCard: React.FC<InteractiveQuestionCardProps> = ({
-  title = 'Menunggu jawabanmu',
+  title = 'Waiting for your answer',
   subtitle,
   badge,
   questions,
   submitting = false,
-  submitLabel = 'Kirim Jawaban',
+  submitLabel = 'Submit Answers',
   autoSubmitSingle = false,
   enableKeyboardShortcuts = false,
   onToggleComposer,
@@ -354,18 +382,44 @@ export const InteractiveQuestionCard: React.FC<InteractiveQuestionCardProps> = (
 
   if (submitted) {
     return (
-      <div className="rounded-[var(--radius-base)] border border-emerald-500/30 bg-emerald-500/5 px-4 py-2.5 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs text-emerald-400 font-medium">
-          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-          <span>Jawaban terkirim</span>
+      <div className="rounded-[var(--radius-base)] border border-emerald-500/30 bg-emerald-500/5 px-4 py-3 space-y-2">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs text-emerald-400 font-medium">
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              Answers submitted ({answeredCount} {answeredCount === 1 ? 'question' : 'questions'})
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSubmitted(false)}
+            className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            Edit
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => setSubmitted(false)}
-          className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-        >
-          Ubah
-        </button>
+        <div className="space-y-1.5 pt-1 border-t border-emerald-500/15 text-xs">
+          {questions.map((q, idx) => {
+            const selList = selected[idx] || [];
+            const txt = (customText[idx] || '').trim();
+            const combined = txt ? [...selList, txt] : selList;
+            if (combined.length === 0) return null;
+            return (
+              <div key={idx} className="flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-2">
+                <span className="text-[var(--text-muted)] font-mono text-[11px] shrink-0">
+                  Q{idx + 1}:
+                </span>
+                <span className="text-[var(--text-secondary)] truncate sm:max-w-[45%]">
+                  {q.question}
+                </span>
+                <span className="text-[var(--text-muted)] hidden sm:inline">→</span>
+                <span className="text-[var(--text-primary)] font-medium">
+                  {combined.join(', ')}
+                </span>
+              </div>
+            );
+          })}
+        </div>
       </div>
     );
   }
@@ -417,7 +471,7 @@ export const InteractiveQuestionCard: React.FC<InteractiveQuestionCardProps> = (
                 type="button"
                 disabled={safeStepIdx === 0}
                 onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
-                aria-label="Pertanyaan sebelumnya"
+                aria-label="Previous question"
                 className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30 cursor-pointer"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -429,7 +483,7 @@ export const InteractiveQuestionCard: React.FC<InteractiveQuestionCardProps> = (
                 type="button"
                 disabled={safeStepIdx >= questions.length - 1}
                 onClick={() => setStepIdx((i) => Math.min(questions.length - 1, i + 1))}
-                aria-label="Pertanyaan berikutnya"
+                aria-label="Next question"
                 className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30 cursor-pointer"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -475,7 +529,7 @@ export const InteractiveQuestionCard: React.FC<InteractiveQuestionCardProps> = (
             );
           })}
           <span className="ml-auto text-[10.5px] font-mono text-[var(--text-muted)] tabular-nums shrink-0">
-            {answeredCount}/{questions.length} terjawab
+            {answeredCount}/{questions.length} answered
           </span>
         </div>
       )}
@@ -486,7 +540,7 @@ export const InteractiveQuestionCard: React.FC<InteractiveQuestionCardProps> = (
           <span>{currentQ.question}</span>
           {currentQ.multi_select && (
             <span className="text-[11px] font-normal text-[var(--text-muted)] shrink-0">
-              (bisa pilih lebih dari satu)
+              (select all that apply)
             </span>
           )}
         </div>
@@ -540,7 +594,7 @@ export const InteractiveQuestionCard: React.FC<InteractiveQuestionCardProps> = (
             className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[var(--radius-sm)] border border-dashed border-[var(--border-subtle)] text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer text-left"
           >
             <PenLine className="w-3.5 h-3.5 shrink-0" />
-            <span>Tulis jawaban lain atau catatan tambahan…</span>
+            <span>Write a custom answer or additional note…</span>
           </button>
         ) : (
           <div className="flex items-center gap-2">
@@ -561,7 +615,7 @@ export const InteractiveQuestionCard: React.FC<InteractiveQuestionCardProps> = (
               }}
               placeholder={
                 currentQ.placeholder ||
-                (hasOptions ? 'Tulis jawaban custom atau catatan…' : 'Ketik jawabanmu…')
+                (hasOptions ? 'Write a custom answer or note…' : 'Type your answer…')
               }
               className="flex-1 min-w-0 px-3 py-2 text-[13px] rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-strong)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)] transition-colors"
             />
@@ -572,7 +626,7 @@ export const InteractiveQuestionCard: React.FC<InteractiveQuestionCardProps> = (
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg,#fff)] hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer shrink-0 whitespace-nowrap"
               >
                 <Send className="w-3 h-3" />
-                <span>{submitting ? 'Mengirim…' : 'Kirim'}</span>
+                <span>{submitting ? 'Sending…' : 'Send'}</span>
               </button>
             )}
           </div>
@@ -590,14 +644,14 @@ export const InteractiveQuestionCard: React.FC<InteractiveQuestionCardProps> = (
             {enableKeyboardShortcuts && hasOptions ? (
               <span className="font-mono text-[10.5px] truncate">
                 {isSingleQuickPick
-                  ? `Tekan 1–${currentQ.options!.length} untuk langsung kirim · Esc skip`
-                  : `Tekan 1–${currentQ.options!.length} pilih · Enter kirim`}
+                  ? `Press 1–${currentQ.options!.length} to submit · Esc skip`
+                  : `Press 1–${currentQ.options!.length} to select · Enter submit`}
               </span>
             ) : (
               <span className="truncate">
                 {isSingleQuickPick
-                  ? 'Klik salah satu opsi untuk langsung lanjut'
-                  : 'Tekan Enter untuk kirim'}
+                  ? 'Click an option to continue immediately'
+                  : 'Press Enter to submit'}
               </span>
             )}
           </div>
@@ -610,7 +664,7 @@ export const InteractiveQuestionCard: React.FC<InteractiveQuestionCardProps> = (
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-sm)] text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer whitespace-nowrap"
               >
                 <MessageSquare className="w-3 h-3" />
-                <span>{composerVisible ? 'Sembunyikan chat' : 'Tulis chat'}</span>
+                <span>{composerVisible ? 'Hide chat' : 'Type in chat'}</span>
               </button>
             )}
             {(isMultiQuestion || currentQ.multi_select || (!isSingleQuickPick && hasOptions)) && (
@@ -620,7 +674,7 @@ export const InteractiveQuestionCard: React.FC<InteractiveQuestionCardProps> = (
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg,#fff)] hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer whitespace-nowrap"
               >
                 <Send className="w-3 h-3" />
-                <span>{submitting ? 'Mengirim…' : submitLabel}</span>
+                <span>{submitting ? 'Sending…' : submitLabel}</span>
               </button>
             )}
           </div>

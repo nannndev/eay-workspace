@@ -80,7 +80,7 @@ describe('FloatingQuestionPrompt session scoping', () => {
     expect(screen.queryByText('Sip, kita mau fokus bahas apa?')).toBeNull();
     expect(onActiveQuestionChange).toHaveBeenCalledWith(false);
 
-    fireEvent.click(screen.getByRole('button', { name: /Buka sesi/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Open session/i }));
     expect(onSelectSession).toHaveBeenCalledWith('sess_owner');
   });
 
@@ -158,7 +158,7 @@ describe('InteractiveQuestionCard stepper & keyboard shortcuts', () => {
 
     // Click Editorial then Submit
     fireEvent.click(screen.getByRole('button', { name: /Editorial/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Kirim Jawaban/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Submit Answers/i }));
 
     expect(onSubmit).toHaveBeenCalledWith(
       {

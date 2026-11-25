@@ -431,7 +431,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
                     title="Follow-up Questions"
                     badge="Quick Answer"
                     questions={parsedQs}
-                    submitLabel="Kirim Jawaban"
+                    submitLabel="Submit Answers"
                     onSubmit={(_answers, formatted) => onQuickReply(formatted)}
                   />
                 );
@@ -551,10 +551,10 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
       {autoQuestions.length > 0 && onQuickReply && (
         <InteractiveQuestionCard
           title="Quick Answer Form"
-          subtitle="Isi langsung di sini tanpa perlu copy-paste ke chat"
+          subtitle="Answer inline without copy-pasting into chat"
           badge="Auto-detected"
           questions={autoQuestions}
-          submitLabel="Kirim Jawaban"
+          submitLabel="Submit Answers"
           onSubmit={(_answers, formatted) => onQuickReply(formatted)}
         />
       )}
