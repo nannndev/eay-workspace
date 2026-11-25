@@ -1,7 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Loader2, RotateCcw, Save, SlidersHorizontal } from 'lucide-react';
+import {
+  Ban,
+  Brain,
+  Check,
+  Gauge,
+  Loader2,
+  RotateCcw,
+  Save,
+  SlidersHorizontal,
+  Sparkles,
+} from 'lucide-react';
 import {
   ExecutionMode,
+  GatewayAgent,
   GatewayMcpServer,
   GatewayModel,
   GatewayProject,
@@ -11,7 +22,12 @@ import {
 } from '../../types/gateway';
 import { CustomSelect } from '../ui/CustomSelect';
 import {
+  buildModelOptions,
+  ComposerModelPicker,
+} from '../workspace/ComposerModelPicker';
+import {
   EXECUTION_MODE_OPTIONS,
+  getExecutionModeMeta,
   WORKSPACE_MODE_OPTIONS,
 } from '../../lib/workspace/executionModes';
 import {
@@ -24,29 +40,56 @@ import {
 interface ProjectDefaultsTabProps {
   project: GatewayProject;
   models: GatewayModel[];
+  combos?: Record<string, string[]>;
+  agents?: GatewayAgent[];
   skills: GatewaySkill[];
   mcpServers: GatewayMcpServer[];
   onSaveDefaults: (defaults: ProjectDefaults) => Promise<void>;
   onNotify: (message: string, kind?: 'success' | 'error') => void;
 }
 
-
-const REASONING_OPTIONS: Array<{ value: ReasoningEffort | ''; label: string }> = [
-  { value: '', label: 'Inherit workspace default' },
-  { value: 'off', label: 'Off' },
-  { value: 'minimal', label: 'Minimal' },
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
-];
-
-const EXECUTION_OPTIONS: Array<{ value: ExecutionMode | ''; label: string; hint: string }> = [
-  { value: '', label: 'Inherit workspace default', hint: 'Uses current global approval policy' },
-  { value: 'full_auto', label: 'Full Auto', hint: 'Run read & write tools without prompts' },
-  { value: 'ask_writes', label: 'Ask on Writes', hint: 'Auto-approve reads, confirm file writes & shell' },
-  { value: 'manual', label: 'Manual Approval', hint: 'Confirm every tool execution' },
-  { value: 'read_only', label: 'Read Only', hint: 'Allow inspection tools only' },
-  { value: 'no_tools', label: 'No Tools', hint: 'Pure text conversation without tools' },
+const REASONING_OPTIONS: Array<{
+  value: ReasoningEffort | '';
+  label: string;
+  sublabel: string;
+  icon: React.ReactNode;
+}> = [
+  {
+    value: '',
+    label: 'Inherit workspace default',
+    sublabel: 'Use current global thinking effort',
+    icon: <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />,
+  },
+  {
+    value: 'off',
+    label: 'Off',
+    sublabel: 'Disable extended thinking for fastest responses',
+    icon: <Ban className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />,
+  },
+  {
+    value: 'minimal',
+    label: 'Minimal',
+    sublabel: 'Light reasoning budget for simple lookups',
+    icon: <Gauge className="w-3.5 h-3.5 text-[var(--accent)] opacity-60 shrink-0" />,
+  },
+  {
+    value: 'low',
+    label: 'Low',
+    sublabel: 'Quick structured reasoning for everyday tasks',
+    icon: <Gauge className="w-3.5 h-3.5 text-[var(--accent)] opacity-80 shrink-0" />,
+  },
+  {
+    value: 'medium',
+    label: 'Medium',
+    sublabel: 'Balanced reasoning depth and speed',
+    icon: <Brain className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />,
+  },
+  {
+    value: 'high',
+    label: 'High',
+    sublabel: 'Deep multi-step reasoning for complex architecture',
+    icon: <Sparkles className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />,
+  },
 ];
 
 const SKILLS_MODE_OPTIONS: Array<{ value: ProjectSkillsMode; label: string }> = [
@@ -59,6 +102,8 @@ const SKILLS_MODE_OPTIONS: Array<{ value: ProjectSkillsMode; label: string }> = 
 export const ProjectDefaultsTab: React.FC<ProjectDefaultsTabProps> = ({
   project,
   models,
+  combos = {},
+  agents = [],
   skills,
   mcpServers,
   onSaveDefaults,
@@ -67,9 +112,13 @@ export const ProjectDefaultsTab: React.FC<ProjectDefaultsTabProps> = ({
   const initialDefaults = useMemo(() => extractProjectDefaults(project), [project]);
   const [draft, setDraft] = useState<ProjectDefaults>(initialDefaults);
   const [saving, setSaving] = useState(false);
+  const [modelPickerOpen, setModelPickerOpen] = useState(false);
+  const [modelSearch, setModelSearch] = useState('');
 
   useEffect(() => {
     setDraft(initialDefaults);
+    setModelPickerOpen(false);
+    setModelSearch('');
   }, [project.id, initialDefaults]);
 
   const isDirty = useMemo(
@@ -78,6 +127,21 @@ export const ProjectDefaultsTab: React.FC<ProjectDefaultsTabProps> = ({
       JSON.stringify(cleanProjectDefaults(initialDefaults)),
     [draft, initialDefaults]
   );
+
+  const modelOptions = useMemo(() => {
+    const base = buildModelOptions(models, combos, agents, modelSearch);
+    if (
+      draft.model &&
+      !modelSearch.trim() &&
+      !base.some((o) => o.id === draft.model)
+    ) {
+      return [
+        { id: draft.model, group: 'Saved', label: draft.model },
+        ...base,
+      ];
+    }
+    return base;
+  }, [models, combos, agents, modelSearch, draft.model]);
 
   const toggleSkill = (name: string) => {
     setDraft((prev) => {
@@ -109,24 +173,21 @@ export const ProjectDefaultsTab: React.FC<ProjectDefaultsTabProps> = ({
     }
   };
 
-  const enabledModelIds = useMemo(() => {
-    const ids = models.filter((m) => m.enabled !== false).map((m) => m.id);
-    if (draft.model && !ids.includes(draft.model)) {
-      ids.unshift(draft.model);
-    }
-    return ids;
-  }, [models, draft.model]);
+  const executionHint = draft.executionMode
+    ? getExecutionModeMeta(draft.executionMode).description
+    : 'Uses current global approval policy';
 
   return (
     <div className="space-y-6">
-      <section className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
+      <section className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-[var(--border-subtle)]">
           <div>
             <h2 className="text-sm font-semibold text-[var(--text-primary)]">
               New Chat Defaults
             </h2>
             <p className="text-xs text-[var(--text-muted)]">
-              Automatically applied whenever you start a new session inside <span className="text-[var(--text-secondary)]">{project.name}</span>.
+              Automatically applied whenever you start a new session inside{' '}
+              <span className="text-[var(--text-secondary)]">{project.name}</span>.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -175,7 +236,10 @@ export const ProjectDefaultsTab: React.FC<ProjectDefaultsTabProps> = ({
                 {
                   value: '',
                   label: 'Inherit workspace default',
-                  icon: <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />,
+                  sublabel: 'Use current global workspace mode',
+                  icon: (
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                  ),
                 },
                 ...WORKSPACE_MODE_OPTIONS.map((opt) => {
                   const Icon = opt.icon;
@@ -190,57 +254,57 @@ export const ProjectDefaultsTab: React.FC<ProjectDefaultsTabProps> = ({
             />
           </div>
 
-          {/* Default Model */}
-          <label className="block space-y-1.5">
+          {/* Default Model (reuses ComposerModelPicker) */}
+          <div className="block space-y-1.5">
             <span className="text-xs font-medium text-[var(--text-secondary)]">
               Default Model / Route
             </span>
-            <select
-              aria-label="Default model"
-              value={draft.model || ''}
-              onChange={(e) =>
+            <ComposerModelPicker
+              ariaLabel="Default model"
+              fullWidth
+              direction="down"
+              currentModel={draft.model || ''}
+              isOpen={modelPickerOpen}
+              modelSearch={modelSearch}
+              modelOptions={modelOptions}
+              inheritOption={{
+                label: 'Inherit workspace default',
+                sublabel: 'Use current global model or route',
+              }}
+              onToggle={() => setModelPickerOpen((v) => !v)}
+              onClose={() => {
+                setModelPickerOpen(false);
+                setModelSearch('');
+              }}
+              onSearchChange={setModelSearch}
+              onSelectModel={(modelId) => {
                 setDraft((prev) => ({
                   ...prev,
-                  model: e.target.value || undefined,
-                }))
-              }
-              className="w-full px-3 py-2 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent)] focus:outline-none text-[var(--text-primary)]"
-            >
-              <option value="">Inherit workspace default</option>
-              <option value="auto">auto</option>
-              {enabledModelIds
-                .filter((id) => id !== 'auto')
-                .map((id) => (
-                  <option key={id} value={id}>
-                    {id}
-                  </option>
-                ))}
-            </select>
-          </label>
+                  model: modelId || undefined,
+                }));
+                setModelPickerOpen(false);
+                setModelSearch('');
+              }}
+            />
+          </div>
 
           {/* Reasoning Effort */}
-          <label className="block space-y-1.5">
+          <div className="block space-y-1.5">
             <span className="text-xs font-medium text-[var(--text-secondary)]">
               Reasoning / Thinking Effort
             </span>
-            <select
-              aria-label="Default reasoning effort"
+            <CustomSelect
+              ariaLabel="Default reasoning effort"
               value={draft.reasoningEffort || ''}
-              onChange={(e) =>
+              onChange={(val) =>
                 setDraft((prev) => ({
                   ...prev,
-                  reasoningEffort: (e.target.value || undefined) as ReasoningEffort | undefined,
+                  reasoningEffort: (val || undefined) as ReasoningEffort | undefined,
                 }))
               }
-              className="w-full px-3 py-2 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent)] focus:outline-none text-[var(--text-primary)]"
-            >
-              {REASONING_OPTIONS.map((opt) => (
-                <option key={opt.label} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={REASONING_OPTIONS}
+            />
+          </div>
 
           {/* Execution / Approval Mode */}
           <div className="block space-y-1.5">
@@ -261,7 +325,9 @@ export const ProjectDefaultsTab: React.FC<ProjectDefaultsTabProps> = ({
                   value: '',
                   label: 'Inherit workspace default',
                   sublabel: 'Uses current global approval policy',
-                  icon: <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />,
+                  icon: (
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                  ),
                 },
                 ...EXECUTION_MODE_OPTIONS.map((opt) => {
                   const Icon = opt.icon;
@@ -274,9 +340,7 @@ export const ProjectDefaultsTab: React.FC<ProjectDefaultsTabProps> = ({
                 }),
               ]}
             />
-            <p className="text-[11px] text-[var(--text-muted)]">
-              {EXECUTION_OPTIONS.find((o) => o.value === (draft.executionMode || ''))?.hint}
-            </p>
+            <p className="text-[11px] text-[var(--text-muted)]">{executionHint}</p>
           </div>
 
           {/* Live Web Search */}

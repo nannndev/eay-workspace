@@ -273,6 +273,184 @@ export function getFileExtBadgeColor(path: string): string {
   return getFileIconMeta(path).colorClass;
 }
 
+export type FileExtensionAccentTone =
+  | 'green'
+  | 'blue'
+  | 'orange'
+  | 'amber'
+  | 'sky'
+  | 'cyan'
+  | 'indigo'
+  | 'purple'
+  | 'pink'
+  | 'teal'
+  | 'red'
+  | 'neutral';
+
+export interface FileExtensionAccent {
+  tone: FileExtensionAccentTone;
+  borderClass: string;
+  activeBorderClass: string;
+  iconTintClass: string;
+}
+
+const ACCENT_STYLES: Record<FileExtensionAccentTone, FileExtensionAccent> = {
+  green: {
+    tone: 'green',
+    borderClass: 'border-l-emerald-500/45 hover:border-l-emerald-500',
+    activeBorderClass: 'border-l-emerald-500',
+    iconTintClass: 'bg-emerald-500/12 group-hover:bg-emerald-500/20',
+  },
+  blue: {
+    tone: 'blue',
+    borderClass: 'border-l-blue-500/45 hover:border-l-blue-500',
+    activeBorderClass: 'border-l-blue-500',
+    iconTintClass: 'bg-blue-500/12 group-hover:bg-blue-500/20',
+  },
+  orange: {
+    tone: 'orange',
+    borderClass: 'border-l-orange-500/45 hover:border-l-orange-500',
+    activeBorderClass: 'border-l-orange-500',
+    iconTintClass: 'bg-orange-500/12 group-hover:bg-orange-500/20',
+  },
+  amber: {
+    tone: 'amber',
+    borderClass: 'border-l-amber-500/45 hover:border-l-amber-500',
+    activeBorderClass: 'border-l-amber-500',
+    iconTintClass: 'bg-amber-500/12 group-hover:bg-amber-500/20',
+  },
+  sky: {
+    tone: 'sky',
+    borderClass: 'border-l-sky-500/45 hover:border-l-sky-500',
+    activeBorderClass: 'border-l-sky-500',
+    iconTintClass: 'bg-sky-500/12 group-hover:bg-sky-500/20',
+  },
+  cyan: {
+    tone: 'cyan',
+    borderClass: 'border-l-cyan-500/45 hover:border-l-cyan-500',
+    activeBorderClass: 'border-l-cyan-500',
+    iconTintClass: 'bg-cyan-500/12 group-hover:bg-cyan-500/20',
+  },
+  indigo: {
+    tone: 'indigo',
+    borderClass: 'border-l-indigo-500/45 hover:border-l-indigo-500',
+    activeBorderClass: 'border-l-indigo-500',
+    iconTintClass: 'bg-indigo-500/12 group-hover:bg-indigo-500/20',
+  },
+  purple: {
+    tone: 'purple',
+    borderClass: 'border-l-purple-500/45 hover:border-l-purple-500',
+    activeBorderClass: 'border-l-purple-500',
+    iconTintClass: 'bg-purple-500/12 group-hover:bg-purple-500/20',
+  },
+  pink: {
+    tone: 'pink',
+    borderClass: 'border-l-pink-500/45 hover:border-l-pink-500',
+    activeBorderClass: 'border-l-pink-500',
+    iconTintClass: 'bg-pink-500/12 group-hover:bg-pink-500/20',
+  },
+  teal: {
+    tone: 'teal',
+    borderClass: 'border-l-teal-500/45 hover:border-l-teal-500',
+    activeBorderClass: 'border-l-teal-500',
+    iconTintClass: 'bg-teal-500/12 group-hover:bg-teal-500/20',
+  },
+  red: {
+    tone: 'red',
+    borderClass: 'border-l-rose-500/45 hover:border-l-rose-500',
+    activeBorderClass: 'border-l-rose-500',
+    iconTintClass: 'bg-rose-500/12 group-hover:bg-rose-500/20',
+  },
+  neutral: {
+    tone: 'neutral',
+    borderClass: 'border-l-transparent hover:border-l-[var(--border-strong)]',
+    activeBorderClass: 'border-l-[var(--accent)]',
+    iconTintClass: 'bg-transparent',
+  },
+};
+
+/**
+ * Maps a file path/extension to subtle border accent and icon tint classes
+ * for fast visual scannability in the project file tree.
+ */
+export function getFileExtensionAccent(path: string): FileExtensionAccent {
+  const { ext } = getPathParts(path);
+  const { id } = getFileIconMeta(path);
+
+  // Explicit extension-first tones for high-frequency source files
+  if (ext === 'ts' || ext === 'mts' || ext === 'cts') return ACCENT_STYLES.green;
+  if (ext === 'tsx') return ACCENT_STYLES.blue;
+  if (ext === 'rs') return ACCENT_STYLES.orange;
+
+  switch (id) {
+    case 'ts':
+    case 'test':
+    case 'vitest':
+    case 'shell':
+    case 'vue':
+    case 'csv':
+      return ACCENT_STYLES.green;
+    case 'react-ts':
+    case 'tsconfig':
+    case 'python':
+    case 'docker':
+    case 'cpp':
+    case 'dart':
+    case 'lua':
+      return ACCENT_STYLES.blue;
+    case 'rust':
+    case 'html':
+    case 'svelte':
+    case 'astro':
+    case 'xml':
+    case 'swift':
+    case 'git':
+      return ACCENT_STYLES.orange;
+    case 'js':
+    case 'json':
+    case 'env':
+    case 'lock':
+    case 'svg':
+    case 'prettier':
+    case 'zig':
+    case 'archive':
+      return ACCENT_STYLES.amber;
+    case 'react-js':
+    case 'markdown':
+    case 'readme':
+      return ACCENT_STYLES.sky;
+    case 'go':
+    case 'sql':
+    case 'tailwind':
+      return ACCENT_STYLES.cyan;
+    case 'css':
+    case 'c':
+    case 'eslint':
+      return ACCENT_STYLES.indigo;
+    case 'yaml':
+    case 'vite':
+    case 'kotlin':
+    case 'csharp':
+    case 'php':
+    case 'media':
+    case 'font':
+      return ACCENT_STYLES.purple;
+    case 'sass':
+    case 'graphql':
+    case 'image':
+      return ACCENT_STYLES.pink;
+    case 'prisma':
+      return ACCENT_STYLES.teal;
+    case 'npm':
+    case 'pdf':
+    case 'java':
+    case 'ruby':
+      return ACCENT_STYLES.red;
+    default:
+      return ACCENT_STYLES.neutral;
+  }
+}
+
 /**
  * Renders crisp, authentic full-color brand icons for programming languages,
  * frameworks, tools, and media/data files (readable in both dark and light themes).

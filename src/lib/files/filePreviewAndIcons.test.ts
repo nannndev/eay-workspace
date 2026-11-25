@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { csvToJson, csvToMarkdownTable, parseCsv } from './csvParser';
 import { detectLanguage } from './codeHighlighter';
-import { getFileIconMeta, getFileMimeType, isBinaryPreviewFile, isImageFile } from './fileIcons';
+import {
+  getFileExtensionAccent,
+  getFileIconMeta,
+  getFileMimeType,
+  isBinaryPreviewFile,
+  isImageFile,
+} from './fileIcons';
 
 describe('parseCsv', () => {
   it('parses RFC-4180 CSV with quoted commas and escaped quotes', () => {
@@ -72,5 +78,15 @@ describe('brand file icons & preview kinds', () => {
     expect(isBinaryPreviewFile('manual.pdf')).toBe(true);
     expect(isBinaryPreviewFile('diagram.svg')).toBe(false);
     expect(getFileMimeType('hero.webp')).toBe('image/webp');
+  });
+
+  it('assigns distinct subtle extension accents (.ts green, .tsx blue, .rs orange, etc.)', () => {
+    expect(getFileExtensionAccent('src/utils/helper.ts').tone).toBe('green');
+    expect(getFileExtensionAccent('src/components/App.tsx').tone).toBe('blue');
+    expect(getFileExtensionAccent('src-tauri/src/main.rs').tone).toBe('orange');
+    expect(getFileExtensionAccent('package.json').tone).toBe('red');
+    expect(getFileExtensionAccent('styles/main.css').tone).toBe('indigo');
+    expect(getFileExtensionAccent('README.md').tone).toBe('sky');
+    expect(getFileExtensionAccent('unknownfile').tone).toBe('neutral');
   });
 });

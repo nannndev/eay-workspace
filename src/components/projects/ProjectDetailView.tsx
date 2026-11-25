@@ -29,6 +29,8 @@ import {
 import { useGateway } from '../../hooks/gateway/useGatewayConnection';
 import {
   gwKey,
+  useAgents,
+  useCombos,
   useMcpServers,
   useModels,
   useProjects,
@@ -102,6 +104,8 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
   const { data: projects = [] } = useProjects();
   const { data: models = [] } = useModels();
+  const { data: combos = {} } = useCombos();
+  const { data: agents = [] } = useAgents();
   const { data: skills = [] } = useSkills();
   const { data: mcpServers = [] } = useMcpServers();
   const { data: allTeams = [] } = useTeams();
@@ -393,6 +397,8 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             <ProjectDefaultsTab
               project={project}
               models={models}
+              combos={combos}
+              agents={agents}
               skills={skills}
               mcpServers={mcpServers}
               onSaveDefaults={handleSaveDefaults}

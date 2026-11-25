@@ -15,7 +15,11 @@ import {
   ProjectChangeStatus,
   ProjectFileEntry,
 } from '../../lib/gateway';
-import { OpenEditorFile, renderFileIcon } from '../../lib/files/fileIcons';
+import {
+  OpenEditorFile,
+  getFileExtensionAccent,
+  renderFileIcon,
+} from '../../lib/files/fileIcons';
 import {
   DND_ITEM_TYPES,
   TreeEntryDragItem,
@@ -134,6 +138,7 @@ const ExplorerTreeRow: React.FC<ExplorerTreeRowProps> = ({
 
   const fileStatusVisual = !entry.dir && chg ? getGitStatusVisual(chg.status) : null;
   const folderStatusVisual = folderStatus ? getGitStatusVisual(folderStatus.status) : null;
+  const extAccent = !entry.dir ? getFileExtensionAccent(childPath) : null;
 
   const targetDirPath = entry.dir ? childPath : getParentDirPath(childPath);
 
@@ -213,8 +218,9 @@ const ExplorerTreeRow: React.FC<ExplorerTreeRowProps> = ({
       ref={attachRef}
       data-tree-path={childPath}
       data-tree-dir={entry.dir ? 'true' : 'false'}
+      data-ext-accent={extAccent?.tone}
       data-drop-active={isValidDropHighlight ? 'true' : undefined}
-      style={{ paddingLeft: 6 + depth * 12 }}
+      style={{ paddingLeft: 4 + depth * 12 }}
       onMouseEnter={
         !entry.dir && onFileHoverStart
           ? (ev) => onFileHoverStart(childPath, ev.currentTarget.getBoundingClientRect())
@@ -229,11 +235,19 @@ const ExplorerTreeRow: React.FC<ExplorerTreeRowProps> = ({
           hasChange: Boolean(chg),
         })
       }
-      className={`group relative w-full flex items-center gap-1 pr-1.5 py-[3px] text-[11.5px] rounded-[var(--radius-sm)] transition-colors ${
+      className={`group relative w-full flex items-center gap-1 pr-1.5 py-[3px] text-[11.5px] rounded-[var(--radius-sm)] border-l-2 transition-colors ${
         isDragging ? 'opacity-40' : 'opacity-100'
       } ${
         isValidDropHighlight
-          ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] ring-1 ring-[var(--accent)]/60'
+          ? 'border-l-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] ring-1 ring-[var(--accent)]/60'
+          : extAccent
+          ? isActiveTab || isQuickLookTarget
+            ? extAccent.activeBorderClass
+            : extAccent.borderClass
+          : 'border-l-transparent'
+      } ${
+        isValidDropHighlight
+          ? ''
           : isActiveTab
           ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
           : isContextTarget
@@ -278,7 +292,13 @@ const ExplorerTreeRow: React.FC<ExplorerTreeRowProps> = ({
             />
           )
         ) : (
-          renderFileIcon(childPath, 'w-3.5 h-3.5 shrink-0')
+          <span
+            className={`inline-flex items-center justify-center w-[18px] h-[18px] rounded-[4px] shrink-0 transition-colors ${
+              extAccent?.iconTintClass ?? ''
+            }`}
+          >
+            {renderFileIcon(childPath, 'w-3 h-3 shrink-0')}
+          </span>
         )}
         <span
           className={`truncate flex-1 min-w-0 ${

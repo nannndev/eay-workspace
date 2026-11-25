@@ -98,6 +98,12 @@ vi.mock('../../hooks/gateway/gatewayQueries', () => ({
       { id: 'gpt-5', owned_by: 'openai', enabled: true },
     ],
   }),
+  useCombos: () => ({
+    data: { fast: ['gpt-5', 'cc/auto'] },
+  }),
+  useAgents: () => ({
+    data: [{ name: 'reviewer', description: 'Code reviewer' }],
+  }),
   useSkills: () => ({
     data: [
       { name: 'frontend-design', description: 'UI craft', prompt: '...', enabled: true },
@@ -257,10 +263,15 @@ describe('ProjectDetailView', () => {
     });
   });
 
-  it('saves per-project defaults into metadata.defaults', async () => {
+  it('saves per-project defaults into metadata.defaults via custom model picker and dropdowns', async () => {
     renderView('/projects/proj_1/defaults');
 
-    fireEvent.change(screen.getByLabelText('Default model'), { target: { value: 'gpt-5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Default model' }));
+    fireEvent.click(await screen.findByRole('button', { name: /gpt-5/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Default reasoning effort' }));
+    fireEvent.click(await screen.findByRole('option', { name: /High/i }));
+
     fireEvent.click(screen.getByRole('button', { name: /Save Defaults/i }));
 
     await waitFor(() => {
@@ -271,6 +282,7 @@ describe('ProjectDetailView', () => {
           metadata: expect.objectContaining({
             defaults: expect.objectContaining({
               model: 'gpt-5',
+              reasoningEffort: 'high',
               mode: 'vibe',
               executionMode: 'ask_writes',
             }),

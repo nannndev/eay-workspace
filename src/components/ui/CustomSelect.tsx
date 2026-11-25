@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, ChevronDown } from 'lucide-react';
 
@@ -24,6 +25,15 @@ interface CustomSelectProps {
   className?: string;
 }
 
+interface MenuCoords {
+  top?: number;
+  bottom?: number;
+  left: number;
+  minWidth: number;
+  maxWidth: number;
+  resolvedDirection: 'up' | 'down';
+}
+
 export const CustomSelect: React.FC<CustomSelectProps> = ({
   id,
   value,
@@ -39,25 +49,94 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
   className = '',
 }) => {
   const [open, setOpen] = useState(false);
+  const [coords, setCoords] = useState<MenuCoords | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const updatePosition = useCallback(() => {
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const vw = window.innerWidth || 1024;
+    const vh = window.innerHeight || 768;
+    const margin = 8;
+    const gap = 6;
+    const estimatedHeight = Math.min(252, Math.max(84, options.length * 42 + 12));
+
+    const spaceBelow = vh - rect.bottom - margin;
+    const spaceAbove = rect.top - margin;
+
+    let resolvedDirection: 'up' | 'down' = direction;
+    if (direction === 'down' && spaceBelow < estimatedHeight && spaceAbove > spaceBelow) {
+      resolvedDirection = 'up';
+    } else if (direction === 'up' && spaceAbove < estimatedHeight && spaceBelow > spaceAbove) {
+      resolvedDirection = 'down';
+    }
+
+    const maxWidth = Math.min(360, Math.max(rect.width, vw - margin * 2));
+    const minWidth = Math.min(maxWidth, Math.max(rect.width, 160));
+
+    let left = align === 'right' ? rect.right - minWidth : rect.left;
+    if (left + minWidth > vw - margin) {
+      left = Math.max(margin, vw - margin - minWidth);
+    }
+    if (left < margin) {
+      left = margin;
+    }
+
+    if (resolvedDirection === 'up') {
+      setCoords({
+        bottom: Math.max(margin, vh - rect.top + gap),
+        left,
+        minWidth,
+        maxWidth,
+        resolvedDirection,
+      });
+    } else {
+      setCoords({
+        top: Math.max(margin, rect.bottom + gap),
+        left,
+        minWidth,
+        maxWidth,
+        resolvedDirection,
+      });
+    }
+  }, [align, direction, options.length]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    updatePosition();
+  }, [open, updatePosition]);
 
   useEffect(() => {
     if (!open) return;
     const onDocMouseDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
+      const target = e.target as Node;
+      if (
+        containerRef.current?.contains(target) ||
+        menuRef.current?.contains(target)
+      ) {
+        return;
       }
+      setOpen(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
+    const onViewportChange = () => updatePosition();
+
     document.addEventListener('mousedown', onDocMouseDown);
     window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onViewportChange);
+    window.addEventListener('scroll', onViewportChange, true);
     return () => {
       document.removeEventListener('mousedown', onDocMouseDown);
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onViewportChange);
+      window.removeEventListener('scroll', onViewportChange, true);
     };
-  }, [open]);
+  }, [open, updatePosition]);
 
   const selectedOption = options.find((o) => o.value === value) || options[0];
 
@@ -84,9 +163,72 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
     }
   };
 
+  const resolvedDirection = coords?.resolvedDirection ?? direction;
+
+  const menuNode = (
+    <AnimatePresence>
+      {open && coords && (
+        <motion.div
+          ref={menuRef}
+          role="listbox"
+          initial={{ opacity: 0, y: resolvedDirection === 'up' ? 4 : -4, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: resolvedDirection === 'up' ? 4 : -4, scale: 0.98 }}
+          transition={{ duration: 0.12 }}
+          style={{
+            position: 'fixed',
+            top: coords.top,
+            bottom: coords.bottom,
+            left: coords.left,
+            minWidth: coords.minWidth,
+            maxWidth: coords.maxWidth,
+          }}
+          className="z-[120] py-1 rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl max-h-64 overflow-y-auto"
+        >
+          {options.map((opt) => {
+            const isSelected = opt.value === value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                onClick={() => {
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+                className={`w-full px-2.5 py-1.5 text-left flex items-center justify-between gap-2.5 text-xs transition-colors cursor-pointer ${
+                  mono ? 'font-mono' : ''
+                } ${
+                  isSelected
+                    ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  {opt.icon}
+                  <div className="min-w-0">
+                    <div className="truncate">{opt.label}</div>
+                    {opt.sublabel && (
+                      <div className="text-[10px] text-[var(--text-muted)] truncate">
+                        {opt.sublabel}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                {isSelected && <Check className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />}
+              </button>
+            );
+          })}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+
   return (
     <div ref={containerRef} className={`relative ${className}`}>
       <button
+        ref={triggerRef}
         id={id}
         type="button"
         disabled={disabled}
@@ -115,56 +257,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
         />
       </button>
 
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            role="listbox"
-            initial={{ opacity: 0, y: direction === 'up' ? 4 : -4, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: direction === 'up' ? 4 : -4, scale: 0.98 }}
-            transition={{ duration: 0.12 }}
-            className={`absolute z-50 min-w-full w-max max-w-xs py-1 rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl max-h-60 overflow-y-auto ${
-              direction === 'up' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
-            } ${align === 'right' ? 'right-0' : 'left-0'}`}
-          >
-            {options.map((opt) => {
-              const isSelected = opt.value === value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  role="option"
-                  aria-selected={isSelected}
-                  onClick={() => {
-                    onChange(opt.value);
-                    setOpen(false);
-                  }}
-                  className={`w-full px-2.5 py-1.5 text-left flex items-center justify-between gap-2.5 text-xs transition-colors cursor-pointer ${
-                    mono ? 'font-mono' : ''
-                  } ${
-                    isSelected
-                      ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
-                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    {opt.icon}
-                    <div className="min-w-0">
-                      <div className="truncate">{opt.label}</div>
-                      {opt.sublabel && (
-                        <div className="text-[10px] text-[var(--text-muted)] truncate">
-                          {opt.sublabel}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  {isSelected && <Check className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />}
-                </button>
-              );
-            })}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {typeof document !== 'undefined' ? createPortal(menuNode, document.body) : menuNode}
     </div>
   );
 };

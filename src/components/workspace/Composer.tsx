@@ -44,7 +44,11 @@ import {
   PromptLibraryPopover,
 } from './ComposerPowerupsPopover';
 import { ComposerSkillsStrip } from './ComposerSkillsStrip';
-import { ComposerModelOption, ComposerModelPicker } from './ComposerModelPicker';
+import {
+  buildModelOptions,
+  ComposerModelOption,
+  ComposerModelPicker,
+} from './ComposerModelPicker';
 import { ComposerContextPopover } from './ComposerContextPopover';
 import { ComposerBarMode, ComposerToolsPopover } from './ComposerToolsPopover';
 import {
@@ -406,40 +410,10 @@ export const Composer: React.FC<ComposerProps> = ({
   };
 
   // Grouped model choices
-  const modelOptions = useMemo<ComposerModelOption[]>(() => {
-    const query = modelSearch.trim().toLowerCase();
-    const autoList: ComposerModelOption[] = [
-      { id: 'auto', group: 'Auto Routing', label: 'auto (Best available provider)' },
-      ...Object.keys(combos).map((c) => ({
-        id: `auto/${c}`,
-        group: 'Combos',
-        label: `auto/${c} (${combos[c].join(' -> ')})`,
-      })),
-    ];
-
-    const agentList = agents.map((a) => ({
-      id: `agent/${a.name}`,
-      group: 'Agents',
-      label: `agent/${a.name}${a.description ? ` — ${a.description}` : ''}`,
-    }));
-
-    const gatewayList = models
-      .filter((m) => m.id !== 'auto' && !m.id.startsWith('auto/'))
-      .map((m) => ({
-        id: m.id,
-        group: m.owned_by || 'Models',
-        label: m.id,
-      }));
-
-    const combined = [...autoList, ...agentList, ...gatewayList];
-    if (!query) return combined;
-    return combined.filter(
-      (item) =>
-        item.id.toLowerCase().includes(query) ||
-        item.label.toLowerCase().includes(query) ||
-        item.group.toLowerCase().includes(query)
-    );
-  }, [models, combos, agents, modelSearch]);
+  const modelOptions = useMemo<ComposerModelOption[]>(
+    () => buildModelOptions(models, combos, agents, modelSearch),
+    [models, combos, agents, modelSearch]
+  );
 
   const handleFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -708,6 +682,10 @@ export const Composer: React.FC<ComposerProps> = ({
                       setModelPickerOpen((v) => !v);
                       setContextMenuOpen(false);
                       setToolsMenuOpen(false);
+                    }}
+                    onClose={() => {
+                      setModelPickerOpen(false);
+                      setModelSearch('');
                     }}
                     onSearchChange={setModelSearch}
                     onSelectModel={(modelId) => {

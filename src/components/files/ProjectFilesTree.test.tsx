@@ -506,6 +506,45 @@ describe('ProjectFilesTree hover quick-look preview', () => {
   });
 });
 
+describe('ProjectFilesTree extension color accents', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('applies subtle color-coded border accents and icon tinting per file extension', () => {
+    const controller = createMockController({
+      dirs: {
+        '': [
+          { name: 'src', dir: true },
+          { name: 'index.ts', dir: false },
+          { name: 'App.tsx', dir: false },
+          { name: 'main.rs', dir: false },
+          { name: 'NOTES', dir: false },
+        ],
+      },
+      expanded: new Set(),
+    });
+
+    render(<ProjectFilesTree controller={controller} />);
+
+    const folderRow = screen.getByTitle('src');
+    const tsRow = screen.getByTitle('index.ts');
+    const tsxRow = screen.getByTitle('App.tsx');
+    const rsRow = screen.getByTitle('main.rs');
+    const unknownRow = screen.getByTitle('NOTES');
+
+    expect(folderRow.getAttribute('data-ext-accent')).toBeNull();
+    expect(tsRow.getAttribute('data-ext-accent')).toBe('green');
+    expect(tsRow.className).toContain('border-l-emerald-500');
+    expect(tsxRow.getAttribute('data-ext-accent')).toBe('blue');
+    expect(tsxRow.className).toContain('border-l-blue-500');
+    expect(rsRow.getAttribute('data-ext-accent')).toBe('orange');
+    expect(rsRow.className).toContain('border-l-orange-500');
+    expect(unknownRow.getAttribute('data-ext-accent')).toBe('neutral');
+    expect(unknownRow.className).toContain('border-l-transparent');
+  });
+});
+
 
 
 
