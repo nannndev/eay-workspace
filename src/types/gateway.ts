@@ -255,6 +255,7 @@ export interface GatewaySessionSummary {
   id: string;
   session: string;
   owner: string;
+  messages?: number;
   message_count?: number;
   messages_count?: number;
   team?: string | null;
@@ -295,9 +296,9 @@ export interface GatewayProjectUsage {
     estimated_cost?: number;
     errors?: number;
   };
-  models?: Array<{ model: string; provider: string; requests?: number; tokens: number; cost: number }>;
-  agents?: Array<{ agent: string; requests: number; tokens: number; cost: number }>;
-  teams?: Array<{ id: string; name: string; requests: number; tokens: number; cost: number }>;
+  models?: Array<{ name?: string; model?: string; provider?: string; requests?: number; tokens: number; cost: number }>;
+  agents?: Array<{ name?: string; agent?: string; requests: number; tokens: number; cost: number }>;
+  teams?: Array<{ id?: string; name: string; requests: number; tokens: number; cost: number }>;
 }
 
 export interface GatewayUsageRow {

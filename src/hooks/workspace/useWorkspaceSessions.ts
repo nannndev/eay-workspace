@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   GatewayConfig,
   GatewaySessionDetail,
@@ -18,15 +18,31 @@ import { buildBranchSession, ForkSessionOptions } from '../../lib/workspace/sess
  */
 export function useWorkspaceSessions(activeSessionId: string | undefined) {
   const [sessions, setSessions] = useState<WorkspaceSession[]>(() => loadSessions());
+  const sessionsRef = useRef(sessions);
+  sessionsRef.current = sessions;
+
+  // Remember the last valid session ID so leaving `/workspace/:id` (e.g. to `/projects/:id`
+  // or `/agents`) does not snap `activeSession` back to `sessions[0]`.
+  const lastValidSessionIdRef = useRef<string | undefined>(activeSessionId);
 
   useEffect(() => {
     saveSessions(sessions);
   }, [sessions]);
 
-  const activeSession = useMemo(
-    () => sessions.find((s) => s.id === activeSessionId) || sessions[0],
-    [sessions, activeSessionId]
-  );
+  const activeSession = useMemo(() => {
+    if (activeSessionId) {
+      const matched = sessions.find((s) => s.id === activeSessionId);
+      if (matched) {
+        lastValidSessionIdRef.current = matched.id;
+        return matched;
+      }
+    }
+    if (lastValidSessionIdRef.current) {
+      const last = sessions.find((s) => s.id === lastValidSessionIdRef.current);
+      if (last) return last;
+    }
+    return sessions[0];
+  }, [sessions, activeSessionId]);
 
   const updateActiveSession = useCallback(
     (updater: (prev: WorkspaceSession) => WorkspaceSession) => {
@@ -127,10 +143,15 @@ export function useWorkspaceSessions(activeSessionId: string | undefined) {
         (firstUser
           ? firstUser.slice(0, 40) + (firstUser.length > 40 ? '...' : '')
           : summary.session || summary.id);
-      const localId = summary.session || summary.id;
+      const existingNow = sessionsRef.current.find(
+        (s) => s.id === summary.session || s.id === summary.id
+      );
+      const localId = existingNow?.id || summary.session || summary.id;
 
       setSessions((prev) => {
-        const existing = prev.find((s) => s.id === summary.session || s.id === summary.id);
+        const existing = prev.find(
+          (s) => s.id === localId || s.id === summary.session || s.id === summary.id
+        );
         if (existing) {
           return prev.map((s) =>
             s.id === existing.id

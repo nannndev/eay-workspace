@@ -492,7 +492,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
                 onSetRenaming={setRenaming}
                 onCommitRename={commitRename}
                 onToggleCollapse={() =>
-                  setCollapsed((c) => ({ ...c, [group.id ?? '']: isActiveGroup ? open : false }))
+                  setCollapsed((c) => ({ ...c, [group.id ?? '']: open }))
                 }
                 onSelectProject={props.onSelectProject}
                 onToggleHideProject={toggleHideProject}

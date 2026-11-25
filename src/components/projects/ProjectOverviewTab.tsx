@@ -244,7 +244,7 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
                       <span>gateway</span>
                       <span>·</span>
                       <span className="tabular-nums">
-                        {gs.message_count ?? gs.messages_count ?? 0} msgs
+                        {gs.messages ?? gs.message_count ?? gs.messages_count ?? 0} msgs
                       </span>
                     </div>
                   </div>

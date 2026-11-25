@@ -34,9 +34,9 @@ export const ProjectUsageTab: React.FC<ProjectUsageTabProps> = ({
   const totalTokens =
     totals?.tokens ?? (totals?.input_tokens || 0) + (totals?.output_tokens || 0);
   const estCost = totals?.estimated_cost ?? totals?.cost ?? 0;
-  const models = usage?.models || [];
-  const agents = usage?.agents || [];
-  const teams = usage?.teams || [];
+  const models = (usage?.models || []).filter((m) => Boolean(m.model || m.name));
+  const agents = (usage?.agents || []).filter((a) => Boolean(a.agent || a.name));
+  const teams = (usage?.teams || []).filter((t) => Boolean(t.name || t.id));
 
   const maxModelTokens = Math.max(1, ...models.map((m) => m.tokens || 0));
 
@@ -151,12 +151,14 @@ export const ProjectUsageTab: React.FC<ProjectUsageTabProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border-subtle)]">
-                    {models.map((row) => {
+                    {models.map((row, idx) => {
+                      const modelName = row.model || row.name || 'unknown';
+                      const providerName = row.provider || '—';
                       const pct = Math.min(100, Math.round(((row.tokens || 0) / maxModelTokens) * 100));
                       return (
-                        <tr key={`${row.provider}:${row.model}`} className="hover:bg-[var(--bg-hover)]/50">
+                        <tr key={`${providerName}:${modelName}:${idx}`} className="hover:bg-[var(--bg-hover)]/50">
                           <td className="px-4 py-2.5">
-                            <div className="font-mono text-[var(--text-primary)]">{row.model}</div>
+                            <div className="font-mono text-[var(--text-primary)]">{modelName}</div>
                             <div className="mt-1 h-1 w-32 rounded-full bg-[var(--bg-elevated)] overflow-hidden">
                               <div
                                 className="h-full bg-[var(--accent)]"
@@ -165,7 +167,7 @@ export const ProjectUsageTab: React.FC<ProjectUsageTabProps> = ({
                             </div>
                           </td>
                           <td className="px-4 py-2.5 font-mono text-[var(--text-muted)]">
-                            {row.provider}
+                            {providerName}
                           </td>
                           <td className="px-4 py-2.5 font-mono tabular-nums text-right text-[var(--text-secondary)]">
                             {formatNumber(row.requests)}
@@ -198,14 +200,17 @@ export const ProjectUsageTab: React.FC<ProjectUsageTabProps> = ({
                   </div>
                 ) : (
                   <div className="divide-y divide-[var(--border-subtle)]">
-                    {agents.map((a) => (
-                      <div key={a.agent} className="px-4 py-2.5 flex items-center justify-between text-xs">
-                        <span className="font-mono text-[var(--text-primary)] truncate">{a.agent}</span>
-                        <span className="font-mono tabular-nums text-[var(--text-muted)]">
-                          {formatNumber(a.requests)} req · {formatNumber(a.tokens)} tok · {formatCost(a.cost)}
-                        </span>
-                      </div>
-                    ))}
+                    {agents.map((a, idx) => {
+                      const agentName = a.agent || a.name || 'agent';
+                      return (
+                        <div key={`${agentName}:${idx}`} className="px-4 py-2.5 flex items-center justify-between text-xs">
+                          <span className="font-mono text-[var(--text-primary)] truncate">{agentName}</span>
+                          <span className="font-mono tabular-nums text-[var(--text-muted)]">
+                            {formatNumber(a.requests)} req · {formatNumber(a.tokens)} tok · {formatCost(a.cost)}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </section>
@@ -220,9 +225,9 @@ export const ProjectUsageTab: React.FC<ProjectUsageTabProps> = ({
                   </div>
                 ) : (
                   <div className="divide-y divide-[var(--border-subtle)]">
-                    {teams.map((t) => (
-                      <div key={t.id} className="px-4 py-2.5 flex items-center justify-between text-xs">
-                        <span className="font-medium text-[var(--text-primary)] truncate">{t.name}</span>
+                    {teams.map((t, idx) => (
+                      <div key={`${t.id || t.name}:${idx}`} className="px-4 py-2.5 flex items-center justify-between text-xs">
+                        <span className="font-medium text-[var(--text-primary)] truncate">{t.name || t.id}</span>
                         <span className="font-mono tabular-nums text-[var(--text-muted)]">
                           {formatNumber(t.requests)} req · {formatNumber(t.tokens)} tok · {formatCost(t.cost)}
                         </span>

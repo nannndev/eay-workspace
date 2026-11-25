@@ -1,43 +1,53 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import {
-  Check,
+  ChevronDown,
+  ChevronUp,
+  ClipboardPaste,
   Copy,
-  CornerDownLeft,
-  Loader2,
   Maximize2,
   Minimize2,
   Plus,
+  RotateCw,
+  Search,
   Sparkles,
-  Terminal,
+  Terminal as TerminalIcon,
   Trash2,
   X,
 } from 'lucide-react';
+import { Terminal, type ITheme } from '@xterm/xterm';
+import { FitAddon } from '@xterm/addon-fit';
+import { WebLinksAddon } from '@xterm/addon-web-links';
+import { SearchAddon } from '@xterm/addon-search';
+import '@xterm/xterm/css/xterm.css';
 import { GatewayConfig } from '../../types/gateway';
-import { execProjectTerminal } from '../../lib/gateway/projects';
-import { renderAnsiText, stripAnsi } from '../../lib/workspace/ansiParser';
+import { cleanBaseUrl } from '../../lib/gateway/http';
 import { useContextMenu } from '../ui/ContextMenuProvider';
 import { useResizablePanel } from '../../hooks/ui/useResizablePanel';
 import { ResizeHandle } from '../ui/ResizeHandle';
 
-interface TerminalEntry {
-  id: string;
-  command: string;
-  cwd: string;
-  stdout: string;
-  stderr: string;
-  exitCode: number;
-  durationMs: number;
-  timedOut: boolean;
-  running?: boolean;
-  error?: string;
-}
+type PaneStatus = 'connecting' | 'open' | 'exited' | 'error';
 
 interface TerminalTab {
   id: string;
   title: string;
-  cwd: string;
-  entries: TerminalEntry[];
-  history: string[];
+  /** Bumped to restart the shell in place. */
+  nonce: number;
+  status: PaneStatus;
+  exitCode?: number | null;
+  error?: string;
+}
+
+interface PaneApi {
+  clear: () => void;
+  focus: () => void;
+  copySelection: () => void;
+  paste: () => void;
+  selectAll: () => void;
+  write: (data: string) => void;
+  getText: () => string;
+  findNext: (q: string) => void;
+  findPrev: (q: string) => void;
+  clearSearch: () => void;
 }
 
 interface IntegratedTerminalDrawerProps {
@@ -51,16 +61,276 @@ interface IntegratedTerminalDrawerProps {
 }
 
 const QUICK_COMMANDS = ['git status', 'ls -la', 'npm test', 'cargo test'];
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
-function makeTab(index: number): TerminalTab {
+let tabSeq = 0;
+function makeTab(): TerminalTab {
+  tabSeq += 1;
+  return { id: `term_${Date.now()}_${tabSeq}`, title: `shell ${tabSeq}`, nonce: 0, status: 'connecting' };
+}
+
+export function buildPtyUrl(config: GatewayConfig, projectId: string, cols: number, rows: number): string {
+  const base = cleanBaseUrl(config.baseUrl).replace(/^http/i, 'ws');
+  const params = new URLSearchParams({ cols: String(cols), rows: String(rows) });
+  if (config.adminToken.trim()) params.set('admin_token', config.adminToken.trim());
+  return `${base}/gateway/projects/${encodeURIComponent(projectId)}/pty?${params}`;
+}
+
+/** xterm theme from the app's CSS tokens so the terminal follows the active theme. */
+function readTheme(): ITheme {
+  const css = getComputedStyle(document.documentElement);
+  const v = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+  const dark = document.documentElement.classList.contains('dark');
+  const ansi = dark
+    ? {
+        black: '#1e1e24', red: '#f87171', green: '#4ade80', yellow: '#facc15', blue: '#60a5fa',
+        magenta: '#c084fc', cyan: '#22d3ee', white: '#d4d4d8', brightBlack: '#71717a',
+        brightRed: '#fca5a5', brightGreen: '#86efac', brightYellow: '#fde047', brightBlue: '#93c5fd',
+        brightMagenta: '#d8b4fe', brightCyan: '#67e8f9', brightWhite: '#fafafa',
+      }
+    : {
+        black: '#27272a', red: '#dc2626', green: '#16a34a', yellow: '#a16207', blue: '#2563eb',
+        magenta: '#9333ea', cyan: '#0891b2', white: '#a1a1aa', brightBlack: '#52525b',
+        brightRed: '#ef4444', brightGreen: '#22c55e', brightYellow: '#ca8a04', brightBlue: '#3b82f6',
+        brightMagenta: '#a855f7', brightCyan: '#06b6d4', brightWhite: '#18181b',
+      };
+  const fg = v('--text-primary', dark ? '#f2f2f5' : '#18181b');
   return {
-    id: `term_${Date.now()}_${index}`,
-    title: `bash ${index}`,
-    cwd: '',
-    entries: [],
-    history: [],
+    ...ansi,
+    background: v('--bg-code', dark ? '#0c0c10' : '#fafafa'),
+    foreground: fg,
+    cursor: fg,
+    cursorAccent: v('--bg-code', dark ? '#0c0c10' : '#fafafa'),
+    selectionBackground: dark ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.18)',
   };
 }
+
+interface PaneProps {
+  config: GatewayConfig;
+  projectId: string;
+  active: boolean;
+  onStatus: (patch: Partial<TerminalTab>) => void;
+  onIdleAfterOutput: () => void;
+  onShortcut: (action: 'find' | 'newTab' | 'closeTab') => void;
+}
+
+const TerminalPane = React.forwardRef<PaneApi, PaneProps>(
+  ({ config, projectId, active, onStatus, onIdleAfterOutput, onShortcut }, ref) => {
+    const hostRef = useRef<HTMLDivElement | null>(null);
+    const termRef = useRef<Terminal | null>(null);
+    const fitRef = useRef<FitAddon | null>(null);
+    const searchRef = useRef<SearchAddon | null>(null);
+    const wsRef = useRef<WebSocket | null>(null);
+    // Latest callbacks without re-running the connect effect.
+    const cb = useRef({ onStatus, onIdleAfterOutput, onShortcut });
+    cb.current = { onStatus, onIdleAfterOutput, onShortcut };
+
+    const send = (data: string) => {
+      const ws = wsRef.current;
+      if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'input', data }));
+    };
+
+    useImperativeHandle(ref, () => ({
+      clear: () => termRef.current?.clear(),
+      focus: () => termRef.current?.focus(),
+      copySelection: () => {
+        const sel = termRef.current?.getSelection();
+        if (sel) void navigator.clipboard?.writeText(sel).catch(() => {});
+      },
+      paste: () => {
+        void navigator.clipboard
+          ?.readText()
+          .then((t) => t && termRef.current?.paste(t))
+          .catch(() => {});
+      },
+      selectAll: () => termRef.current?.selectAll(),
+      write: (data: string) => send(data),
+      getText: () => {
+        const term = termRef.current;
+        if (!term) return '';
+        const sel = term.getSelection();
+        if (sel) return sel;
+        const buf = term.buffer.active;
+        const lines: string[] = [];
+        const end = buf.baseY + buf.cursorY;
+        for (let i = Math.max(0, end - 200); i <= end; i++) {
+          lines.push(buf.getLine(i)?.translateToString(true) ?? '');
+        }
+        return lines.join('\n').trim();
+      },
+      findNext: (q) => void searchRef.current?.findNext(q, { incremental: true }),
+      findPrev: (q) => void searchRef.current?.findPrevious(q),
+      clearSearch: () => searchRef.current?.clearDecorations(),
+    }));
+
+    useEffect(() => {
+      const host = hostRef.current;
+      if (!host) return;
+      const css = getComputedStyle(document.documentElement);
+      const term = new Terminal({
+        cursorBlink: true,
+        fontFamily: css.getPropertyValue('--font-mono').trim() || 'ui-monospace, monospace',
+        fontSize: 12.5,
+        lineHeight: 1.25,
+        scrollback: 10000,
+        allowProposedApi: true,
+        macOptionIsMeta: true,
+        theme: readTheme(),
+      });
+      const fit = new FitAddon();
+      const search = new SearchAddon();
+      term.loadAddon(fit);
+      term.loadAddon(search);
+      term.loadAddon(new WebLinksAddon((_e, uri) => window.open(uri, '_blank', 'noopener')));
+      term.open(host);
+      termRef.current = term;
+      fitRef.current = fit;
+      searchRef.current = search;
+      try {
+        fit.fit();
+      } catch {
+        /* host not laid out yet */
+      }
+
+      // Copy/paste and app shortcuts that a browser terminal must handle itself.
+      term.attachCustomKeyEventHandler((e) => {
+        if (e.type !== 'keydown') return true;
+        const mod = isMac ? e.metaKey : e.ctrlKey && e.shiftKey;
+        const key = e.key.toLowerCase();
+        if (mod && key === 'c' && term.hasSelection()) {
+          void navigator.clipboard?.writeText(term.getSelection()).catch(() => {});
+          term.clearSelection();
+          return false;
+        }
+        if (mod && key === 'v') return true; // let the browser fire a paste event
+        if (mod && key === 'f') {
+          e.preventDefault();
+          cb.current.onShortcut('find');
+          return false;
+        }
+        if (isMac && e.metaKey && key === 'k') {
+          term.clear();
+          return false;
+        }
+        if (isMac && e.metaKey && key === 't') {
+          e.preventDefault();
+          cb.current.onShortcut('newTab');
+          return false;
+        }
+        if (isMac && e.metaKey && key === 'w') {
+          e.preventDefault();
+          cb.current.onShortcut('closeTab');
+          return false;
+        }
+        return true;
+      });
+
+      cb.current.onStatus({ status: 'connecting', error: undefined, exitCode: undefined });
+      term.writeln('\x1b[2mConnecting to project shell…\x1b[0m');
+      const ws = new WebSocket(buildPtyUrl(config, projectId, term.cols, term.rows));
+      ws.binaryType = 'arraybuffer';
+      wsRef.current = ws;
+      let opened = false;
+      let idleTimer: number | undefined;
+
+      ws.onopen = () => {
+        opened = true;
+        term.reset();
+        cb.current.onStatus({ status: 'open' });
+        ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
+      };
+      ws.onmessage = (ev) => {
+        if (typeof ev.data === 'string') {
+          try {
+            const msg = JSON.parse(ev.data);
+            if (msg.type === 'exit') {
+              term.writeln(`\r\n\x1b[2m[process exited${msg.code != null ? ` with code ${msg.code}` : ''}]\x1b[0m`);
+              cb.current.onStatus({ status: 'exited', exitCode: msg.code });
+            }
+          } catch {
+            term.write(ev.data);
+          }
+          return;
+        }
+        term.write(new Uint8Array(ev.data as ArrayBuffer));
+        // No command boundaries in a PTY: refresh the file tree once output settles.
+        window.clearTimeout(idleTimer);
+        idleTimer = window.setTimeout(() => cb.current.onIdleAfterOutput(), 1200);
+      };
+      ws.onerror = () => {
+        if (!opened) {
+          const msg = 'Could not open a shell. Is eay-gateway running and up to date (needs /pty support)?';
+          term.writeln(`\r\n\x1b[31m${msg}\x1b[0m`);
+          cb.current.onStatus({ status: 'error', error: msg });
+        }
+      };
+      ws.onclose = () => {
+        if (opened) cb.current.onStatus({ status: 'exited' });
+      };
+
+      const dataSub = term.onData(send);
+      const titleSub = term.onTitleChange((t) => t && cb.current.onStatus({ title: t.slice(0, 40) }));
+
+      const ro = new ResizeObserver(() => {
+        if (!host.offsetWidth || !host.offsetHeight) return; // hidden tab
+        try {
+          fit.fit();
+        } catch {
+          return;
+        }
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
+        }
+      });
+      ro.observe(host);
+
+      // Follow app theme switches (class / data-theme / inline token changes on <html>).
+      const mo = new MutationObserver(() => {
+        term.options.theme = readTheme();
+      });
+      mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+
+      return () => {
+        window.clearTimeout(idleTimer);
+        ro.disconnect();
+        mo.disconnect();
+        dataSub.dispose();
+        titleSub.dispose();
+        ws.onclose = null;
+        ws.close();
+        term.dispose();
+        termRef.current = null;
+        wsRef.current = null;
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [config.baseUrl, config.adminToken, projectId]);
+
+    useEffect(() => {
+      if (!active) return;
+      requestAnimationFrame(() => {
+        try {
+          fitRef.current?.fit();
+        } catch {
+          /* ignore */
+        }
+        termRef.current?.focus();
+      });
+    }, [active]);
+
+    return (
+      <div
+        className={`absolute inset-0 px-2 pt-1.5 pb-0.5 ${active ? '' : 'invisible pointer-events-none'}`}
+        aria-hidden={!active}
+      >
+        <div ref={hostRef} className="h-full w-full" />
+      </div>
+    );
+  }
+);
+TerminalPane.displayName = 'TerminalPane';
+
+const iconBtn =
+  'p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-40 disabled:cursor-default';
 
 export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> = ({
   config,
@@ -71,47 +341,34 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
   onSendToChat,
   onCommandComplete,
 }) => {
-  const [tabs, setTabs] = useState<TerminalTab[]>(() => [makeTab(1)]);
+  const [tabs, setTabs] = useState<TerminalTab[]>(() => [makeTab()]);
   const [activeTabId, setActiveTabId] = useState<string>(() => tabs[0].id);
-  const [input, setInput] = useState('');
-  const [historyIdx, setHistoryIdx] = useState<number>(-1);
   const [expanded, setExpanded] = useState(false);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const paneRefs = useRef(new Map<string, PaneApi>());
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const { openContextMenu } = useContextMenu();
   const termResize = useResizablePanel({
     storageKey: 'terminal',
-    defaultSize: 260,
+    defaultSize: 280,
     min: 140,
-    max: 600,
+    max: 700,
     edge: 'top',
   });
 
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
-
   const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
-  const isRunning = activeTab.entries.some((e) => e.running);
+  const activePane = () => paneRefs.current.get(activeTab.id);
   const canRun = Boolean(projectId && hasGatewayRoot);
 
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, [activeTabId]);
-
-  useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
-  }, [activeTab.entries.length, isRunning]);
-
-  const updateTab = (tabId: string, updater: (t: TerminalTab) => TerminalTab) => {
-    setTabs((prev) => prev.map((t) => (t.id === tabId ? updater(t) : t)));
-  };
+  const patchTab = useCallback((id: string, patch: Partial<TerminalTab>) => {
+    setTabs((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+  }, []);
 
   const handleAddTab = () => {
-    const next = makeTab(tabs.length + 1);
+    const next = makeTab();
     setTabs((prev) => [...prev, next]);
     setActiveTabId(next.id);
-    setHistoryIdx(-1);
   };
 
   const handleCloseTab = (tabId: string) => {
@@ -119,221 +376,93 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
       onClose();
       return;
     }
+    const idx = tabs.findIndex((t) => t.id === tabId);
     const next = tabs.filter((t) => t.id !== tabId);
     setTabs(next);
-    if (activeTabId === tabId) {
-      setActiveTabId(next[next.length - 1].id);
-    }
+    if (activeTabId === tabId) setActiveTabId(next[Math.max(0, idx - 1)].id);
   };
 
-  const handleClear = () => {
-    updateTab(activeTab.id, (t) => ({ ...t, entries: [] }));
+  const restartTab = (tabId: string) => {
+    setTabs((prev) => prev.map((t) => (t.id === tabId ? { ...t, nonce: t.nonce + 1, status: 'connecting' } : t)));
   };
 
-  const runCommand = async (rawCmd: string) => {
-    const cmd = rawCmd.trim();
-    if (!cmd) return;
-    if (cmd === 'clear' || cmd === 'cls') {
-      handleClear();
-      setInput('');
-      setHistoryIdx(-1);
-      return;
-    }
-    if (!projectId || !canRun) return;
-
-    const tabId = activeTab.id;
-    const currentCwd = activeTab.cwd;
-    const entryId = `cmd_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-
-    setInput('');
-    setHistoryIdx(-1);
-    updateTab(tabId, (t) => ({
-      ...t,
-      history: t.history[t.history.length - 1] === cmd ? t.history : [...t.history.slice(-49), cmd],
-      entries: [
-        ...t.entries,
-        {
-          id: entryId,
-          command: cmd,
-          cwd: currentCwd,
-          stdout: '',
-          stderr: '',
-          exitCode: 0,
-          durationMs: 0,
-          timedOut: false,
-          running: true,
-        },
-      ],
-    }));
-
-    try {
-      const res = await execProjectTerminal(config, projectId, {
-        command: cmd,
-        cwd: currentCwd || undefined,
-      });
-      updateTab(tabId, (t) => ({
-        ...t,
-        cwd: typeof res.cwd === 'string' ? res.cwd : t.cwd,
-        entries: t.entries.map((e) =>
-          e.id === entryId
-            ? {
-                ...e,
-                cwd: res.cwd ?? e.cwd,
-                stdout: res.stdout || '',
-                stderr: res.stderr || '',
-                exitCode: res.exit_code,
-                durationMs: res.duration_ms,
-                timedOut: res.timed_out,
-                running: false,
-              }
-            : e
-        ),
-      }));
-      onCommandComplete?.();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Terminal execution failed';
-      updateTab(tabId, (t) => ({
-        ...t,
-        entries: t.entries.map((e) =>
-          e.id === entryId
-            ? {
-                ...e,
-                stderr: msg,
-                exitCode: 1,
-                running: false,
-                error: msg,
-              }
-            : e
-        ),
-      }));
-    } finally {
-      requestAnimationFrame(() => inputRef.current?.focus());
-    }
+  const openSearch = () => {
+    setSearchOpen(true);
+    requestAnimationFrame(() => searchInputRef.current?.select());
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      if (!isRunning) void runCommand(input);
-      return;
-    }
-    if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      const hist = activeTab.history;
-      if (hist.length === 0) return;
-      const nextIdx = historyIdx === -1 ? hist.length - 1 : Math.max(0, historyIdx - 1);
-      setHistoryIdx(nextIdx);
-      setInput(hist[nextIdx]);
-      return;
-    }
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      const hist = activeTab.history;
-      if (historyIdx === -1) return;
-      if (historyIdx >= hist.length - 1) {
-        setHistoryIdx(-1);
-        setInput('');
-      } else {
-        const nextIdx = historyIdx + 1;
-        setHistoryIdx(nextIdx);
-        setInput(hist[nextIdx]);
-      }
-      return;
-    }
-    if (e.ctrlKey && e.key.toLowerCase() === 'l') {
-      e.preventDefault();
-      handleClear();
-    }
+  const closeSearch = () => {
+    setSearchOpen(false);
+    activePane()?.clearSearch();
+    activePane()?.focus();
   };
 
-  const handleCopyEntry = (entry: TerminalEntry) => {
-    const plain = [
-      `$ ${entry.command}`,
-      entry.stdout ? stripAnsi(entry.stdout) : '',
-      entry.stderr ? stripAnsi(entry.stderr) : '',
-    ]
-      .filter(Boolean)
-      .join('\n');
-    void navigator.clipboard?.writeText(plain).catch(() => {});
-    setCopiedId(entry.id);
-    setTimeout(() => setCopiedId((prev) => (prev === entry.id ? null : prev)), 1500);
+  const runQuick = (cmd: string) => {
+    activePane()?.write(`${cmd}\r`);
+    activePane()?.focus();
   };
 
-  const handleSendEntryToChat = (entry: TerminalEntry, isError: boolean) => {
-    const out = [
-      entry.stdout ? stripAnsi(entry.stdout).trim() : '',
-      entry.stderr ? stripAnsi(entry.stderr).trim() : '',
-    ]
-      .filter(Boolean)
-      .join('\n');
-    const trimmedOut = out.length > 6000 ? `${out.slice(0, 6000)}\n… (truncated)` : out;
-    const prefix = isError
-      ? `Command \`${entry.command}\` failed with exit code ${entry.exitCode}. Please diagnose and fix this error:`
-      : `Here is the terminal output from \`${entry.command}\`:`;
-    onSendToChat(`${prefix}\n\n\`\`\`\n${trimmedOut || '(no output)'}\n\`\`\``);
+  const sendToChat = () => {
+    const text = activePane()?.getText() || '';
+    const trimmed = text.length > 6000 ? `… (truncated)\n${text.slice(-6000)}` : text;
+    onSendToChat(`Here is output from my project terminal:\n\n\`\`\`\n${trimmed || '(no output)'}\n\`\`\``);
+  };
+
+  const handleShortcut = (action: 'find' | 'newTab' | 'closeTab') => {
+    if (action === 'find') openSearch();
+    else if (action === 'newTab') handleAddTab();
+    else handleCloseTab(activeTab.id);
   };
 
   const handleTerminalContextMenu = (e: React.MouseEvent) => {
-    const lastEntry = activeTab.entries[activeTab.entries.length - 1];
+    const ic = 'w-3.5 h-3.5 text-[var(--text-muted)]';
+    const mod = isMac ? '⌘' : 'Ctrl+Shift+';
     openContextMenu(e, {
-      title: 'Integrated Terminal',
-      subtitle: `${activeTab.title} · ${promptLabel}`,
+      title: 'Terminal',
+      subtitle: `${activeTab.title} · ${projectName || 'project'}`,
       items: [
+        { id: 'term_copy', label: 'Copy', shortcut: `${mod}C`, icon: <Copy className={ic} />, onSelect: () => activePane()?.copySelection() },
+        { id: 'term_paste', label: 'Paste', shortcut: `${mod}V`, icon: <ClipboardPaste className={ic} />, onSelect: () => activePane()?.paste() },
+        { id: 'term_select_all', label: 'Select All', onSelect: () => activePane()?.selectAll() },
+        { id: 'term_find', label: 'Find…', shortcut: `${mod}F`, icon: <Search className={ic} />, onSelect: openSearch },
+        { type: 'separator', id: 'sep_term_1' },
         {
-          id: 'term_new_tab',
-          label: 'New Terminal Tab',
-          icon: <Plus className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
-          onSelect: handleAddTab,
+          id: 'term_send',
+          label: 'Send Selection / Output to Chat',
+          icon: <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" />,
+          onSelect: sendToChat,
         },
-        {
-          id: 'term_clear',
-          label: 'Clear Output',
-          shortcut: 'Ctrl+L',
-          icon: <Trash2 className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
-          onSelect: handleClear,
-        },
-        ...(lastEntry && !lastEntry.running
-          ? [
-              { type: 'separator' as const, id: 'sep_term_chat' },
-              {
-                id: 'term_send_last',
-                label:
-                  lastEntry.exitCode !== 0
-                    ? 'Ask Agent to Fix Last Error'
-                    : 'Send Last Output to Chat',
-                icon: <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" />,
-                onSelect: () => handleSendEntryToChat(lastEntry, lastEntry.exitCode !== 0),
-              },
-            ]
-          : []),
-        { type: 'separator', id: 'sep_term_layout' },
+        { type: 'separator', id: 'sep_term_2' },
+        { id: 'term_new_tab', label: 'New Terminal', shortcut: isMac ? '⌘T' : undefined, icon: <Plus className={ic} />, onSelect: handleAddTab },
+        { id: 'term_clear', label: 'Clear', shortcut: isMac ? '⌘K' : 'Ctrl+L', icon: <Trash2 className={ic} />, onSelect: () => activePane()?.clear() },
+        { id: 'term_restart', label: 'Restart Shell', icon: <RotateCw className={ic} />, onSelect: () => restartTab(activeTab.id) },
         {
           id: 'term_expand',
-          label: expanded ? 'Restore Height' : 'Expand Terminal',
-          icon: expanded ? (
-            <Minimize2 className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-          ) : (
-            <Maximize2 className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-          ),
+          label: expanded ? 'Restore Height' : 'Maximize Terminal',
+          icon: expanded ? <Minimize2 className={ic} /> : <Maximize2 className={ic} />,
           onSelect: () => setExpanded((v) => !v),
         },
-        {
-          id: 'term_close',
-          label: 'Close Terminal',
-          shortcut: 'Ctrl+`',
-          icon: <X className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
-          onSelect: onClose,
-        },
+        { id: 'term_close', label: 'Close Terminal', shortcut: 'Ctrl+`', icon: <X className={ic} />, onSelect: onClose },
       ],
     });
   };
 
-  const promptLabel = `${projectName || 'project'}${activeTab.cwd ? `/${activeTab.cwd}` : ''}`;
+  const statusDot = (t: TerminalTab) =>
+    t.status === 'open'
+      ? 'bg-emerald-500'
+      : t.status === 'connecting'
+      ? 'bg-amber-500 animate-pulse'
+      : t.status === 'error'
+      ? 'bg-red-500'
+      : 'bg-[var(--text-muted)]';
 
   return (
     <div
-      onContextMenu={handleTerminalContextMenu}
-      style={{ height: expanded ? Math.max(440, termResize.size) : termResize.size }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        handleTerminalContextMenu(e);
+      }}
+      style={{ height: expanded ? Math.max(480, termResize.size) : termResize.size }}
       className={`shrink-0 border-t border-[var(--border-strong)] bg-[var(--bg-code)] text-[var(--text-primary)] flex flex-col ${
         termResize.isDragging ? '' : 'transition-[height] duration-150'
       }`}
@@ -351,11 +480,12 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
         }}
         label="Drag to resize terminal (double-click to reset)"
       />
-      {/* Header bar with tabs & actions */}
+
+      {/* Header: tabs + actions */}
       <div className="shrink-0 h-8 px-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between gap-2 select-none">
-        <div className="flex items-center gap-1 min-w-0 overflow-x-auto">
-          <span className="inline-flex items-center gap-1.5 px-1.5 text-[11px] font-mono font-semibold text-[var(--text-primary)] shrink-0">
-            <Terminal className="w-3.5 h-3.5 text-[var(--accent)]" />
+        <div role="tablist" className="flex items-center gap-1 min-w-0 overflow-x-auto">
+          <span className="inline-flex items-center gap-1.5 px-1.5 text-[11px] font-mono font-semibold shrink-0">
+            <TerminalIcon className="w-3.5 h-3.5 text-[var(--accent)]" />
             Terminal
           </span>
           <span className="h-3.5 w-px bg-[var(--border-subtle)] mx-0.5 shrink-0" />
@@ -364,52 +494,52 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
             return (
               <div
                 key={tab.id}
-                className={`group h-6 pl-2 pr-1 rounded-[var(--radius-sm)] text-[11px] font-mono inline-flex items-center gap-1 shrink-0 transition-colors ${
+                onAuxClick={(e) => e.button === 1 && handleCloseTab(tab.id)}
+                className={`group h-6 pl-2 pr-1 rounded-[var(--radius-sm)] text-[11px] font-mono inline-flex items-center gap-1.5 shrink-0 transition-colors ${
                   active
                     ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)]'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] border border-transparent'
                 }`}
               >
+                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusDot(tab)}`} title={tab.status} />
                 <button
                   type="button"
-                  onClick={() => {
-                    setActiveTabId(tab.id);
-                    setHistoryIdx(-1);
-                  }}
-                  className="truncate max-w-[110px] cursor-pointer"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTabId(tab.id)}
+                  className="truncate max-w-[140px] cursor-pointer"
+                  title={tab.title}
                 >
                   {tab.title}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleCloseTab(tab.id)}
-                  title="Close terminal tab"
-                  className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                  aria-label={`Close ${tab.title}`}
+                  title="Close terminal"
+                  className={`p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer ${
+                    active ? '' : 'opacity-0 group-hover:opacity-100'
+                  }`}
                 >
                   <X className="w-2.5 h-2.5" />
                 </button>
               </div>
             );
           })}
-          <button
-            type="button"
-            onClick={handleAddTab}
-            title="New terminal tab"
-            className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] shrink-0 cursor-pointer"
-          >
+          <button type="button" onClick={handleAddTab} title={`New terminal${isMac ? ' (⌘T)' : ''}`} aria-label="New terminal" className={`${iconBtn} shrink-0`}>
             <Plus className="w-3 h-3" />
           </button>
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
           {canRun && (
-            <div className="hidden md:flex items-center gap-1 mr-1">
+            <div className="hidden lg:flex items-center gap-1 mr-1">
               {QUICK_COMMANDS.map((q) => (
                 <button
                   key={q}
                   type="button"
-                  disabled={isRunning}
-                  onClick={() => void runCommand(q)}
+                  disabled={activeTab.status !== 'open'}
+                  onClick={() => runQuick(q)}
                   className="px-1.5 py-0.5 rounded-[var(--radius-sm)] text-[10px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-hover)] border border-[var(--border-subtle)] disabled:opacity-40 transition-colors cursor-pointer"
                 >
                   {q}
@@ -417,165 +547,112 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
               ))}
             </div>
           )}
-          <button
-            type="button"
-            onClick={handleClear}
-            title="Clear terminal (Ctrl+L)"
-            className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
-          >
+          <button type="button" onClick={sendToChat} disabled={!canRun} title="Send selection (or recent output) to chat" aria-label="Send to chat" className={iconBtn}>
+            <Sparkles className="w-3 h-3" />
+          </button>
+          <button type="button" onClick={openSearch} disabled={!canRun} title={`Find (${isMac ? '⌘F' : 'Ctrl+Shift+F'})`} aria-label="Find" className={iconBtn}>
+            <Search className="w-3 h-3" />
+          </button>
+          <button type="button" onClick={() => activePane()?.clear()} disabled={!canRun} title="Clear" aria-label="Clear terminal" className={iconBtn}>
             <Trash2 className="w-3 h-3" />
+          </button>
+          <button type="button" onClick={() => restartTab(activeTab.id)} disabled={!canRun} title="Restart shell" aria-label="Restart shell" className={iconBtn}>
+            <RotateCw className="w-3 h-3" />
           </button>
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
-            title={expanded ? 'Restore height' : 'Expand terminal'}
-            className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+            title={expanded ? 'Restore height' : 'Maximize'}
+            aria-label={expanded ? 'Restore height' : 'Maximize terminal'}
+            className={iconBtn}
           >
             {expanded ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
           </button>
-          <button
-            type="button"
-            onClick={onClose}
-            title="Close terminal (Ctrl+`)"
-            className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
-          >
+          <button type="button" onClick={onClose} title="Close terminal (Ctrl+`)" aria-label="Close terminal" className={iconBtn}>
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
 
-      {/* Output area */}
-      <div
-        ref={scrollRef}
-        onClick={() => inputRef.current?.focus()}
-        className="flex-1 overflow-y-auto px-3 py-2 font-mono text-[11.5px] leading-relaxed space-y-2.5 cursor-text"
-      >
+      {/* Terminal body */}
+      <div className="relative flex-1 min-h-0">
         {!canRun ? (
-          <div className="text-[var(--text-secondary)] text-[11px] py-2">
-            Attach a project folder in <span className="text-[var(--text-primary)] font-semibold">eay-gateway</span> to run interactive shell commands scoped to this project.
-          </div>
-        ) : activeTab.entries.length === 0 ? (
-          <div className="text-[var(--text-muted)] text-[11px]">
-            Interactive project shell scoped to <span className="text-[var(--text-primary)]">{promptLabel}</span>. Type a command and press Enter (supports <code className="text-[var(--text-primary)]">cd</code>, <code className="text-[var(--text-primary)]">↑/↓</code> history, <code className="text-[var(--text-primary)]">Ctrl+L</code> clear).
+          <div className="p-3 font-mono text-[11px] text-[var(--text-secondary)]">
+            Attach a project folder in <span className="text-[var(--text-primary)] font-semibold">eay-gateway</span> to open a shell scoped to this project.
           </div>
         ) : (
-          activeTab.entries.map((entry) => {
-            const failed = !entry.running && entry.exitCode !== 0;
-            return (
-              <div key={entry.id} className="group space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="text-emerald-500 dark:text-emerald-400 shrink-0">➜</span>
-                    <span className="text-[var(--accent)] shrink-0 truncate max-w-[200px]">
-                      {projectName || 'project'}
-                      {entry.cwd ? `/${entry.cwd}` : ''}
-                    </span>
-                    <span className="text-[var(--text-primary)] break-all">{entry.command}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {entry.running ? (
-                      <span className="inline-flex items-center gap-1 text-[10px] text-amber-500">
-                        <Loader2 className="w-3 h-3 animate-spin" />
-                        running
-                      </span>
-                    ) : (
-                      <>
-                        <span
-                          className={`px-1.5 py-0.5 rounded text-[9.5px] tabular-nums ${
-                            failed
-                              ? 'bg-red-500/15 text-red-500 dark:text-red-400 border border-red-500/30'
-                              : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
-                          }`}
-                        >
-                          {entry.timedOut ? 'timeout' : `exit ${entry.exitCode}`} · {entry.durationMs}ms
-                        </span>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleCopyEntry(entry);
-                          }}
-                          title="Copy output"
-                          className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                        >
-                          {copiedId === entry.id ? (
-                            <Check className="w-3 h-3 text-emerald-500" />
-                          ) : (
-                            <Copy className="w-3 h-3" />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleSendEntryToChat(entry, failed);
-                          }}
-                          title={failed ? 'Send error to chat so the agent can fix it' : 'Send output to chat'}
-                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-sans transition-colors cursor-pointer ${
-                            failed
-                              ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 hover:bg-amber-500/30 border border-amber-500/30'
-                              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] opacity-0 group-hover:opacity-100'
-                          }`}
-                        >
-                          <Sparkles className="w-2.5 h-2.5" />
-                          {failed ? 'Ask Agent to Fix' : 'To Chat'}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {entry.stdout && (
-                  <pre className="whitespace-pre-wrap break-words text-[var(--text-primary)] pl-4 m-0">
-                    {renderAnsiText(entry.stdout)}
-                  </pre>
-                )}
-                {entry.stderr && (
-                  <pre className="whitespace-pre-wrap break-words text-red-500 dark:text-red-300/95 pl-4 m-0">
-                    {renderAnsiText(entry.stderr)}
-                  </pre>
-                )}
-              </div>
-            );
-          })
+          tabs.map((tab) => (
+            <TerminalPane
+              key={`${tab.id}_${tab.nonce}`}
+              ref={(api) => {
+                if (api) paneRefs.current.set(tab.id, api);
+                else paneRefs.current.delete(tab.id);
+              }}
+              config={config}
+              projectId={projectId!}
+              active={tab.id === activeTab.id}
+              onStatus={(patch) => patchTab(tab.id, patch)}
+              onIdleAfterOutput={() => onCommandComplete?.()}
+              onShortcut={handleShortcut}
+            />
+          ))
         )}
-      </div>
 
-      {/* Prompt Input Bar */}
-      <div className="shrink-0 px-3 py-1.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center gap-2 font-mono text-[12px]">
-        <span className="text-emerald-500 dark:text-emerald-400 shrink-0">➜</span>
-        <span className="text-[var(--accent)] shrink-0 truncate max-w-[180px] text-[11px]">
-          {promptLabel}
-        </span>
-        <span className="text-[var(--text-muted)] shrink-0">$</span>
-        <input
-          ref={inputRef}
-          type="text"
-          value={input}
-          disabled={!canRun || isRunning}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder={
-            !canRun
-              ? 'Connect a project with a folder to run commands…'
-              : isRunning
-              ? 'Running command…'
-              : 'Type a command (e.g. git status, npm test, ls -la)…'
-          }
-          className="flex-1 bg-transparent text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none disabled:opacity-50"
-          autoComplete="off"
-          spellCheck={false}
-        />
-        <button
-          type="button"
-          disabled={!canRun || isRunning || !input.trim()}
-          onClick={() => void runCommand(input)}
-          title="Run command (Enter)"
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--border-subtle)] text-[var(--text-primary)] text-[10.5px] disabled:opacity-40 transition-colors cursor-pointer"
-        >
-          {isRunning ? <Loader2 className="w-3 h-3 animate-spin" /> : <CornerDownLeft className="w-3 h-3" />}
-          Run
-        </button>
+        {canRun && searchOpen && (
+          <div className="absolute top-1.5 right-3 z-10 flex items-center gap-1 px-1.5 py-1 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] shadow-lg">
+            <Search className="w-3 h-3 text-[var(--text-muted)]" />
+            <input
+              ref={searchInputRef}
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                if (e.target.value) activePane()?.findNext(e.target.value);
+                else activePane()?.clearSearch();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  if (e.shiftKey) activePane()?.findPrev(query);
+                  else activePane()?.findNext(query);
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  closeSearch();
+                }
+              }}
+              placeholder="Find"
+              aria-label="Find in terminal"
+              className="w-40 bg-transparent font-mono text-[11px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+              spellCheck={false}
+            />
+            <button type="button" onClick={() => activePane()?.findPrev(query)} title="Previous (Shift+Enter)" aria-label="Previous match" className={iconBtn}>
+              <ChevronUp className="w-3 h-3" />
+            </button>
+            <button type="button" onClick={() => activePane()?.findNext(query)} title="Next (Enter)" aria-label="Next match" className={iconBtn}>
+              <ChevronDown className="w-3 h-3" />
+            </button>
+            <button type="button" onClick={closeSearch} title="Close (Esc)" aria-label="Close find" className={iconBtn}>
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+
+        {canRun && (activeTab.status === 'exited' || activeTab.status === 'error') && (
+          <div className="absolute bottom-2 right-3 z-10 flex items-center gap-2 px-2 py-1 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] shadow-lg font-mono text-[10.5px]">
+            <span className={activeTab.status === 'error' ? 'text-red-500' : 'text-[var(--text-secondary)]'}>
+              {activeTab.status === 'error'
+                ? 'Connection failed'
+                : `Shell exited${activeTab.exitCode != null ? ` (${activeTab.exitCode})` : ''}`}
+            </span>
+            <button
+              type="button"
+              onClick={() => restartTab(activeTab.id)}
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--bg-hover)] hover:text-[var(--text-primary)] text-[var(--text-secondary)] cursor-pointer"
+            >
+              <RotateCw className="w-2.5 h-2.5" />
+              Restart
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

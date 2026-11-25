@@ -167,10 +167,17 @@ export default function App() {
 
   const routeProjectId = projectRouteMatch?.params.projectId ?? null;
   useEffect(() => {
-    if (routeProjectId && routeProjectId !== activeProjectId) {
+    if (routeProjectId) {
       setActiveProjectId(routeProjectId);
     }
-  }, [routeProjectId, activeProjectId]);
+  }, [routeProjectId]);
+
+  const matchedSessionId = sessionMatch?.params.sessionId;
+  useEffect(() => {
+    if (matchedSessionId && activeSession.id === matchedSessionId) {
+      setActiveProjectId(activeSession.projectId ?? null);
+    }
+  }, [matchedSessionId, activeSession.id, activeSession.projectId]);
 
   const activeProject = projects.find((p) => p.id === (routeProjectId || activeProjectId)) || null;
   const openProjectPage = useCallback(
@@ -297,11 +304,11 @@ export default function App() {
     (projectId: string | null) => {
       setActiveProjectId(projectId);
       setProjectChangesCount(0);
-      if (activeSession && activeSession.messages.length === 0) {
+      if (navSection === 'workspace' && activeSession && activeSession.messages.length === 0) {
         updateActiveSession((prev) => ({ ...prev, projectId }));
       }
     },
-    [activeSession, updateActiveSession]
+    [navSection, activeSession, updateActiveSession]
   );
 
   const openFileInCanvas = useCallback(
@@ -339,7 +346,10 @@ export default function App() {
 
   const openGatewaySession = async (summary: GatewaySessionSummary) => {
     const id = await ws.importGatewaySession(config, summary);
-    if (id) openSession(id);
+    if (id) {
+      setActiveProjectId(summary.project ?? null);
+      openSession(id);
+    }
   };
 
   const selectSession = openSession;
@@ -514,7 +524,7 @@ export default function App() {
                   transition={{ duration: viewDuration, ease: [0.16, 1, 0.3, 1] }}
                   className="flex-1 flex flex-col min-h-0 overflow-hidden"
                 >
-                  <Routes>
+                  <Routes location={location}>
                     <Route path="/" element={<Navigate to={`/workspace/${activeSession.id}`} replace />} />
                     <Route
                       path="/workspace/:sessionId?"

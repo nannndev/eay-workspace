@@ -179,10 +179,6 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
     <motion.div
       layout="position"
       transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-      draggable={isDraggable}
-      onDragStart={() => {
-        if (group.project) onDragStartProject(group.project.id);
-      }}
       onDragOver={(e) => {
         if (group.project && draggingProjectId) {
           e.preventDefault();
@@ -198,7 +194,6 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
         e.preventDefault();
         if (group.project) onDropProject(group.project.id);
       }}
-      onDragEnd={onDragEndProject}
       className={`relative transition-opacity duration-150 ${
         draggingProjectId === group.id ? 'opacity-45' : 'opacity-100'
       }`}
@@ -218,6 +213,11 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
 
       {/* Project Header Row */}
       <div
+        draggable={isDraggable}
+        onDragStart={() => {
+          if (group.project) onDragStartProject(group.project.id);
+        }}
+        onDragEnd={onDragEndProject}
         className={`group relative flex items-center gap-1 px-1.5 py-1.5 rounded-[var(--radius-sm)] transition-colors ${
           isActiveGroup
             ? 'text-[var(--text-primary)] bg-[var(--bg-hover)]/55'
@@ -460,7 +460,7 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
                           <motion.span
                             layoutId="sidebar-active-session"
                             transition={{ type: 'spring', stiffness: 440, damping: 34 }}
-                            className="absolute inset-0 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] border border-[var(--border-strong)]/80 shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
+                            className="pointer-events-none absolute inset-0 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] border border-[var(--border-strong)]/80 shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
                           >
                             <span className="absolute left-0 top-1 bottom-1 w-[2px] rounded-full bg-[var(--accent)]" />
                           </motion.span>
