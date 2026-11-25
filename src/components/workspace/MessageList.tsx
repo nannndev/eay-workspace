@@ -381,7 +381,7 @@ export const MessageList: React.FC<MessageListProps> = ({
                 />
               ) : (
                 <div className="flex items-center gap-2.5">
-                  <EayLogo size={36} terminal={isTerminal} />
+                  <EayLogo size={36} terminal={isTerminal} className="cursor-pointer" />
                   <AgentCharacterAvatar
                     characterId="eay"
                     mood="idle"

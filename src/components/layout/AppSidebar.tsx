@@ -108,6 +108,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
   );
   const [draggingProjectId, setDraggingProjectId] = useState<string | null>(null);
   const [dragOverProjectId, setDragOverProjectId] = useState<string | null>(null);
+  const [brandReplay, setBrandReplay] = useState(0);
 
   useEffect(() => {
     try {
@@ -259,12 +260,18 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
       <div className="h-13 px-3.5 flex items-center justify-between border-b border-[var(--border-subtle)] shrink-0">
         <button
           type="button"
-          onClick={() => props.onNavigate('workspace')}
-          className="inline-flex items-center gap-2.5 min-w-0 text-left group focus-visible:outline-none"
+          onMouseEnter={() => setBrandReplay((n) => n + 1)}
+          onClick={() => {
+            setBrandReplay((n) => n + 1);
+            props.onNavigate('workspace');
+          }}
+          className="inline-flex items-center gap-2.5 min-w-0 text-left group cursor-pointer focus-visible:outline-none"
         >
           <EayLogo
             size={24}
             terminal={props.isTerminal}
+            interactive={false}
+            replayTrigger={brandReplay}
             className="transition-transform duration-200 group-hover:scale-105"
           />
           <span className="text-sm font-semibold tracking-tight text-[var(--text-primary)] whitespace-nowrap">

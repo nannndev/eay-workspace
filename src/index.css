@@ -802,3 +802,116 @@ html[data-theme-colorful="true"] .custom-context-menu {
     0 16px 38px -10px var(--accent-glow),
     0 6px 18px -4px rgba(0, 0, 0, 0.22);
 }
+
+/* Threads-inspired continuous stroke-weave animation for EayLogo */
+@keyframes eay-logo-spring {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  18% {
+    transform: scale(0.92) rotate(-4deg);
+  }
+  58% {
+    transform: scale(1.04) rotate(2deg);
+  }
+  82% {
+    transform: scale(0.99) rotate(-0.6deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes eay-thread-weave {
+  0% {
+    fill-opacity: 1;
+    stroke-opacity: 0;
+    stroke-dashoffset: 0;
+  }
+  16% {
+    fill-opacity: 0.06;
+    stroke-opacity: 1;
+    stroke-dashoffset: -0.92;
+  }
+  24% {
+    fill-opacity: 0.04;
+    stroke-opacity: 1;
+    stroke-dashoffset: 1;
+  }
+  74% {
+    fill-opacity: 0.14;
+    stroke-opacity: 1;
+    stroke-dashoffset: 0;
+  }
+  100% {
+    fill-opacity: 1;
+    stroke-opacity: 0;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes eay-thread-intro {
+  0% {
+    fill-opacity: 0;
+    stroke-opacity: 1;
+    stroke-dashoffset: 1;
+  }
+  68% {
+    fill-opacity: 0.16;
+    stroke-opacity: 1;
+    stroke-dashoffset: 0;
+  }
+  100% {
+    fill-opacity: 1;
+    stroke-opacity: 0;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes eay-thread-loop {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.eay-logo-spring {
+  transform-origin: center;
+  animation: eay-logo-spring 960ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.eay-thread-path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-opacity: 0;
+}
+
+.eay-thread-path--weave {
+  animation: eay-thread-weave 920ms cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+
+.eay-thread-path--intro {
+  animation: eay-thread-intro 860ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.eay-thread-runner {
+  fill: none;
+  stroke-dasharray: 0.32 0.68;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: eay-thread-loop 1.5s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eay-logo-spring,
+  .eay-thread-path--weave,
+  .eay-thread-path--intro,
+  .eay-thread-runner {
+    animation: none !important;
+  }
+}
+
