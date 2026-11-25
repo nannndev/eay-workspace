@@ -179,13 +179,13 @@ export const AgentToolPolicyEditor: React.FC<AgentToolPolicyEditorProps> = ({
                 {allowList.map((pat) => (
                   <span
                     key={`active-allow-${pat}`}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/15 border border-emerald-500/40 text-emerald-200"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-200"
                   >
                     <span>{pat}</span>
                     <button
                       type="button"
                       onClick={() => onChangeAllowList((prev) => prev.filter((x) => x !== pat))}
-                      className="hover:text-white cursor-pointer"
+                      className="hover:text-[var(--text-primary)] cursor-pointer"
                     >
                       <X className="w-2.5 h-2.5" />
                     </button>
@@ -253,7 +253,7 @@ export const AgentToolPolicyEditor: React.FC<AgentToolPolicyEditorProps> = ({
                     onClick={() => togglePatternInList(d.pattern, onChangeDenyList)}
                     className={`px-2 py-0.5 text-[10px] font-mono rounded border transition-colors cursor-pointer ${
                       active
-                        ? 'border-rose-500/50 bg-rose-500/15 text-rose-200'
+                        ? 'border-rose-500/50 bg-rose-500/15 text-rose-700 dark:text-rose-200'
                         : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                     }`}
                   >
@@ -269,13 +269,13 @@ export const AgentToolPolicyEditor: React.FC<AgentToolPolicyEditorProps> = ({
                 {denyList.map((pat) => (
                   <span
                     key={`active-deny-${pat}`}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-rose-500/15 border border-rose-500/40 text-rose-200"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-rose-500/15 border border-rose-500/40 text-rose-700 dark:text-rose-200"
                   >
                     <span>{pat}</span>
                     <button
                       type="button"
                       onClick={() => onChangeDenyList((prev) => prev.filter((x) => x !== pat))}
-                      className="hover:text-white cursor-pointer"
+                      className="hover:text-[var(--text-primary)] cursor-pointer"
                     >
                       <X className="w-2.5 h-2.5" />
                     </button>

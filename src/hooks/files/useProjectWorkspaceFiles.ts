@@ -30,6 +30,7 @@ import {
 } from './workspaceFileHelpers';
 import { useProjectGitOps } from './useProjectGitOps';
 import { useProjectFsOps } from './useProjectFsOps';
+import { reorderByPath } from '../../lib/files/dndTypes';
 
 export type { FileViewMode };
 
@@ -92,6 +93,7 @@ export interface ProjectWorkspaceFilesController {
   fileViewModes: Record<string, FileViewMode>;
   handlePickLocalFolder: (e: React.ChangeEvent<HTMLInputElement>) => void;
   toggleDir: (path: string) => void;
+  expandDir?: (path: string) => void;
   ensureDirLoaded?: (path: string) => void;
   collapseAllDirs: () => void;
   refreshAll: () => void;
@@ -102,6 +104,7 @@ export interface ProjectWorkspaceFilesController {
   selectWorkspaceTab: (tab: 'chat' | string) => void;
   closeFileTab: (path: string) => void;
   closeAllFileTabs: () => void;
+  reorderFileTabs?: (fromPath: string, toPath: string, edge?: 'before' | 'after') => void;
   setFileViewMode: (path: string, mode: FileViewMode) => void;
   reloadFile: (path: string) => Promise<void>;
   updateDraft: (path: string, nextContent: string) => void;
@@ -893,6 +896,13 @@ export function useProjectWorkspaceFiles({
     setPeekFilePath(null);
   }, []);
 
+  const reorderFileTabs = useCallback(
+    (fromPath: string, toPath: string, edge: 'before' | 'after' = 'before') => {
+      setOpenFiles((prev) => reorderByPath(prev, fromPath, toPath, edge));
+    },
+    []
+  );
+
   const toggleDir = useCallback(
     (path: string) => {
       setExpanded((prev) => {
@@ -902,6 +912,19 @@ export function useProjectWorkspaceFiles({
           next.add(path);
           if (!isLocalMode && !dirs[path]) void loadDir(path);
         }
+        return next;
+      });
+    },
+    [isLocalMode, dirs, loadDir]
+  );
+
+  const expandDir = useCallback(
+    (path: string) => {
+      setExpanded((prev) => {
+        if (prev.has(path)) return prev;
+        const next = new Set(prev);
+        next.add(path);
+        if (!isLocalMode && !dirs[path]) void loadDir(path);
         return next;
       });
     },
@@ -1126,6 +1149,7 @@ export function useProjectWorkspaceFiles({
     fileViewModes,
     handlePickLocalFolder,
     toggleDir,
+    expandDir,
     ensureDirLoaded,
     collapseAllDirs,
     refreshAll,
@@ -1136,6 +1160,7 @@ export function useProjectWorkspaceFiles({
     selectWorkspaceTab,
     closeFileTab,
     closeAllFileTabs,
+    reorderFileTabs,
     setFileViewMode,
     reloadFile,
     updateDraft,

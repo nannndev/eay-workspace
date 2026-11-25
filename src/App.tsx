@@ -19,6 +19,7 @@ import {
 } from './lib/gateway';
 import { ContextMenuProvider } from './components/ui/ContextMenuProvider';
 import { ToastProvider } from './components/ui/ToastProvider';
+import { SafeDndProvider } from './components/ui/SafeDndProvider';
 import { QuickOpenFileModal } from './components/layout/QuickOpenFileModal';
 import { useGateway } from './hooks/gateway/useGatewayConnection';
 import {
@@ -405,7 +406,8 @@ export default function App() {
 
   return (
     <ToastProvider>
-      <ContextMenuProvider getDefaultPayload={getDefaultContextMenuPayload}>
+      <SafeDndProvider>
+        <ContextMenuProvider getDefaultPayload={getDefaultContextMenuPayload}>
         <div className="workspace-app-shell h-screen w-screen flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
           <motion.aside
             key="workspace-sidebar"
@@ -771,6 +773,7 @@ export default function App() {
           />
         </div>
       </ContextMenuProvider>
+      </SafeDndProvider>
     </ToastProvider>
   );
 }

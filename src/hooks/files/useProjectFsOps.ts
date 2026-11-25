@@ -83,8 +83,18 @@ export function useProjectFsOps({
       if (!from || !to || from === to) return false;
       try {
         await renameProjectEntry(config, project.id, from, to);
-        setOpenFiles((prev) => prev.map((f) => (f.path === from ? { ...f, path: to } : f)));
-        setActiveWorkspaceTab((prev) => (prev === from ? to : prev));
+        const remapPath = (p: string) => {
+          if (p === from) return to;
+          if (p.startsWith(`${from}/`)) return `${to}${p.slice(from.length)}`;
+          return p;
+        };
+        setOpenFiles((prev) =>
+          prev.map((f) => {
+            const nextPath = remapPath(f.path);
+            return nextPath === f.path ? f : { ...f, path: nextPath };
+          })
+        );
+        setActiveWorkspaceTab((prev) => (prev === 'chat' ? prev : remapPath(prev)));
         await reloadParentOf(from);
         await reloadParentOf(to);
         void loadGitChanges();

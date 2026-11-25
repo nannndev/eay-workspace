@@ -47,6 +47,10 @@ import { ComposerSkillsStrip } from './ComposerSkillsStrip';
 import { ComposerModelOption, ComposerModelPicker } from './ComposerModelPicker';
 import { ComposerContextPopover } from './ComposerContextPopover';
 import { ComposerBarMode, ComposerToolsPopover } from './ComposerToolsPopover';
+import {
+  EXECUTION_MODE_OPTIONS,
+  getNextExecutionMode,
+} from '../../lib/workspace/executionModes';
 
 const COMPOSER_MODE_KEY = 'eay_composer_bar_mode';
 
@@ -646,6 +650,14 @@ export const Composer: React.FC<ComposerProps> = ({
                   return;
                 }
               }
+              if (e.key === 'Tab' && e.shiftKey) {
+                e.preventDefault();
+                onUpdateSession((prev) => ({
+                  ...prev,
+                  executionMode: getNextExecutionMode(prev.executionMode),
+                }));
+                return;
+              }
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
                 onSend();
@@ -739,34 +751,16 @@ export const Composer: React.FC<ComposerProps> = ({
                           }))
                         }
                         ariaLabel="Execution mode"
-                        title="Tool & approval policy for this chat (x-eay-tool-mode / x-eay-approval)"
-                        options={[
-                          {
-                            value: 'full_auto',
-                            label: 'Mode: Full Auto',
-                            sublabel: 'All tools run automatically',
-                          },
-                          {
-                            value: 'ask_writes',
-                            label: 'Mode: Ask on Writes',
-                            sublabel: 'Approve edits, deletes & shell commands',
-                          },
-                          {
-                            value: 'manual',
-                            label: 'Mode: Manual',
-                            sublabel: 'Approve every tool call',
-                          },
-                          {
-                            value: 'read_only',
-                            label: 'Mode: Read-Only',
-                            sublabel: 'Inspect files & git without editing',
-                          },
-                          {
-                            value: 'no_tools',
-                            label: 'Mode: Chat Only',
-                            sublabel: 'Disable all workspace tools',
-                          },
-                        ]}
+                        title="Tool & approval policy for this chat (Shift+Tab to switch)"
+                        options={EXECUTION_MODE_OPTIONS.map((opt) => {
+                          const Icon = opt.icon;
+                          return {
+                            value: opt.value,
+                            label: `Mode: ${opt.triggerLabel}`,
+                            sublabel: opt.description,
+                            icon: <Icon className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />,
+                          };
+                        })}
                       />
 
                       <span

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Loader2, RotateCcw, Save } from 'lucide-react';
+import { Check, Loader2, RotateCcw, Save, SlidersHorizontal } from 'lucide-react';
 import {
   ExecutionMode,
   GatewayMcpServer,
@@ -9,6 +9,11 @@ import {
   ReasoningEffort,
   WorkspaceMode,
 } from '../../types/gateway';
+import { CustomSelect } from '../ui/CustomSelect';
+import {
+  EXECUTION_MODE_OPTIONS,
+  WORKSPACE_MODE_OPTIONS,
+} from '../../lib/workspace/executionModes';
 import {
   cleanProjectDefaults,
   extractProjectDefaults,
@@ -25,13 +30,6 @@ interface ProjectDefaultsTabProps {
   onNotify: (message: string, kind?: 'success' | 'error') => void;
 }
 
-const MODE_OPTIONS: Array<{ value: WorkspaceMode | ''; label: string }> = [
-  { value: '', label: 'Inherit workspace default' },
-  { value: 'vibe', label: 'Code (vibe)' },
-  { value: 'research', label: 'Research' },
-  { value: 'writing', label: 'Writing' },
-  { value: 'general', label: 'Chat (general)' },
-];
 
 const REASONING_OPTIONS: Array<{ value: ReasoningEffort | ''; label: string }> = [
   { value: '', label: 'Inherit workspace default' },
@@ -146,7 +144,7 @@ export const ProjectDefaultsTab: React.FC<ProjectDefaultsTabProps> = ({
               type="button"
               onClick={handleSave}
               disabled={!isDirty || saving}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-contrast)] hover:opacity-90 disabled:opacity-45 transition-opacity cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed transition-opacity cursor-pointer"
             >
               {saving ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -160,28 +158,37 @@ export const ProjectDefaultsTab: React.FC<ProjectDefaultsTabProps> = ({
 
         <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-5">
           {/* Default Mode */}
-          <label className="block space-y-1.5">
+          <div className="block space-y-1.5">
             <span className="text-xs font-medium text-[var(--text-secondary)]">
               Workspace Mode
             </span>
-            <select
-              aria-label="Default workspace mode"
+            <CustomSelect
+              ariaLabel="Default workspace mode"
               value={draft.mode || ''}
-              onChange={(e) =>
+              onChange={(val) =>
                 setDraft((prev) => ({
                   ...prev,
-                  mode: (e.target.value || undefined) as WorkspaceMode | undefined,
+                  mode: (val || undefined) as WorkspaceMode | undefined,
                 }))
               }
-              className="w-full px-3 py-2 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent)] focus:outline-none text-[var(--text-primary)]"
-            >
-              {MODE_OPTIONS.map((opt) => (
-                <option key={opt.label} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={[
+                {
+                  value: '',
+                  label: 'Inherit workspace default',
+                  icon: <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />,
+                },
+                ...WORKSPACE_MODE_OPTIONS.map((opt) => {
+                  const Icon = opt.icon;
+                  return {
+                    value: opt.value,
+                    label: opt.label,
+                    sublabel: opt.description,
+                    icon: <Icon className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />,
+                  };
+                }),
+              ]}
+            />
+          </div>
 
           {/* Default Model */}
           <label className="block space-y-1.5">
@@ -236,31 +243,41 @@ export const ProjectDefaultsTab: React.FC<ProjectDefaultsTabProps> = ({
           </label>
 
           {/* Execution / Approval Mode */}
-          <label className="block space-y-1.5">
+          <div className="block space-y-1.5">
             <span className="text-xs font-medium text-[var(--text-secondary)]">
               Tool Execution Policy
             </span>
-            <select
-              aria-label="Default tool execution policy"
+            <CustomSelect
+              ariaLabel="Default tool execution policy"
               value={draft.executionMode || ''}
-              onChange={(e) =>
+              onChange={(val) =>
                 setDraft((prev) => ({
                   ...prev,
-                  executionMode: (e.target.value || undefined) as ExecutionMode | undefined,
+                  executionMode: (val || undefined) as ExecutionMode | undefined,
                 }))
               }
-              className="w-full px-3 py-2 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent)] focus:outline-none text-[var(--text-primary)]"
-            >
-              {EXECUTION_OPTIONS.map((opt) => (
-                <option key={opt.label} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+              options={[
+                {
+                  value: '',
+                  label: 'Inherit workspace default',
+                  sublabel: 'Uses current global approval policy',
+                  icon: <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />,
+                },
+                ...EXECUTION_MODE_OPTIONS.map((opt) => {
+                  const Icon = opt.icon;
+                  return {
+                    value: opt.value,
+                    label: opt.label,
+                    sublabel: opt.description,
+                    icon: <Icon className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />,
+                  };
+                }),
+              ]}
+            />
             <p className="text-[11px] text-[var(--text-muted)]">
               {EXECUTION_OPTIONS.find((o) => o.value === (draft.executionMode || ''))?.hint}
             </p>
-          </label>
+          </div>
 
           {/* Live Web Search */}
           <div className="space-y-1.5 md:col-span-2">
@@ -281,7 +298,7 @@ export const ProjectDefaultsTab: React.FC<ProjectDefaultsTabProps> = ({
                     key={opt.label}
                     type="button"
                     onClick={() => setDraft((prev) => ({ ...prev, webSearch: opt.value }))}
-                    className={`px-3 py-1 text-xs rounded-[var(--radius-xs)] transition-colors cursor-pointer ${
+                    className={`px-3 py-1 text-xs rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
                       active
                         ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] font-medium shadow-xs'
                         : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -319,7 +336,7 @@ export const ProjectDefaultsTab: React.FC<ProjectDefaultsTabProps> = ({
                       skillsMode: opt.value,
                     }))
                   }
-                  className={`px-2.5 py-1 text-xs rounded-[var(--radius-xs)] transition-colors cursor-pointer ${
+                  className={`px-2.5 py-1 text-xs rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
                     active
                       ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] font-medium'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -356,8 +373,8 @@ export const ProjectDefaultsTab: React.FC<ProjectDefaultsTabProps> = ({
                       <span
                         className={`mt-0.5 w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0 ${
                           selected
-                            ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)]'
-                            : 'border-[var(--border-default)]'
+                            ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]'
+                            : 'border-[var(--border-strong)]'
                         }`}
                       >
                         {selected && <Check className="w-2.5 h-2.5" />}
@@ -411,8 +428,8 @@ export const ProjectDefaultsTab: React.FC<ProjectDefaultsTabProps> = ({
                     <span
                       className={`w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0 ${
                         selected
-                          ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)]'
-                          : 'border-[var(--border-default)]'
+                          ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]'
+                          : 'border-[var(--border-strong)]'
                       }`}
                     >
                       {selected && <Check className="w-2.5 h-2.5" />}

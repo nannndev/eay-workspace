@@ -8,6 +8,10 @@ import {
   Terminal,
 } from 'lucide-react';
 import { ExecutionMode, ReasoningEffort } from '../../types/gateway';
+import {
+  EXECUTION_MODE_OPTIONS,
+  getExecutionModeMeta,
+} from '../../lib/workspace/executionModes';
 
 export type ComposerBarMode = 'clean' | 'pro';
 
@@ -17,44 +21,6 @@ const REASONING_OPTIONS: Array<{ value: ReasoningEffort; short: string; label: s
   { value: 'low', short: 'Low', label: 'Low' },
   { value: 'medium', short: 'Med', label: 'Medium' },
   { value: 'high', short: 'High', label: 'High' },
-];
-
-const EXECUTION_OPTIONS: Array<{
-  value: ExecutionMode;
-  label: string;
-  short: string;
-  sublabel: string;
-}> = [
-  {
-    value: 'full_auto',
-    label: 'Full Auto',
-    short: 'Auto',
-    sublabel: 'All tools run automatically',
-  },
-  {
-    value: 'ask_writes',
-    label: 'Ask on Writes',
-    short: 'Ask',
-    sublabel: 'Approve edits, deletes & shell commands',
-  },
-  {
-    value: 'manual',
-    label: 'Manual',
-    short: 'Manual',
-    sublabel: 'Approve every tool call',
-  },
-  {
-    value: 'read_only',
-    label: 'Read-Only',
-    short: 'Read-Only',
-    sublabel: 'Inspect files & git without editing',
-  },
-  {
-    value: 'no_tools',
-    label: 'Chat Only',
-    short: 'Chat Only',
-    sublabel: 'Disable all workspace tools',
-  },
 ];
 
 export function formatActiveOverridesSummary(
@@ -67,7 +33,7 @@ export function formatActiveOverridesSummary(
     if (found) parts.push(`Think ${found.short}`);
   }
   if (executionMode !== 'full_auto') {
-    const found = EXECUTION_OPTIONS.find((m) => m.value === executionMode);
+    const found = EXECUTION_MODE_OPTIONS.find((m) => m.value === executionMode);
     if (found) parts.push(found.short);
   }
   return parts.length > 0 ? parts.join(' · ') : null;
@@ -125,6 +91,8 @@ export const ComposerToolsPopover: React.FC<ComposerToolsPopoverProps> = ({
   }, [isOpen, onClose]);
 
   const overrideSummary = formatActiveOverridesSummary(reasoningEffort, executionMode);
+  const activeModeMeta = getExecutionModeMeta(executionMode);
+  const ActiveModeIcon = executionMode !== 'full_auto' ? activeModeMeta.icon : SlidersHorizontal;
 
   return (
     <div ref={containerRef} className="relative">
@@ -133,14 +101,14 @@ export const ComposerToolsPopover: React.FC<ComposerToolsPopoverProps> = ({
         onClick={onToggle}
         aria-expanded={isOpen}
         aria-label="Composer tools and settings"
-        title="Reasoning, execution mode, prompt library & pro tools"
+        title="Reasoning, execution mode (Shift+Tab), prompt library & pro tools"
         className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-[var(--radius-sm)] text-xs border transition-colors cursor-pointer whitespace-nowrap ${
           isOpen || overrideSummary
             ? 'bg-[var(--accent-soft)] border-[var(--accent)]/45 text-[var(--text-primary)]'
             : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
         }`}
       >
-        <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+        <ActiveModeIcon className="w-3.5 h-3.5 shrink-0" />
         <span>{overrideSummary || 'Tools'}</span>
       </button>
 
@@ -218,26 +186,44 @@ export const ComposerToolsPopover: React.FC<ComposerToolsPopoverProps> = ({
 
           {/* Execution / Approval Mode */}
           <div className="px-2 py-2 border-b border-[var(--border-subtle)] space-y-0.5">
-            <div className="px-1.5 pb-1 text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
-              Execution Policy
+            <div className="px-1.5 pb-1.5 flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
+              <span>Modes</span>
+              <span className="normal-case tracking-normal inline-flex items-center gap-1 text-[10px]">
+                <kbd className="px-1 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[9.5px]">
+                  ⇧
+                </kbd>
+                <span>+</span>
+                <kbd className="px-1 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[9.5px]">
+                  tab
+                </kbd>
+                <span>to switch</span>
+              </span>
             </div>
-            {EXECUTION_OPTIONS.map((opt) => {
+            {EXECUTION_MODE_OPTIONS.map((opt) => {
               const active = executionMode === opt.value;
+              const Icon = opt.icon;
               return (
                 <button
                   key={opt.value}
                   type="button"
                   onClick={() => onChangeExecutionMode(opt.value)}
-                  className={`w-full flex items-start justify-between gap-2 px-2 py-1.5 rounded-[var(--radius-sm)] text-left transition-colors cursor-pointer ${
+                  className={`w-full flex items-start justify-between gap-2.5 px-2 py-1.5 rounded-[var(--radius-sm)] text-left transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                      ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] ring-1 ring-[var(--accent)]/35'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  <div className="min-w-0">
-                    <div className="text-xs font-medium leading-tight">{opt.label}</div>
-                    <div className="text-[10.5px] text-[var(--text-muted)] leading-snug">
-                      {opt.sublabel}
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <Icon
+                      className={`w-4 h-4 shrink-0 mt-0.5 ${
+                        active ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
+                      }`}
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium leading-tight">{opt.label}</div>
+                      <div className="text-[10.5px] text-[var(--text-muted)] leading-snug mt-0.5">
+                        {opt.description}
+                      </div>
                     </div>
                   </div>
                   {active && <Check className="w-3.5 h-3.5 text-[var(--accent)] shrink-0 mt-0.5" />}

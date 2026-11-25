@@ -55,7 +55,7 @@ export const ProjectUsageTab: React.FC<ProjectUsageTabProps> = ({
               key={p}
               type="button"
               onClick={() => onChangeDays(p)}
-              className={`px-2.5 py-1 text-xs font-mono tabular-nums rounded-[var(--radius-xs)] transition-colors cursor-pointer ${
+              className={`px-2.5 py-1 text-xs font-mono tabular-nums rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
                 days === p
                   ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -84,7 +84,7 @@ export const ProjectUsageTab: React.FC<ProjectUsageTabProps> = ({
                 {formatNumber(totals?.requests)}
               </div>
               {totals?.errors ? (
-                <div className="mt-0.5 text-[11px] font-mono tabular-nums text-[var(--danger)]">
+                <div className="mt-0.5 text-[11px] font-mono tabular-nums text-[var(--status-err)]">
                   {totals.errors} errors
                 </div>
               ) : null}

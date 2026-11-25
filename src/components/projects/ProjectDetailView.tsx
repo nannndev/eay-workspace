@@ -230,7 +230,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           <button
             type="button"
             onClick={onBackToWorkspace}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-contrast)] hover:opacity-90 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Back to Workspace
@@ -304,7 +304,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNewChatInProject(project.id)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-contrast)] hover:opacity-90 transition-opacity cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 transition-opacity cursor-pointer"
               >
                 <MessageSquarePlus className="w-3.5 h-3.5" />
                 New Chat
@@ -350,7 +350,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               role="status"
               className={`px-3.5 py-2 text-xs rounded-[var(--radius-sm)] border ${
                 notice.kind === 'error'
-                  ? 'border-[var(--danger)]/40 bg-[var(--danger)]/10 text-[var(--danger)]'
+                  ? 'border-[var(--status-err)]/40 bg-[var(--status-err)]/10 text-[var(--status-err)]'
                   : 'border-[var(--accent)]/35 bg-[var(--accent)]/10 text-[var(--text-primary)]'
               }`}
             >

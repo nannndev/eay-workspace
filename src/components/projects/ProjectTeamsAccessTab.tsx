@@ -118,7 +118,7 @@ export const ProjectTeamsAccessTab: React.FC<ProjectTeamsAccessTabProps> = ({
                     type="button"
                     onClick={() => handleToggleTeam(team, false)}
                     disabled={busy}
-                    className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--danger)] hover:border-[var(--danger)]/40 transition-colors disabled:opacity-50 cursor-pointer"
+                    className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--status-err)] hover:border-[var(--status-err)]/40 transition-colors disabled:opacity-50 cursor-pointer"
                   >
                     {busy ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -164,7 +164,7 @@ export const ProjectTeamsAccessTab: React.FC<ProjectTeamsAccessTabProps> = ({
                     type="button"
                     onClick={() => handleToggleTeam(team, true)}
                     disabled={busy}
-                    className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] transition-colors disabled:opacity-50 cursor-pointer"
+                    className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] transition-colors disabled:opacity-50 cursor-pointer"
                   >
                     {busy ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />

@@ -169,7 +169,7 @@ export const ProjectInstructionsTab: React.FC<ProjectInstructionsTabProps> = ({
               type="button"
               onClick={handleSaveInstructions}
               disabled={!isInstructionsDirty || savingInstructions}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-contrast)] hover:opacity-90 disabled:opacity-45 transition-opacity cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed transition-opacity cursor-pointer"
             >
               {savingInstructions ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -243,7 +243,7 @@ export const ProjectInstructionsTab: React.FC<ProjectInstructionsTabProps> = ({
                 type="button"
                 onClick={handleSaveRules}
                 disabled={!isRulesDirty || savingRules}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-contrast)] hover:opacity-90 disabled:opacity-45 transition-opacity cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed transition-opacity cursor-pointer"
               >
                 {savingRules ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -268,7 +268,7 @@ export const ProjectInstructionsTab: React.FC<ProjectInstructionsTabProps> = ({
             <button
               type="button"
               onClick={onOpenSettingsTab}
-              className="mt-4 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] transition-colors cursor-pointer"
+              className="mt-4 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] transition-colors cursor-pointer"
             >
               Configure Workspace Folder
             </button>

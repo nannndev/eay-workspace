@@ -100,6 +100,7 @@ export const ProjectFilesTree: React.FC<Props> = ({
     peekFilePath,
     handlePickLocalFolder,
     toggleDir,
+    expandDir,
     collapseAllDirs,
     refreshAll,
     openFile,
@@ -668,6 +669,16 @@ export const ProjectFilesTree: React.FC<Props> = ({
             dismissQuickLook();
             toggleDir(path);
           }}
+          onExpandDir={expandDir}
+          onMoveEntry={
+            renameEntry
+              ? async (fromPath, toPath) => {
+                  dismissQuickLook();
+                  return renameEntry(fromPath, toPath);
+                }
+              : undefined
+          }
+          onDragStartEntry={dismissQuickLook}
           onOpenFile={async (path, options) => {
             dismissQuickLook();
             await openFile(path, options);
