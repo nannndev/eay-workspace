@@ -7,6 +7,7 @@ import {
   FileCode2,
   FolderGit2,
   FolderOpen,
+  GitBranch,
   LayoutDashboard,
   MessageSquarePlus,
   Settings,
@@ -47,10 +48,12 @@ import { ProjectDefaultsTab } from './ProjectDefaultsTab';
 import { ProjectTeamsAccessTab } from './ProjectTeamsAccessTab';
 import { ProjectUsageTab } from './ProjectUsageTab';
 import { ProjectSettingsTab } from './ProjectSettingsTab';
+import { ProjectGitHubTab } from './ProjectGitHubTab';
 import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
 
 export type ProjectTabId =
   | 'overview'
+  | 'github'
   | 'instructions'
   | 'defaults'
   | 'teams'
@@ -70,6 +73,7 @@ interface ProjectTabDef {
  */
 const PROJECT_TABS: readonly ProjectTabDef[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'github', label: 'GitHub', icon: GitBranch },
   { id: 'instructions', label: 'Instructions & .eay', icon: FileCode2 },
   { id: 'defaults', label: 'Defaults', icon: SlidersHorizontal },
   { id: 'teams', label: 'Teams & Access', icon: Users },
@@ -392,6 +396,10 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               onOpenSettingsTab={() => selectTab('settings')}
               onNotify={showNotice}
             />
+          )}
+
+          {activeTab === 'github' && (
+            <ProjectGitHubTab config={config} project={project} />
           )}
 
           {activeTab === 'defaults' && (

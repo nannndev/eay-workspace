@@ -12,4 +12,5 @@ export * from './activity';
 export * from './usage';
 export * from './media';
 export * from './chat';
+export * from './github';
 export { normalizeGatewayBaseUrl } from './http';

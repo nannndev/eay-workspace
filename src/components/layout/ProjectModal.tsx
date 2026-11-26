@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { CheckCircle2, ChevronUp, FileText, Folder, FolderOpen, FolderPlus, RefreshCw, X } from 'lucide-react';
+import { CheckCircle2, ChevronUp, FileText, Folder, FolderOpen, FolderPlus, GitBranch, RefreshCw, X } from 'lucide-react';
 import { GatewayConfig, GatewayProject, GatewayProjectFootprint } from '../../types/gateway';
 import { getProjectFootprint, syncProjectFootprint, type GatewayDirListing } from '../../lib/gateway';
+import { ProjectGitHubClonePane } from './ProjectGitHubClonePane';
 
 interface ProjectModalProps {
   isOpen: boolean;
@@ -45,6 +46,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
   const [metadataRaw, setMetadataRaw] = useState('{}');
   const [root, setRoot] = useState('');
   const [createFolder, setCreateFolder] = useState(false);
+  const [sourceTab, setSourceTab] = useState<'local' | 'github'>('local');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -59,6 +61,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       setInstructions(editingProject?.instructions || '');
       setRoot(editingProject?.root || '');
       setCreateFolder(false);
+      setSourceTab('local');
       setBrowser(null);
       setBrowseError('');
       setMetadataRaw(editingProject?.metadata ? JSON.stringify(editingProject.metadata, null, 2) : '{}');
@@ -170,6 +173,43 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
         </div>
 
         <div className="p-5 space-y-4">
+          {!editingProject && config && (
+            <div className="flex items-center gap-1.5 p-1 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
+              <button
+                type="button"
+                onClick={() => setSourceTab('local')}
+                className={`flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
+                  sourceTab === 'local'
+                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <FolderOpen className="w-3.5 h-3.5" />
+                Local Folder
+              </button>
+              <button
+                type="button"
+                onClick={() => setSourceTab('github')}
+                className={`flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
+                  sourceTab === 'github'
+                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <GitBranch className="w-3.5 h-3.5" />
+                Clone from GitHub
+              </button>
+            </div>
+          )}
+
+          {!editingProject && config && sourceTab === 'github' ? (
+            <ProjectGitHubClonePane
+              config={config}
+              listDirs={listDirs}
+              onCloned={onClose}
+            />
+          ) : (
+            <>
           <div>
             <label htmlFor="project-root" className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
               Folder
@@ -356,8 +396,11 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
           </div>
 
           {error && <p className="text-xs text-red-400 m-0">{error}</p>}
+            </>
+          )}
         </div>
 
+        {sourceTab === 'local' && (
         <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
           <button
             type="button"
@@ -374,6 +417,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
             {saving ? 'Saving...' : editingProject ? 'Update Project' : 'Create Project'}
           </button>
         </div>
+        )}
           </motion.form>
         </motion.div>
       )}

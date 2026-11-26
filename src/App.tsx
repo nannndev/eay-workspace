@@ -70,6 +70,9 @@ const SkillsView = lazy(() =>
 const McpView = lazy(() =>
   import('./components/gateway/McpView').then((m) => ({ default: m.McpView }))
 );
+const GitHubView = lazy(() =>
+  import('./components/github/GitHubView').then((m) => ({ default: m.GitHubView }))
+);
 const ThemeStudioModal = lazy(() =>
   import('./components/theme/ThemeStudioModal').then((m) => ({ default: m.ThemeStudioModal }))
 );
@@ -101,7 +104,7 @@ const ViewLoadingFallback = (
   </div>
 );
 
-const SECTIONS: NavSection[] = ['workspace', 'projects', 'agents', 'activity', 'skills', 'mcp', 'gateway'];
+const SECTIONS: NavSection[] = ['workspace', 'projects', 'agents', 'activity', 'skills', 'mcp', 'github', 'gateway'];
 
 /** `/agents/...` → 'agents'; anything unknown counts as the workspace. */
 export function sectionFromPath(pathname: string): NavSection {
@@ -697,6 +700,14 @@ export default function App() {
                       element={
                         <Suspense fallback={ViewLoadingFallback}>
                           <McpView />
+                        </Suspense>
+                      }
+                    />
+                    <Route
+                      path="/github"
+                      element={
+                        <Suspense fallback={ViewLoadingFallback}>
+                          <GitHubView onOpenProject={openProjectPage} />
                         </Suspense>
                       }
                     />
