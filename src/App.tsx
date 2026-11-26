@@ -522,7 +522,8 @@ export default function App() {
                   selectSession(sessionId);
                 }}
                 onNewSession={(projectId) => {
-                  selectProject(projectId);
+                  setActiveProjectId(projectId);
+                  setProjectChangesCount(0);
                   newSession(undefined, { projectId });
                 }}
                 onForkSession={(sessionId) => {

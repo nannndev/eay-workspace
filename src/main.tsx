@@ -6,6 +6,9 @@ import App from './App.tsx';
 import './index.css';
 import { loadGatewayConfig } from './lib/workspace/workspaceStore';
 import { hydrateWorkspacePrefs } from './lib/workspace/prefSync';
+import { installTauriExternalLinkBridge } from './lib/tauri';
+
+installTauriExternalLinkBridge();
 
 // The gateway is local; refetch on focus keeps lists fresh without polling, retry once for blips.
 const queryClient = new QueryClient({
