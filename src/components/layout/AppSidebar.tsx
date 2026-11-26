@@ -5,6 +5,7 @@ import {
   Bot,
   Database,
   FolderPlus,
+  GitBranch,
   MessageSquare,
   Palette,
   PanelLeftClose,
@@ -79,6 +80,7 @@ const NAV_ITEMS = [
   { id: 'activity', label: 'Agent Tree', icon: Activity, iconColor: 'var(--icon-tree)' },
   { id: 'skills', label: 'Skills', icon: Sparkles, iconColor: 'var(--accent)' },
   { id: 'mcp', label: 'MCP', icon: Plug, iconColor: 'var(--icon-gateway)' },
+  { id: 'github', label: 'GitHub', icon: GitBranch, iconColor: 'var(--accent)' },
   { id: 'gateway', label: 'Gateway & Routing', icon: Server, iconColor: 'var(--icon-gateway)' },
 ] as const;
 

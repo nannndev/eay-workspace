@@ -25,6 +25,7 @@ const SECTION_TITLES: Record<Exclude<NavSection, 'workspace'>, string> = {
   activity: 'Agent Tree & Activity',
   skills: 'Skills',
   mcp: 'MCP Servers',
+  github: 'GitHub',
   gateway: 'Gateway & Routing',
 };
 
