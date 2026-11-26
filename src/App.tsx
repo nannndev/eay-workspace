@@ -43,7 +43,9 @@ import { ResizeHandle } from './components/ui/ResizeHandle';
 import { AppSidebar } from './components/layout/AppSidebar';
 import { AppTopBar } from './components/layout/AppTopBar';
 import { FloatingApprovalToast } from './components/layout/FloatingApprovalToast';
+import { DesktopUpdateBanner } from './components/layout/DesktopUpdateBanner';
 import { FloatingQuestionPrompt } from './components/ui/FloatingQuestionPrompt';
+import { useDesktopUpdater } from './hooks/useDesktopUpdater';
 import { buildGlobalContextMenu } from './components/layout/buildGlobalContextMenu';
 import {
   APP_SHORTCUTS,
@@ -116,6 +118,7 @@ export default function App() {
   const navSection = sectionFromPath(location.pathname);
 
   const gw = useGateway();
+  const updater = useDesktopUpdater();
   const queryClient = useQueryClient();
   const { data: projects = [] } = useProjects();
   const { data: gatewaySessions = [] } = useGatewaySessions();
@@ -543,6 +546,7 @@ export default function App() {
                 onOpenProjectModal={openProjectModal}
                 onOpenThemeStudio={() => setThemeModalOpen(true)}
                 onToggleTerminalMode={theme.toggleTerminalMode}
+                updater={updater}
               />
             </div>
           </motion.aside>
@@ -882,6 +886,8 @@ export default function App() {
             connected={gw.health.status === 'ok'}
             liveEvents={gw.liveEvents}
           />
+
+          <DesktopUpdateBanner updater={updater} />
         </div>
       </ContextMenuProvider>
       </SafeDndProvider>
