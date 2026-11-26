@@ -20,6 +20,7 @@ import {
   formatSessionAsMarkdown,
   parseImportedSessionJson,
 } from '../../lib/workspace/sessionExport';
+import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
 
 interface ChatBranchExportControlsProps {
   session: WorkspaceSession;
@@ -293,7 +294,7 @@ export const ChatBranchExportControls: React.FC<ChatBranchExportControlsProps> =
                               <GitBranch className="w-3 h-3 shrink-0 text-[var(--accent)]" />
                             )}
                             <span
-                              className={`truncate text-[11.5px] ${
+                              className={`truncate text-[11.5px] ${NAME_PRIVACY_CLASS} ${
                                 isCurrent ? 'font-semibold' : 'font-medium'
                               }`}
                             >

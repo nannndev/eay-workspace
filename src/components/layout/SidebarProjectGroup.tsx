@@ -38,6 +38,7 @@ import {
   formatSessionAsMarkdown,
 } from '../../lib/workspace/sessionExport';
 import { SessionStatusInfo, StatusIndicator } from './sidebarStatus';
+import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
 
 const SESSION_MODE_META: Record<
   WorkspaceMode,
@@ -257,7 +258,7 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
               style={{ color: 'var(--icon-folder)' }}
             />
           )}
-          <span className="truncate">{group.name}</span>
+          <span className={`truncate ${NAME_PRIVACY_CLASS}`}>{group.name}</span>
           {group.project?.root && (
             <span
               className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0 opacity-75"
@@ -496,7 +497,7 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
                             )}
                             <div className="flex-1 min-w-0">
                               <div
-                                className={`text-[11.5px] truncate leading-tight ${
+                                className={`text-[11.5px] truncate leading-tight ${NAME_PRIVACY_CLASS} ${
                                   isSelected ? 'font-semibold' : 'font-medium'
                                 }`}
                               >

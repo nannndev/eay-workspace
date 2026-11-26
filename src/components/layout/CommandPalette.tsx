@@ -10,6 +10,7 @@ import {
   CommandScope,
   SCOPES,
 } from './buildCommandItems';
+import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
 
 export type { CommandScope } from './buildCommandItems';
 
@@ -471,13 +472,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                             </span>
                             <div className="min-w-0">
                               <div className="text-xs font-medium text-[var(--text-primary)] truncate flex items-center gap-2">
-                                <span className="truncate">{item.title}</span>
+                                <span className={`truncate ${item.sensitive ? NAME_PRIVACY_CLASS : ''}`}>{item.title}</span>
                                 {item.isActive && (
                                   <Check className="w-3 h-3 text-[var(--accent)] shrink-0" />
                                 )}
                               </div>
                               {item.subtitle && (
-                                <div className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
+                                <div className={`text-[11px] text-[var(--text-muted)] truncate mt-0.5 ${item.sensitive ? NAME_PRIVACY_CLASS : ''}`}>
                                   {item.subtitle}
                                 </div>
                               )}

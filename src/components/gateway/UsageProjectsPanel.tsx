@@ -17,6 +17,7 @@ import {
   getProjectUsage,
 } from '../../lib/gateway';
 import { ProviderIcon } from './ProviderIcon';
+import { NAME_PRIVACY_CLASS, emailPrivacyClass } from '../../lib/ui/privacy';
 
 interface UsageProjectsPanelProps {
   config: GatewayConfig;
@@ -179,7 +180,7 @@ export const UsageProjectsPanel: React.FC<UsageProjectsPanelProps> = ({
                     <div className="flex items-center gap-2 min-w-0">
                       <ProviderIcon value={acc.provider || ''} size={16} />
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold font-mono text-[var(--text-primary)] truncate">
+                        <div className={`text-xs font-semibold font-mono text-[var(--text-primary)] truncate ${emailPrivacyClass(acc.label || acc.email)}`}>
                           {acc.label || acc.email || accKey}
                         </div>
                         <div className="text-[10.5px] font-mono text-[var(--text-muted)]">
@@ -418,7 +419,7 @@ export const UsageProjectsPanel: React.FC<UsageProjectsPanelProps> = ({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                    <div className={`text-sm font-semibold text-[var(--text-primary)] truncate ${NAME_PRIVACY_CLASS}`}>
                       {p.name}
                     </div>
                     <div className="text-xs font-mono text-[var(--text-muted)]">{p.id}</div>

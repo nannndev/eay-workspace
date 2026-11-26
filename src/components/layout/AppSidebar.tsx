@@ -9,12 +9,14 @@ import {
   Palette,
   PanelLeftClose,
   Plug,
+  RefreshCw,
   Search,
   Server,
   Sparkles,
   Terminal,
   X,
 } from 'lucide-react';
+import { DesktopUpdaterState } from '../../hooks/useDesktopUpdater';
 import {
   GatewayApproval,
   GatewayEvent,
@@ -68,6 +70,7 @@ interface AppSidebarProps {
   onOpenProjectModal: (project: GatewayProject | null) => void;
   onOpenThemeStudio: () => void;
   onToggleTerminalMode: (origin: { x: number; y: number }) => void;
+  updater?: DesktopUpdaterState;
 }
 
 const NAV_ITEMS = [
@@ -596,6 +599,55 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
             {health.status === 'ok' ? `v${health.version || '0.5'}` : 'Offline'}
           </span>
         </button>
+
+        {props.updater && (
+          <button
+            type="button"
+            onClick={() =>
+              props.updater!.status === 'available'
+                ? void props.updater!.installUpdate()
+                : void props.updater!.checkForUpdates(false)
+            }
+            title={
+              props.updater.status === 'available'
+                ? `Update to v${props.updater.availableVersion}`
+                : 'Click to check for EAY Workspace updates'
+            }
+            className={FOOTER_BUTTON}
+          >
+            <span className="inline-flex items-center gap-2 min-w-0">
+              <RefreshCw
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  props.updater.status === 'checking' ? 'animate-spin text-[var(--accent)]' : ''
+                }`}
+                style={{
+                  color:
+                    props.updater.status === 'available'
+                      ? 'var(--accent)'
+                      : 'var(--text-muted)',
+                }}
+              />
+              <span className="truncate">
+                {props.updater.status === 'available'
+                  ? `Update v${props.updater.availableVersion}`
+                  : props.updater.status === 'checking'
+                    ? 'Checking…'
+                    : props.updater.status === 'up-to-date'
+                      ? 'Up to date'
+                      : 'Workspace'}
+              </span>
+            </span>
+            <span
+              className={`text-[11px] font-mono tabular-nums ${
+                props.updater.status === 'available'
+                  ? 'text-[var(--accent)] font-semibold'
+                  : 'text-[var(--text-muted)]'
+              }`}
+            >
+              v{props.updater.currentVersion}
+            </span>
+          </button>
+        )}
       </div>
     </div>
   );

@@ -6,13 +6,16 @@ import {
   useTeams,
   useSkills,
   useMcpServers,
+  useProviders,
 } from '../../hooks/gateway/gatewayQueries';
+import { getWebMode, hasKeyedSearchProvider, nextWebMode, webModePatch } from '../../lib/workspace/webMode';
 import {
   ArrowUp,
   AtSign,
   BookMarked,
   FileText,
   Globe,
+  Telescope,
   Paperclip,
   SlidersHorizontal,
   Sparkles,
@@ -120,6 +123,9 @@ export const Composer: React.FC<ComposerProps> = ({
   const { data: teams = [] } = useTeams();
   const { data: skills = [] } = useSkills();
   const { data: mcpServers = [] } = useMcpServers();
+  const { data: providers = [], isSuccess: providersLoaded } = useProviders();
+  // Only warn once the list loaded, so an offline gateway does not show a false "no provider".
+  const freeSearchOnly = providersLoaded && !hasKeyedSearchProvider(providers);
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const [modelSearch, setModelSearch] = useState('');
   const [contextMenuOpen, setContextMenuOpen] = useState(false);
@@ -655,7 +661,8 @@ export const Composer: React.FC<ComposerProps> = ({
 
           {/* Bottom Control Bar */}
           {(() => {
-            const webEnabled = session.webSearch ?? session.mode === 'research';
+            const webMode = getWebMode(session);
+            const webEnabled = webMode !== 'off';
             const battleHref = buildBattlePromptUrl({
               battleUrl,
               gatewayUrl,
@@ -748,29 +755,38 @@ export const Composer: React.FC<ComposerProps> = ({
                     </>
                   )}
 
-                  {/* Web / Deep Search toggle */}
+                  {/* Web search: Off → Web → Deep research */}
                   <button
                     type="button"
                     onClick={() =>
-                      onUpdateSession((prev) => ({
-                        ...prev,
-                        webSearch: !(prev.webSearch ?? prev.mode === 'research'),
-                      }))
+                      onUpdateSession((prev) => ({ ...prev, ...webModePatch(nextWebMode(getWebMode(prev))) }))
                     }
                     aria-pressed={webEnabled}
-                    title={
-                      webEnabled
-                        ? 'Web & Deep Search ON (x-eay-web-search: true · uses connected search providers or built-in DuckDuckGo + Jina Reader)'
-                        : 'Enable Web & Deep Search (live internet search & URL page reading)'
-                    }
-                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-sm)] text-xs border transition-colors cursor-pointer whitespace-nowrap ${
+                    aria-label={`Web search: ${webMode === 'deep' ? 'deep research' : webMode}. Click to switch.`}
+                    title={[
+                      webMode === 'off'
+                        ? 'Web search off. Click: Web (live search & page reading)'
+                        : webMode === 'web'
+                        ? 'Web search on. Click: Deep research (several queries, reads 3+ sources, cited report)'
+                        : 'Deep research on: plans sub-questions, searches several times, reads 3+ sources and writes a cited report. Slower and uses more tokens. Click: off',
+                      webEnabled && freeSearchOnly
+                        ? '\n\n⚠ No search provider connected: using free sources (news RSS, Wikipedia), which often miss docs and technical pages. Connect Brave Search, Tavily or Serper in Gateway → Providers.'
+                        : '',
+                    ].join('')}
+                    className={`relative inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-sm)] text-xs border transition-colors cursor-pointer whitespace-nowrap ${
                       webEnabled
                         ? 'bg-[var(--accent-soft)] border-[var(--accent)]/50 text-[var(--accent)] font-medium'
                         : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
                     }`}
                   >
-                    <Globe className="w-3.5 h-3.5" />
-                    <span>Web</span>
+                    {webMode === 'deep' ? <Telescope className="w-3.5 h-3.5" /> : <Globe className="w-3.5 h-3.5" />}
+                    <span>{webMode === 'deep' ? 'Deep' : 'Web'}</span>
+                    {webEnabled && freeSearchOnly && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-amber-500"
+                      />
+                    )}
                   </button>
 
                   {/* Context / Headers popover (Skills, Team, MCP, Guardrails) */}

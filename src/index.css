@@ -1108,3 +1108,17 @@ html[data-theme-colorful="true"] .custom-context-menu {
   }
 }
 
+
+/* Privacy mode (Appearance → Privacy): blur sensitive text for screen sharing.
+   Names reveal on hover of their row (to find the right project/chat); emails never do. */
+html[data-privacy-emails="on"] .privacy-email,
+html[data-privacy-names="on"] .privacy-name {
+  filter: blur(5px);
+  user-select: none;
+  transition: filter 120ms ease;
+}
+html[data-privacy-names="on"] :is(button, a, [role="button"], [role="option"], li):hover .privacy-name,
+html[data-privacy-names="on"] .privacy-name:hover {
+  filter: none;
+  user-select: auto;
+}

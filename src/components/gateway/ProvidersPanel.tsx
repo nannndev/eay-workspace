@@ -28,6 +28,7 @@ import { ManageProviderModal } from './ManageProviderModal';
 import { OAuthProvidersSection } from './OAuthProvidersSection';
 import { ApiProvidersSection, MergedApiProvider } from './ApiProvidersSection';
 import { OAuthModalState, ProviderAuthModals } from './ProviderAuthModals';
+import { privacyText } from '../../lib/ui/privacy';
 
 /** Gateway → Providers tab: API-key providers and subscription logins, with the connect, OAuth and manage modals. */
 export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
@@ -106,7 +107,7 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
     landed: Awaited<ReturnType<typeof detectLandedAccount>>
   ) => {
     if (!landed) return undefined;
-    const who = landed.account.email || landed.account.label || landed.account.id;
+    const who = privacyText(landed.account.email || landed.account.label || landed.account.id);
     return landed.kind === 'added'
       ? `Added ${providerName} account ${who}.`
       : `${providerName} account ${who} was already connected — credentials refreshed. To add a different account, sign out of the provider in your browser (or use a private window) before authorizing.`;

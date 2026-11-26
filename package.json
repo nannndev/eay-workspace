@@ -7,6 +7,11 @@
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
     "preview": "vite preview",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
+    "tauri:sign:macos": "node scripts/sign-macos.cjs",
+    "tauri:release:macos": "tauri build --bundles app && EAY_SIGNING_IDENTITY=\"Developer ID Application: PT Yubi Technology (6HF6B53G32)\" EAY_NOTARY_PROFILE=yubi-notary node scripts/sign-macos.cjs",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "test": "vitest run"
@@ -14,6 +19,10 @@
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/react-query": "^5.108.2",
+    "@tauri-apps/api": "^2.12.5",
+    "@tauri-apps/plugin-opener": "^2.7.3",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "@vitejs/plugin-react": "^6.1.1",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-search": "^0.16.0",
@@ -31,6 +40,7 @@
     "vite": "^8.3.0"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.12.6",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.13",
     "@types/node": "^22.14.0",

@@ -9,6 +9,7 @@ import {
 import { getActivitySnapshot, probeGatewayHealth, subscribeGatewayEvents } from '../../lib/gateway';
 import { loadGatewayConfig, saveGatewayConfig } from '../../lib/workspace/workspaceStore';
 import { gwKey } from './gatewayQueries';
+import { hydrateWorkspacePrefs, pauseWorkspacePrefSync } from '../../lib/workspace/prefSync';
 
 /**
  * Connection state that isn't request/response shaped, so it lives in context, not the query
@@ -48,6 +49,15 @@ export function GatewayProvider({ children }: { children: React.ReactNode }) {
   const [lastHeartbeatTs, setLastHeartbeatTs] = useState(0);
   const [liveEvents, setLiveEvents] = useState<GatewayEvent[]>([]);
   const isConnected = health.status === 'ok';
+
+  // Keep user prefs mirrored to the gateway DB while connected (also covers "offline at boot").
+  useEffect(() => {
+    if (!isConnected) {
+      pauseWorkspacePrefSync();
+      return;
+    }
+    void hydrateWorkspacePrefs(config).catch(() => pauseWorkspacePrefSync());
+  }, [isConnected, config]);
 
   const recordLatencySample = useCallback((sample: GatewayLatencySample) => {
     setLastHeartbeatTs(sample.ts);

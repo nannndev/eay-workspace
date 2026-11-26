@@ -207,6 +207,8 @@ export function applyThemeToDocument(
   root.dataset.surfacePattern = appearance.surfacePattern;
   root.dataset.motion = appearance.motionPreset;
   root.dataset.terminalScanlines = appearance.terminalScanlines ? 'on' : 'off';
+  root.dataset.privacyEmails = appearance.privacyEmails ? 'on' : 'off';
+  root.dataset.privacyNames = appearance.privacyNames ? 'on' : 'off';
 
   const fontSizeMap = { sm: '14.5px', md: '16px', lg: '17px' };
   root.style.fontSize = fontSizeMap[appearance.fontScale] || '16px';
