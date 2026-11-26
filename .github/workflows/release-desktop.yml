@@ -51,6 +51,23 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Checkout & build bundled eay-core sidecar
+        uses: actions/checkout@v4
+        with:
+          repository: Eay-Core/eay-core
+          token: ${{ secrets.EAY_CORE_REPO_TOKEN || github.token }}
+          path: _eay-core
+
+      - name: Build eay-core sidecar binary
+        run: |
+          cargo build --manifest-path _eay-core/Cargo.toml --release --target ${{ matrix.target }} -p eay-gateway
+          EXT=""
+          if [ "${{ matrix.os }}" = "windows" ]; then EXT=".exe"; fi
+          mkdir -p src-tauri/binaries
+          cp "_eay-core/target/${{ matrix.target }}/release/eay-gateway${EXT}" "src-tauri/binaries/eay-core-${{ matrix.target }}${EXT}"
+          if [ "${{ matrix.os }}" != "windows" ]; then chmod +x "src-tauri/binaries/eay-core-${{ matrix.target }}"; fi
+          rm -rf _eay-core
+
       - name: Import Apple Developer ID certificate & notary profile
         if: matrix.os == 'macos' && env.APPLE_CERTIFICATE != ''
         env:
