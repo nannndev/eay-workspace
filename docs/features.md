@@ -4,6 +4,16 @@ A tour of the core workflows in **`eay-workspace`**.
 
 ---
 
+## 0. Agentic Project Tasks & Tickets (`/tasks` & per-project sidebar)
+
+- **Three Synchronized Views**: Switch seamlessly between **Kanban Board** (5-stage drag-and-drop with inline `+` quick composer), **List / Table** (grouped by status with multi-select bulk actions), and **Interactive Dependency Graph (DAG)** (topological left-to-right SVG Bézier layout with zoom controls and upstream/downstream hover path highlighting).
+- **Frontier & Auto-Run**: Filter to **Frontier Only** (`ready` and unblocked tickets) and toggle **Auto-run Frontier** so approving a ticket automatically dispatches newly unblocked tasks up to your concurrency cap.
+- **Slide-over Task Detail Drawer & Review Gate**: Edit title, Markdown description, acceptance criteria checkboxes, assignee (Agent / Team), skills, target repo, Git branch, DAG blockers, and comments without leaving the board. Inspect live **Agent Run** telemetry and scoped **Review & Diff** changes, then use the pinned **Review Gate** bar to **Approve & Done** (with optional Git commit) or **Request Changes**.
+- **AI Ticket Generator**: Powered by Matt Pocock's planning skills (`to-tickets`, `to-spec`, `grill-with-docs`, `implement-spec`) with a 2-step Configure → Preview & Prune modal and per-run model selector.
+- **Smart Single & Multi-Repo GitHub Sync + `.eay/tasks/` Export**: Automatically detects whether a project is local-only (`Local only`), a single GitHub repo (`Sync GitHub`), or a multi-repo workspace (`Sync GitHub (N)` with per-`target_repo` scoping and deleted-issue reconciliation), plus deterministic YAML-frontmatter Markdown export to `.eay/tasks/`.
+
+---
+
 ## 1. Workspace Chat & Live Execution
 
 - **Multi-Protocol Composer**: Send requests via OpenAI `/v1/chat/completions`, `/v1/responses`, or Anthropic `/v1/messages` with provider brand icons, searchable model/combo/agent combobox, reasoning effort selector, file/image attachments, and per-turn skill/MCP overrides.
@@ -55,3 +65,4 @@ A tour of the core workflows in **`eay-workspace`**.
 - **Providers & Accounts**: Brand icons across all views, OAuth subscription logins, multi-key API rotation, custom model IDs, and per-account quota/cooldown meters.
 - **Routing & Combos**: Configure `priority` / `round_robin` / `fill_first`, `model_first` / `account_first` failover, provider priority ordering, and custom model combos.
 - **Virtual Keys, MCP, Projects & Analytics**: Manage budgeted virtual keys with tool policies, import/test MCP servers, link projects & root folders, and track token/cost/latency analytics.
+- **Workspace Controls (`/gateway/settings`)**: Configure default models for built-in AI utilities (**Git Commit Message Generator**, **AI Ticket / Task Generator**), default Matt Pocock planning skill, and default new-ticket status.
