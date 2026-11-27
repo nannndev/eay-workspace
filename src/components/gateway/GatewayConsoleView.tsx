@@ -9,8 +9,9 @@ import { emitToast } from '../ui/ToastProvider';
 import { GatewayProject } from '../../types/gateway';
 import { VirtualKeysPanel } from './VirtualKeysPanel';
 import { UsageProjectsPanel } from './UsageProjectsPanel';
+import { WorkspaceSettingsPanel } from './WorkspaceSettingsPanel';
 
-const GATEWAY_TABS = ['connection', 'providers', 'keys', 'projects'] as const;
+const GATEWAY_TABS = ['connection', 'providers', 'keys', 'projects', 'settings'] as const;
 type GatewayTab = (typeof GATEWAY_TABS)[number];
 
 interface GatewayConsoleViewProps {
@@ -65,6 +66,7 @@ export const GatewayConsoleView: React.FC<GatewayConsoleViewProps> = ({
                 { id: 'providers', label: 'Providers & Accounts' },
                 { id: 'keys', label: `Virtual Keys (${virtualKeys.length})` },
                 { id: 'projects', label: 'Projects & Usage' },
+                { id: 'settings', label: 'Workspace Controls' },
               ] as const
             ).map((t) => (
               <button
@@ -129,6 +131,9 @@ export const GatewayConsoleView: React.FC<GatewayConsoleViewProps> = ({
             onNotice={setNotice}
           />
         )}
+
+        {/* WORKSPACE CONTROLS & AI UTILITY MODELS */}
+        {tab === 'settings' && <WorkspaceSettingsPanel onNotice={setNotice} />}
       </div>
 
     </div>

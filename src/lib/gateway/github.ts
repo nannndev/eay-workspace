@@ -74,6 +74,14 @@ export interface ProjectGitHubRun {
   updated_at: string;
 }
 
+export interface ProjectGitHubDetectedRepo {
+  path: string;
+  owner: string;
+  name: string;
+  full_name: string;
+  html_url: string;
+}
+
 export interface ProjectGitHubSummary {
   connected: boolean;
   detected: boolean;
@@ -83,6 +91,7 @@ export interface ProjectGitHubSummary {
     full_name: string;
     html_url: string;
   } | null;
+  repos?: ProjectGitHubDetectedRepo[];
   pull_requests: ProjectGitHubPR[];
   issues: ProjectGitHubIssue[];
   workflow_runs: ProjectGitHubRun[];

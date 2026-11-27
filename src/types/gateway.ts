@@ -1,7 +1,7 @@
 export type WorkspaceMode = 'vibe' | 'research' | 'writing' | 'general';
 export type ReasoningEffort = 'off' | 'minimal' | 'low' | 'medium' | 'high';
 export type InferenceProtocol = 'chat_completions' | 'responses' | 'messages';
-export type NavSection = 'workspace' | 'projects' | 'agents' | 'activity' | 'skills' | 'mcp' | 'github' | 'gateway';
+export type NavSection = 'workspace' | 'tasks' | 'projects' | 'agents' | 'activity' | 'skills' | 'mcp' | 'github' | 'gateway';
 
 export interface GatewayConfig {
   baseUrl: string;

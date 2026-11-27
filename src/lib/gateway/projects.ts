@@ -5,6 +5,7 @@ import {
   GatewayProjectUsage,
 } from '../../types/gateway';
 import { cleanBaseUrl, buildAdminHeaders, gwFetch } from './http';
+import { loadWorkspaceAiSettings } from '../workspace/aiSettings';
 
 // Projects
 export interface GatewayDirListing {
@@ -315,12 +316,14 @@ export async function runProjectGitAction(
   );
 }
 
-/** Generate a concise conventional commit message using the gateway's active `auto` model. */
+/** Generate a concise conventional commit message using the configured Workspace Control model (defaults to `auto`). */
 export async function generateAiCommitMessage(
   config: GatewayConfig,
-  diffText: string
+  diffText: string,
+  modelOverride?: string
 ): Promise<string> {
   const base = cleanBaseUrl(config.baseUrl);
+  const model = (modelOverride || loadWorkspaceAiSettings().commitModel || 'auto').trim();
   const headers = new Headers(
     buildAdminHeaders(config, { 'x-eay-source': 'eay-workspace-git' })
   );
@@ -328,7 +331,7 @@ export async function generateAiCommitMessage(
     method: 'POST',
     headers,
     body: JSON.stringify({
-      model: 'auto',
+      model,
       temperature: 0.2,
       max_tokens: 120,
       messages: [

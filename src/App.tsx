@@ -44,6 +44,7 @@ import { AppSidebar } from './components/layout/AppSidebar';
 import { AppTopBar } from './components/layout/AppTopBar';
 import { FloatingApprovalToast } from './components/layout/FloatingApprovalToast';
 import { DesktopUpdateBanner } from './components/layout/DesktopUpdateBanner';
+import { DesktopSplashOverlay } from './components/layout/DesktopSplashOverlay';
 import { FloatingQuestionPrompt } from './components/ui/FloatingQuestionPrompt';
 import { useDesktopUpdater } from './hooks/useDesktopUpdater';
 import { buildGlobalContextMenu } from './components/layout/buildGlobalContextMenu';
@@ -72,6 +73,9 @@ const McpView = lazy(() =>
 );
 const GitHubView = lazy(() =>
   import('./components/github/GitHubView').then((m) => ({ default: m.GitHubView }))
+);
+const ProjectTasksView = lazy(() =>
+  import('./components/tasks/ProjectTasksView').then((m) => ({ default: m.ProjectTasksView }))
 );
 const ThemeStudioModal = lazy(() =>
   import('./components/theme/ThemeStudioModal').then((m) => ({ default: m.ThemeStudioModal }))
@@ -104,7 +108,7 @@ const ViewLoadingFallback = (
   </div>
 );
 
-const SECTIONS: NavSection[] = ['workspace', 'projects', 'agents', 'activity', 'skills', 'mcp', 'github', 'gateway'];
+const SECTIONS: NavSection[] = ['workspace', 'tasks', 'projects', 'agents', 'activity', 'skills', 'mcp', 'github', 'gateway'];
 
 /** `/agents/...` → 'agents'; anything unknown counts as the workspace. */
 export function sectionFromPath(pathname: string): NavSection {
@@ -118,6 +122,7 @@ export default function App() {
   const navigate = useNavigate();
   const sessionMatch = useMatch('/workspace/:sessionId');
   const projectRouteMatch = useMatch('/projects/:projectId/*');
+  const tasksRouteMatch = useMatch('/tasks/:projectId');
   const navSection = sectionFromPath(location.pathname);
 
   const gw = useGateway();
@@ -520,6 +525,16 @@ export default function App() {
                 activeSessionId={activeSession.id}
                 gatewaySessions={gatewaySessions}
                 onSelectProject={selectProject}
+                onOpenProjectTasks={(projectId) => {
+                  setActiveProjectId(projectId);
+                  navigate(`/tasks/${projectId}`);
+                }}
+                activeProjectTasksId={
+                  tasksRouteMatch?.params.projectId ||
+                  (location.pathname.endsWith('/tasks') && projectRouteMatch?.params.projectId
+                    ? projectRouteMatch.params.projectId
+                    : null)
+                }
                 onSelectSession={(projectId, sessionId) => {
                   setActiveProjectId(projectId);
                   selectSession(sessionId);
@@ -684,6 +699,21 @@ export default function App() {
                       element={
                         <Suspense fallback={ViewLoadingFallback}>
                           <ActivityView onLaunchChat={launchChat} />
+                        </Suspense>
+                      }
+                    />
+                    <Route
+                      path="/tasks/:projectId?"
+                      element={
+                        <Suspense fallback={ViewLoadingFallback}>
+                          <ProjectTasksView
+                            activeProjectId={activeProjectId}
+                            onSelectProject={(pid) => {
+                              setActiveProjectId(pid);
+                              navigate(`/tasks/${pid}`);
+                            }}
+                            onOpenSession={(sid) => openSession(sid)}
+                          />
                         </Suspense>
                       }
                     />
@@ -900,6 +930,7 @@ export default function App() {
           />
 
           <DesktopUpdateBanner updater={updater} />
+          <DesktopSplashOverlay health={gw.health} />
         </div>
       </ContextMenuProvider>
       </SafeDndProvider>

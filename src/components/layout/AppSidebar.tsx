@@ -6,11 +6,12 @@ import {
   Database,
   FolderPlus,
   GitBranch,
+  Info,
+  KanbanSquare,
   MessageSquare,
   Palette,
   PanelLeftClose,
   Plug,
-  RefreshCw,
   Search,
   Server,
   Sparkles,
@@ -39,6 +40,7 @@ import {
 } from './sidebarStatus';
 import { SidebarProjectGroup, SidebarProjectGroupItem } from './SidebarProjectGroup';
 import { SidebarMiniRail } from './SidebarMiniRail';
+import { AboutAppModal } from './AboutAppModal';
 
 interface AppSidebarProps {
   navSection: NavSection;
@@ -60,6 +62,8 @@ interface AppSidebarProps {
   activeSessionId: string;
   gatewaySessions: GatewaySessionSummary[];
   onSelectProject: (id: string | null) => void;
+  onOpenProjectTasks?: (projectId: string) => void;
+  activeProjectTasksId?: string | null;
   onSelectSession: (projectId: string | null, sessionId: string) => void;
   onNewSession: (projectId: string | null) => void;
   onForkSession?: (sessionId: string) => void;
@@ -76,6 +80,7 @@ interface AppSidebarProps {
 
 const NAV_ITEMS = [
   { id: 'workspace', label: 'Workspace', icon: MessageSquare, iconColor: 'var(--icon-workspace)' },
+  { id: 'tasks', label: 'Tasks', icon: KanbanSquare, iconColor: 'var(--accent-secondary)' },
   { id: 'agents', label: 'Agents & Teams', icon: Bot, iconColor: 'var(--icon-agents)' },
   { id: 'activity', label: 'Agent Tree', icon: Activity, iconColor: 'var(--icon-tree)' },
   { id: 'skills', label: 'Skills', icon: Sparkles, iconColor: 'var(--accent)' },
@@ -83,9 +88,6 @@ const NAV_ITEMS = [
   { id: 'github', label: 'GitHub', icon: GitBranch, iconColor: 'var(--accent)' },
   { id: 'gateway', label: 'Gateway & Routing', icon: Server, iconColor: 'var(--icon-gateway)' },
 ] as const;
-
-const FOOTER_BUTTON =
-  'w-full flex items-center justify-between gap-2 px-3 py-2 text-xs rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer';
 
 export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
   const {
@@ -114,6 +116,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
   const [draggingProjectId, setDraggingProjectId] = useState<string | null>(null);
   const [dragOverProjectId, setDragOverProjectId] = useState<string | null>(null);
   const [brandReplay, setBrandReplay] = useState(0);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   useEffect(() => {
     try {
@@ -521,6 +524,10 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
                   setCollapsed((c) => ({ ...c, [group.id ?? '']: open }))
                 }
                 onSelectProject={props.onSelectProject}
+                onOpenProjectTasks={props.onOpenProjectTasks}
+                isTasksActive={Boolean(
+                  group.project && props.activeProjectTasksId === group.project.id
+                )}
                 onToggleHideProject={toggleHideProject}
                 onOpenProjectModal={props.onOpenProjectModal}
                 onNewSession={props.onNewSession}
@@ -555,102 +562,104 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
         </div>
       </div>
 
-      {/* Footer: appearance, terminal mode, gateway status */}
-      <div className="p-2.5 border-t border-[var(--border-subtle)] space-y-1">
-        <button type="button" onClick={props.onOpenThemeStudio} className={FOOTER_BUTTON}>
-          <span className="inline-flex items-center gap-2 min-w-0">
-            <Palette className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--icon-palette)' }} />
-            <span className="truncate">Appearance</span>
-          </span>
-          <span className="text-[11px] font-mono text-[var(--text-muted)] truncate max-w-[110px]">
-            {props.themeName}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={(e) => props.onToggleTerminalMode({ x: e.clientX, y: e.clientY })}
-          title="Toggle Terminal Mode (Cmd+Shift+T)"
-          className={FOOTER_BUTTON}
-        >
-          <span className="inline-flex items-center gap-2 min-w-0">
-            <Terminal className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--icon-terminal)' }} />
-            <span className="truncate">Terminal Mode</span>
-          </span>
-          <span
-            className={`text-[11px] font-mono ${
-              props.isTerminal ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
-            }`}
-          >
-            {props.isTerminal ? 'On' : 'Off'}
-          </span>
-        </button>
-
-        <button type="button" onClick={() => props.onNavigate('gateway')} className={FOOTER_BUTTON}>
-          <span className="inline-flex items-center gap-2">
-            <Server className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--icon-gateway)' }} />
-            <span>Gateway</span>
-          </span>
-          <span
-            className={`text-[11px] font-mono tabular-nums ${
-              health.status === 'ok'
-                ? 'text-emerald-600 dark:text-emerald-400'
-                : 'text-amber-600 dark:text-amber-400'
-            }`}
-          >
-            {health.status === 'ok' ? `v${health.version || '0.5'}` : 'Offline'}
-          </span>
-        </button>
-
-        {props.updater && (
+      {/* Compact unified footer bar: Gateway status + Version/About + quick Theme/Terminal toggles */}
+      <div className="px-2.5 py-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-1.5">
+        <div className="flex items-center gap-1 min-w-0">
           <button
             type="button"
-            onClick={() =>
-              props.updater!.status === 'available'
-                ? void props.updater!.installUpdate()
-                : void props.updater!.checkForUpdates(false)
-            }
+            onClick={() => props.onNavigate('gateway')}
             title={
-              props.updater.status === 'available'
-                ? `Update to v${props.updater.availableVersion}`
-                : 'Click to check for EAY Workspace updates'
+              health.status === 'ok'
+                ? `Gateway Online (v${health.version || '0.5'}) — Open Gateway & Routing`
+                : 'Gateway Offline — Open Gateway & Routing'
             }
-            className={FOOTER_BUTTON}
+            className="inline-flex items-center gap-1.5 px-1.5 py-1 rounded-[var(--radius-sm)] text-[11px] font-mono tabular-nums hover:bg-[var(--bg-hover)] transition-colors cursor-pointer min-w-0"
           >
-            <span className="inline-flex items-center gap-2 min-w-0">
-              <RefreshCw
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  props.updater.status === 'checking' ? 'animate-spin text-[var(--accent)]' : ''
-                }`}
-                style={{
-                  color:
-                    props.updater.status === 'available'
-                      ? 'var(--accent)'
-                      : 'var(--text-muted)',
-                }}
-              />
-              <span className="truncate">
-                {props.updater.status === 'available'
-                  ? `Update v${props.updater.availableVersion}`
-                  : props.updater.status === 'checking'
-                    ? 'Checking…'
-                    : props.updater.status === 'up-to-date'
-                      ? 'Up to date'
-                      : 'Workspace'}
-              </span>
-            </span>
             <span
-              className={`text-[11px] font-mono tabular-nums ${
-                props.updater.status === 'available'
-                  ? 'text-[var(--accent)] font-semibold'
-                  : 'text-[var(--text-muted)]'
+              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                health.status === 'ok'
+                  ? 'bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.6)]'
+                  : 'bg-amber-500'
+              }`}
+            />
+            <span
+              className={`truncate ${
+                health.status === 'ok'
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-amber-600 dark:text-amber-400'
               }`}
             >
-              v{props.updater.currentVersion}
+              {health.status === 'ok' ? `v${health.version || '0.5'}` : 'Offline'}
             </span>
           </button>
-        )}
+
+          <span className="text-[var(--border-strong)] text-[10px] select-none">·</span>
+
+          <button
+            type="button"
+            onClick={() => setAboutOpen(true)}
+            title={
+              props.updater?.status === 'available'
+                ? `Update v${props.updater.availableVersion} available — About & Community`
+                : `EAY Workspace v${props.updater?.currentVersion || '0.1.0'} — About, GitHub & Discord`
+            }
+            className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-[var(--radius-sm)] text-[11px] font-mono tabular-nums hover:bg-[var(--bg-hover)] transition-colors cursor-pointer shrink-0 ${
+              props.updater?.status === 'available'
+                ? 'text-[var(--accent)] font-semibold'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            {props.updater?.status === 'available' ? (
+              <span>↑ v{props.updater.availableVersion}</span>
+            ) : (
+              <span>v{props.updater?.currentVersion || '0.1.0'}</span>
+            )}
+          </button>
+        </div>
+
+        <div className="flex items-center gap-0.5 shrink-0">
+          <button
+            type="button"
+            onClick={props.onOpenThemeStudio}
+            title={`Appearance: ${props.themeName}`}
+            aria-label="Open Appearance & Theme Studio"
+            className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+          >
+            <Palette className="w-3.5 h-3.5" style={{ color: 'var(--icon-palette)' }} />
+          </button>
+
+          <button
+            type="button"
+            onClick={(e) => props.onToggleTerminalMode({ x: e.clientX, y: e.clientY })}
+            title={`Terminal Mode: ${props.isTerminal ? 'On' : 'Off'} (Cmd+Shift+T)`}
+            aria-label="Toggle Terminal Mode"
+            className={`p-1.5 rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
+              props.isTerminal
+                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+            }`}
+          >
+            <Terminal className="w-3.5 h-3.5" style={{ color: 'var(--icon-terminal)' }} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAboutOpen(true)}
+            title="About EAY Workspace, GitHub & Discord Community"
+            aria-label="About EAY Workspace & Community"
+            className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+          >
+            <Info className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
+
+      <AboutAppModal
+        open={aboutOpen}
+        onClose={() => setAboutOpen(false)}
+        health={health}
+        updater={props.updater}
+      />
     </div>
   );
 };
