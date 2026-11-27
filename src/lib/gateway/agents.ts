@@ -96,6 +96,56 @@ export async function deleteSkill(config: GatewayConfig, name: string): Promise<
   await gwFetch(config, `/gateway/skills/${encodeURIComponent(name)}`, { method: 'DELETE' });
 }
 
+export interface LocalDiscoveredSkill {
+  name: string;
+  description: string;
+  sources: string[];
+  path: string;
+  status: 'new' | 'updated' | 'installed';
+}
+
+export interface LocalScannedDir {
+  label: string;
+  path: string;
+  exists: boolean;
+}
+
+export interface LocalSkillsScanResponse {
+  scanned_dirs: LocalScannedDir[];
+  skills: LocalDiscoveredSkill[];
+  summary: {
+    total: number;
+    new: number;
+    updated: number;
+    installed: number;
+  };
+}
+
+export interface LocalSkillsImportResponse {
+  imported: string[];
+  updated: string[];
+  skipped: string[];
+  total_imported: number;
+}
+
+export async function scanLocalSkills(
+  config: GatewayConfig,
+  dir?: string
+): Promise<LocalSkillsScanResponse> {
+  const q = dir && dir.trim() ? `?dir=${encodeURIComponent(dir.trim())}` : '';
+  return gwFetch<LocalSkillsScanResponse>(config, `/gateway/skills/local/scan${q}`);
+}
+
+export async function importLocalSkills(
+  config: GatewayConfig,
+  payload: { names?: string[]; overwrite?: boolean; dir?: string }
+): Promise<LocalSkillsImportResponse> {
+  return gwFetch<LocalSkillsImportResponse>(config, '/gateway/skills/local/import', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
 // Agents
 export async function listAgents(config: GatewayConfig): Promise<GatewayAgent[]> {
   const data = await gwFetch<{ agents?: GatewayAgent[] } | GatewayAgent[]>(
