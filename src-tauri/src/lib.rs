@@ -3,7 +3,7 @@ use std::net::{SocketAddr, TcpStream};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{Manager, RunEvent};
-use tauri_plugin_shell::process::CommandChild;
+use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
 
 const DEFAULT_CORE_PORT: u16 = 20129;
@@ -11,6 +11,7 @@ const DEFAULT_CORE_PORT: u16 = 20129;
 struct CoreSidecarState {
     child: Mutex<Option<CommandChild>>,
     managed_by_app: Mutex<bool>,
+    last_error: Mutex<Option<String>>,
 }
 
 #[derive(Serialize)]
@@ -20,6 +21,7 @@ struct DesktopAppInfo {
     os: &'static str,
     arch: &'static str,
     core_managed: bool,
+    core_error: Option<String>,
 }
 
 fn is_core_listening(port: u16) -> bool {
@@ -35,25 +37,73 @@ fn spawn_eay_core(app: &tauri::AppHandle) -> Option<CommandChild> {
     let sidecar = match app.shell().sidecar("eay-core") {
         Ok(cmd) => cmd,
         Err(err) => {
-            eprintln!("[eay-workspace] failed to locate bundled eay-core sidecar: {err}");
+            let msg = format!("failed to locate bundled eay-core sidecar: {err}");
+            eprintln!("[eay-workspace] {msg}");
+            if let Ok(mut e) = app.state::<CoreSidecarState>().last_error.lock() {
+                *e = Some(msg);
+            }
             return None;
         }
     };
 
     let args = [
+        "--host",
+        "127.0.0.1",
         "--port",
         "20129",
         "--console-origin",
-        "http://localhost:3000,http://127.0.0.1:3000,tauri://localhost,http://tauri.localhost,https://tauri.localhost",
+        "http://localhost:3000,http://127.0.0.1:3000,http://localhost:1420,http://127.0.0.1:1420,tauri://localhost,http://tauri.localhost,https://tauri.localhost",
     ];
 
     match sidecar.args(args).spawn() {
-        Ok((_rx, child)) => {
+        Ok((mut rx, child)) => {
             eprintln!("[eay-workspace] started bundled eay-core on 127.0.0.1:{DEFAULT_CORE_PORT}");
+            // Keep stdout/stderr receiver alive on an async task so Windows pipes never close
+            // and trigger a BrokenPipe panic (os error 232) inside eay-core.exe.
+            let handle = app.clone();
+            tauri::async_runtime::spawn(async move {
+                while let Some(event) = rx.recv().await {
+                    match event {
+                        CommandEvent::Stderr(line) => {
+                            let text = String::from_utf8_lossy(&line);
+                            eprintln!("[eay-core] {}", text.trim_end());
+                        }
+                        CommandEvent::Stdout(line) => {
+                            let text = String::from_utf8_lossy(&line);
+                            eprintln!("[eay-core] {}", text.trim_end());
+                        }
+                        CommandEvent::Error(err) => {
+                            eprintln!("[eay-core] process error: {err}");
+                            if let Ok(mut e) = handle.state::<CoreSidecarState>().last_error.lock() {
+                                *e = Some(err);
+                            }
+                        }
+                        CommandEvent::Terminated(payload) => {
+                            let msg = format!(
+                                "eay-core exited (code: {:?}, signal: {:?})",
+                                payload.code, payload.signal
+                            );
+                            eprintln!("[eay-workspace] {msg}");
+                            if payload.code.unwrap_or(0) != 0 {
+                                if let Ok(mut e) =
+                                    handle.state::<CoreSidecarState>().last_error.lock()
+                                {
+                                    *e = Some(msg);
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            });
             Some(child)
         }
         Err(err) => {
-            eprintln!("[eay-workspace] failed to start bundled eay-core: {err}");
+            let msg = format!("failed to start bundled eay-core: {err}");
+            eprintln!("[eay-workspace] {msg}");
+            if let Ok(mut e) = app.state::<CoreSidecarState>().last_error.lock() {
+                *e = Some(msg);
+            }
             None
         }
     }
@@ -62,12 +112,14 @@ fn spawn_eay_core(app: &tauri::AppHandle) -> Option<CommandChild> {
 #[tauri::command]
 fn get_desktop_app_info(state: tauri::State<'_, CoreSidecarState>) -> DesktopAppInfo {
     let core_managed = state.managed_by_app.lock().map(|v| *v).unwrap_or(false);
+    let core_error = state.last_error.lock().ok().and_then(|v| v.clone());
     DesktopAppInfo {
         name: "EAY Workspace",
         version: env!("CARGO_PKG_VERSION"),
         os: std::env::consts::OS,
         arch: std::env::consts::ARCH,
         core_managed,
+        core_error,
     }
 }
 
@@ -80,6 +132,7 @@ pub fn run() {
         .manage(CoreSidecarState {
             child: Mutex::new(None),
             managed_by_app: Mutex::new(false),
+            last_error: Mutex::new(None),
         })
         .setup(|app| {
             let handle = app.handle().clone();

@@ -1,0 +1,279 @@
+import { useEffect, useMemo } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  addTaskComment,
+  addTaskDependency,
+  approveProjectTask,
+  createProjectTask,
+  createProjectTasksBatch,
+  deleteProjectTask,
+  exportProjectTasksFootprint,
+  generateProjectTasks,
+  getProjectTask,
+  listProjectTasks,
+  removeTaskDependency,
+  requestTaskChanges,
+  runProjectTask,
+  syncProjectTasksGitHub,
+  updateProjectTask,
+} from '../../lib/gateway/tasks';
+import {
+  CreateTaskInput,
+  GenerateTasksPayload,
+  ProjectTaskRecord,
+  TaskFilterState,
+  TaskStatus,
+  UpdateTaskPatch,
+} from '../../types/tasks';
+import { useGateway } from '../gateway/useGatewayConnection';
+import { gwKey } from '../gateway/gatewayQueries';
+
+const TASK_SSE_PHASES = new Set([
+  'task_created',
+  'task_updated',
+  'task_deleted',
+  'task_comment_added',
+  'task_run_started',
+  'task_run_completed',
+  'task_run_failed',
+]);
+
+export function useProjectTasks(projectId: string | null | undefined) {
+  const { config, isConnected, liveEvents } = useGateway();
+  const queryClient = useQueryClient();
+
+  const tasksQueryKey = useMemo(
+    () => [...gwKey(config, 'projectTasks'), projectId || ''] as const,
+    [config, projectId]
+  );
+
+  const query = useQuery({
+    queryKey: tasksQueryKey,
+    queryFn: () => listProjectTasks(config, projectId!),
+    enabled: isConnected && Boolean(projectId),
+    staleTime: 10_000,
+  });
+
+  // Live SSE invalidation when gateway emits task_* activity events
+  const latestTaskEventId = useMemo(() => {
+    for (const ev of liveEvents) {
+      if (ev.phase && TASK_SSE_PHASES.has(ev.phase)) {
+        return ev.id || `${ev.ts}-${ev.phase}`;
+      }
+    }
+    return null;
+  }, [liveEvents]);
+
+  useEffect(() => {
+    if (!latestTaskEventId || !projectId) return;
+    queryClient.invalidateQueries({ queryKey: tasksQueryKey });
+    queryClient.invalidateQueries({
+      queryKey: [...gwKey(config, 'projectTaskDetail'), projectId],
+    });
+  }, [latestTaskEventId, projectId, queryClient, tasksQueryKey, config]);
+
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: tasksQueryKey });
+    if (projectId) {
+      queryClient.invalidateQueries({
+        queryKey: [...gwKey(config, 'projectTaskDetail'), projectId],
+      });
+    }
+  };
+
+  const createMutation = useMutation({
+    mutationFn: (input: CreateTaskInput) => createProjectTask(config, projectId!, input),
+    onSuccess: invalidate,
+  });
+
+  const batchCreateMutation = useMutation({
+    mutationFn: (tasks: CreateTaskInput[]) => createProjectTasksBatch(config, projectId!, tasks),
+    onSuccess: invalidate,
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({ taskId, patch }: { taskId: string; patch: UpdateTaskPatch }) =>
+      updateProjectTask(config, projectId!, taskId, patch),
+    onMutate: async ({ taskId, patch }) => {
+      await queryClient.cancelQueries({ queryKey: tasksQueryKey });
+      const prev = queryClient.getQueryData<ProjectTaskRecord[]>(tasksQueryKey);
+      if (prev) {
+        queryClient.setQueryData<ProjectTaskRecord[]>(
+          tasksQueryKey,
+          prev.map((t) => (t.id === taskId ? { ...t, ...patch } : t))
+        );
+      }
+      return { prev };
+    },
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.prev) queryClient.setQueryData(tasksQueryKey, ctx.prev);
+    },
+    onSettled: invalidate,
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (taskId: string) => deleteProjectTask(config, projectId!, taskId),
+    onSuccess: invalidate,
+  });
+
+  const addDependencyMutation = useMutation({
+    mutationFn: ({ taskId, blockerId }: { taskId: string; blockerId: string }) =>
+      addTaskDependency(config, projectId!, taskId, blockerId),
+    onSuccess: invalidate,
+  });
+
+  const removeDependencyMutation = useMutation({
+    mutationFn: ({ taskId, blockerId }: { taskId: string; blockerId: string }) =>
+      removeTaskDependency(config, projectId!, taskId, blockerId),
+    onSuccess: invalidate,
+  });
+
+  const addCommentMutation = useMutation({
+    mutationFn: ({ taskId, body }: { taskId: string; body: string }) =>
+      addTaskComment(config, projectId!, taskId, body),
+    onSuccess: invalidate,
+  });
+
+  const runMutation = useMutation({
+    mutationFn: ({
+      taskId,
+      prompt_override,
+      model_override,
+    }: {
+      taskId: string;
+      prompt_override?: string;
+      model_override?: string;
+    }) => runProjectTask(config, projectId!, taskId, { prompt_override, model_override }),
+    onSuccess: invalidate,
+  });
+
+  const approveMutation = useMutation({
+    mutationFn: ({
+      taskId,
+      commit_message,
+      comment,
+    }: {
+      taskId: string;
+      commit_message?: string;
+      comment?: string;
+    }) => approveProjectTask(config, projectId!, taskId, { commit_message, comment }),
+    onSuccess: invalidate,
+  });
+
+  const requestChangesMutation = useMutation({
+    mutationFn: ({ taskId, feedback }: { taskId: string; feedback: string }) =>
+      requestTaskChanges(config, projectId!, taskId, feedback),
+    onSuccess: invalidate,
+  });
+
+  const generateMutation = useMutation({
+    mutationFn: (payload: GenerateTasksPayload) =>
+      generateProjectTasks(config, projectId!, payload),
+  });
+
+  const syncGitHubMutation = useMutation({
+    mutationFn: (opts?: { direction?: 'both' | 'push' | 'pull'; repo?: string; target_repo?: string }) =>
+      syncProjectTasksGitHub(config, projectId!, opts),
+    onSuccess: invalidate,
+  });
+
+  const exportFootprintMutation = useMutation({
+    mutationFn: () => exportProjectTasksFootprint(config, projectId!),
+  });
+
+  return {
+    tasks: query.data || [],
+    isLoading: query.isLoading,
+    isFetching: query.isFetching,
+    error: query.error,
+    refetch: query.refetch,
+    createTask: createMutation.mutateAsync,
+    batchCreateTasks: batchCreateMutation.mutateAsync,
+    updateTask: (taskId: string, patch: UpdateTaskPatch) =>
+      updateMutation.mutateAsync({ taskId, patch }),
+    moveTask: (taskId: string, status: TaskStatus, position?: number) =>
+      updateMutation.mutateAsync({
+        taskId,
+        patch: position !== undefined ? { status, position } : { status },
+      }),
+    deleteTask: deleteMutation.mutateAsync,
+    addDependency: (taskId: string, blockerId: string) =>
+      addDependencyMutation.mutateAsync({ taskId, blockerId }),
+    removeDependency: (taskId: string, blockerId: string) =>
+      removeDependencyMutation.mutateAsync({ taskId, blockerId }),
+    addComment: (taskId: string, body: string) =>
+      addCommentMutation.mutateAsync({ taskId, body }),
+    runTask: (taskId: string, opts?: { prompt_override?: string; model_override?: string }) =>
+      runMutation.mutateAsync({ taskId, ...opts }),
+    approveTask: (taskId: string, opts?: { commit_message?: string; comment?: string }) =>
+      approveMutation.mutateAsync({ taskId, ...opts }),
+    requestChanges: (taskId: string, feedback: string) =>
+      requestChangesMutation.mutateAsync({ taskId, feedback }),
+    generateTasks: generateMutation.mutateAsync,
+    syncGitHub: syncGitHubMutation.mutateAsync,
+    exportFootprint: exportFootprintMutation.mutateAsync,
+    isMutating:
+      createMutation.isPending ||
+      batchCreateMutation.isPending ||
+      deleteMutation.isPending ||
+      runMutation.isPending ||
+      approveMutation.isPending ||
+      requestChangesMutation.isPending,
+    isSyncingGitHub: syncGitHubMutation.isPending,
+    isExportingFootprint: exportFootprintMutation.isPending,
+    isGenerating: generateMutation.isPending,
+  };
+}
+
+export function useProjectTaskDetail(
+  projectId: string | null | undefined,
+  taskId: string | null | undefined
+) {
+  const { config, isConnected } = useGateway();
+  return useQuery({
+    queryKey: [...gwKey(config, 'projectTaskDetail'), projectId || '', taskId || ''] as const,
+    queryFn: () => getProjectTask(config, projectId!, taskId!),
+    enabled: isConnected && Boolean(projectId) && Boolean(taskId),
+    staleTime: 5_000,
+  });
+}
+
+export function filterProjectTasks(
+  tasks: ProjectTaskRecord[],
+  filter: TaskFilterState
+): ProjectTaskRecord[] {
+  const q = filter.query.trim().toLowerCase();
+  return tasks.filter((t) => {
+    if (filter.frontierOnly && (t.status !== 'ready' || t.is_blocked)) {
+      return false;
+    }
+    if (filter.priority !== 'all' && t.priority !== filter.priority) {
+      return false;
+    }
+    if (filter.repo !== 'all' && (t.target_repo || '') !== filter.repo) {
+      return false;
+    }
+    if (filter.assignee !== 'all') {
+      if (filter.assignee === 'unassigned') {
+        if (t.assignee_kind !== 'none' && t.assignee_id) return false;
+      } else {
+        const key = `${t.assignee_kind}:${t.assignee_id || ''}`;
+        if (key !== filter.assignee) return false;
+      }
+    }
+    if (q) {
+      const hay = [
+        t.key,
+        t.title,
+        t.description,
+        t.assignee_id || '',
+        t.target_repo || '',
+        ...t.labels,
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}

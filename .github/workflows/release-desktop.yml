@@ -10,7 +10,20 @@ permissions:
   contents: write
 
 jobs:
+  prepare-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create GitHub Release with generated notes (once)
+        uses: softprops/action-gh-release@v2
+        with:
+          name: EAY Workspace ${{ github.ref_name }}
+          draft: false
+          generate_release_notes: true
+
   release-desktop:
+    needs: [prepare-release]
+    if: always() && (needs.prepare-release.result == 'success' || needs.prepare-release.result == 'skipped')
     strategy:
       fail-fast: false
       matrix:
@@ -122,7 +135,7 @@ jobs:
         with:
           name: EAY Workspace ${{ github.ref_name }}
           draft: false
-          generate_release_notes: true
+          generate_release_notes: false
           files: |
             src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
             src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.tar.gz

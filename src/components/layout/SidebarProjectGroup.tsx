@@ -14,6 +14,7 @@ import {
   FolderOpen,
   GitBranch,
   GripVertical,
+  KanbanSquare,
   MessageSquare,
   Pencil,
   PenLine,
@@ -81,6 +82,8 @@ interface SidebarProjectGroupProps {
   onCommitRename: () => void;
   onToggleCollapse: () => void;
   onSelectProject: (id: string | null) => void;
+  onOpenProjectTasks?: (projectId: string) => void;
+  isTasksActive?: boolean;
   onToggleHideProject: (projectId: string) => void;
   onOpenProjectModal: (project: GatewayProject | null) => void;
   onNewSession: (projectId: string | null) => void;
@@ -117,6 +120,8 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
   onCommitRename,
   onToggleCollapse,
   onSelectProject,
+  onOpenProjectTasks,
+  isTasksActive = false,
   onToggleHideProject,
   onOpenProjectModal,
   onNewSession,
@@ -337,6 +342,20 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
             className="overflow-hidden"
           >
             <div className="ml-7 pl-2.5 mt-0.5 pb-1 border-l border-[var(--border-subtle)]/80 space-y-0.5">
+              {group.project && onOpenProjectTasks && (
+                <button
+                  type="button"
+                  onClick={() => onOpenProjectTasks(group.project!.id)}
+                  className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-[var(--radius-sm)] text-left text-[12px] font-medium transition-colors cursor-pointer ${
+                    isTasksActive
+                      ? 'bg-[var(--accent-secondary-soft)] text-[var(--text-primary)] border border-[var(--accent-secondary)]/35'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]/80 hover:text-[var(--text-primary)] border border-transparent'
+                  }`}
+                >
+                  <KanbanSquare className="w-3.5 h-3.5 shrink-0 text-[var(--accent-secondary)]" />
+                  <span className="truncate">Tasks</span>
+                </button>
+              )}
               {count === 0 && (
                 <div className="px-2 py-1 text-[11px] text-[var(--text-muted)]">
                   {source === 'local'

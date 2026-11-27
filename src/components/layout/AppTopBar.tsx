@@ -20,6 +20,7 @@ import { useContextMenu } from '../ui/ContextMenuProvider';
 import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
 
 const SECTION_TITLES: Record<Exclude<NavSection, 'workspace'>, string> = {
+  tasks: 'Project Tasks',
   projects: 'Project Details',
   agents: 'Agents & Teams',
   activity: 'Agent Tree & Activity',
