@@ -120,7 +120,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/v')
         with:
-          draft: true
+          name: EAY Workspace ${{ github.ref_name }}
+          draft: false
           generate_release_notes: true
           files: |
             src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg

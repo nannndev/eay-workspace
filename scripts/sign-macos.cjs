@@ -79,7 +79,14 @@ if (NOTARY_PROFILE) {
 
 // 4. Rebuild DMG from the stapled .app, then sign + notarize + staple the DMG
 fs.mkdirSync(DMG_DIR, { recursive: true });
-const arch = process.arch === 'arm64' ? 'aarch64' : process.arch;
+const targetTriple = process.env.TAURI_TARGET_TRIPLE || '';
+const arch = targetTriple.startsWith('x86_64')
+  ? 'x64'
+  : targetTriple.startsWith('aarch64')
+  ? 'aarch64'
+  : process.arch === 'arm64'
+  ? 'aarch64'
+  : process.arch;
 const dmgName = `${PRODUCT_NAME}_${VERSION}_${arch}.dmg`;
 const dmgPath = path.join(DMG_DIR, dmgName);
 const stageDir = path.join(DMG_DIR, '.stage');
