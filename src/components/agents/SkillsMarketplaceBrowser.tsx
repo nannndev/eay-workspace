@@ -11,6 +11,7 @@ import {
   LayoutGrid,
   List,
   Loader2,
+  RefreshCw,
   Search,
   Star,
   TrendingUp,
@@ -44,6 +45,7 @@ interface SkillsMarketplaceBrowserProps {
   marketError: string;
   installedNames: Set<string>;
   installingId: string | null;
+  justSyncedIds?: Set<string>;
   previewingMarket: {
     item: MarketplaceSkillItem;
     detail: MarketplaceSkillDetail | null;
@@ -78,6 +80,7 @@ export const SkillsMarketplaceBrowser: React.FC<SkillsMarketplaceBrowserProps> =
   marketError,
   installedNames,
   installingId,
+  justSyncedIds,
   previewingMarket,
   loadMoreSentinelRef,
   onMarketInputChange,
@@ -357,19 +360,43 @@ export const SkillsMarketplaceBrowser: React.FC<SkillsMarketplaceBrowserProps> =
                                 )}
                                 <span>Preview</span>
                               </button>
-                              <button
-                                type="button"
-                                disabled={!isConnected || !isGitHubRepo || isInstalling}
-                                onClick={() => onInstallItem(item)}
-                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-40 cursor-pointer"
-                              >
-                                {isInstalling ? (
-                                  <Loader2 className="w-3 h-3 animate-spin" />
-                                ) : (
-                                  <Download className="w-3 h-3" />
-                                )}
-                                <span>{isInstalled ? 'Update' : 'Install'}</span>
-                              </button>
+                              {(() => {
+                                const isJustSynced = Boolean(justSyncedIds?.has(item.id));
+                                if (isInstalled && isJustSynced) {
+                                  return (
+                                    <span className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-[var(--radius-sm)] border border-emerald-500/35 bg-emerald-500/10 text-emerald-300">
+                                      <Check className="w-3 h-3" />
+                                      <span>Up to date</span>
+                                    </span>
+                                  );
+                                }
+                                return (
+                                  <button
+                                    type="button"
+                                    disabled={!isConnected || !isGitHubRepo || isInstalling}
+                                    onClick={() => onInstallItem(item)}
+                                    title={
+                                      isInstalled
+                                        ? 'Re-fetch latest SKILL.md from GitHub'
+                                        : 'Install skill into gateway'
+                                    }
+                                    className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-[var(--radius-sm)] disabled:opacity-40 cursor-pointer transition-colors ${
+                                      isInstalled
+                                        ? 'border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                                        : 'bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90'
+                                    }`}
+                                  >
+                                    {isInstalling ? (
+                                      <Loader2 className="w-3 h-3 animate-spin" />
+                                    ) : isInstalled ? (
+                                      <RefreshCw className="w-3 h-3" />
+                                    ) : (
+                                      <Download className="w-3 h-3" />
+                                    )}
+                                    <span>{isInstalled ? 'Re-sync' : 'Install'}</span>
+                                  </button>
+                                );
+                              })()}
                             </div>
                           </td>
                         </tr>
@@ -547,19 +574,43 @@ export const SkillsMarketplaceBrowser: React.FC<SkillsMarketplaceBrowserProps> =
                           )}
                           <span>Preview</span>
                         </button>
-                        <button
-                          type="button"
-                          disabled={!isConnected || !isGitHubRepo || isInstalling}
-                          onClick={() => onInstallItem(item)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-40 cursor-pointer"
-                        >
-                          {isInstalling ? (
-                            <Loader2 className="w-3 h-3 animate-spin" />
-                          ) : (
-                            <Download className="w-3 h-3" />
-                          )}
-                          <span>{isInstalled ? 'Reinstall' : 'Install'}</span>
-                        </button>
+                        {(() => {
+                          const isJustSynced = Boolean(justSyncedIds?.has(item.id));
+                          if (isInstalled && isJustSynced) {
+                            return (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-[var(--radius-sm)] border border-emerald-500/35 bg-emerald-500/10 text-emerald-300">
+                                <Check className="w-3 h-3" />
+                                <span>Up to date</span>
+                              </span>
+                            );
+                          }
+                          return (
+                            <button
+                              type="button"
+                              disabled={!isConnected || !isGitHubRepo || isInstalling}
+                              onClick={() => onInstallItem(item)}
+                              title={
+                                isInstalled
+                                  ? 'Re-fetch latest SKILL.md from GitHub'
+                                  : 'Install skill into gateway'
+                              }
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-[var(--radius-sm)] disabled:opacity-40 cursor-pointer transition-colors ${
+                                isInstalled
+                                  ? 'border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                                  : 'bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90'
+                              }`}
+                            >
+                              {isInstalling ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : isInstalled ? (
+                                <RefreshCw className="w-3 h-3" />
+                              ) : (
+                                <Download className="w-3 h-3" />
+                              )}
+                              <span>{isInstalled ? 'Re-sync' : 'Install'}</span>
+                            </button>
+                          );
+                        })()}
                       </div>
                     </div>
                   </div>

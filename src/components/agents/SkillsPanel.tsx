@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, Plus, Sparkles, Store, Upload } from 'lucide-react';
+import { ExternalLink, HardDriveDownload, Plus, Sparkles, Store, Upload } from 'lucide-react';
 import {
   GatewayConfig,
   GatewaySkill,
@@ -18,6 +18,7 @@ import { parseSkillMarkdown } from './skillsHelpers';
 import { InstalledSkillsList } from './InstalledSkillsList';
 import { SkillsMarketplaceBrowser } from './SkillsMarketplaceBrowser';
 import { SkillRightDrawer } from './SkillRightDrawer';
+import { LocalSkillsImportModal } from './LocalSkillsImportModal';
 
 interface SkillsPanelProps {
   config: GatewayConfig;
@@ -40,6 +41,7 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
   const [installedSearch, setInstalledSearch] = useState('');
   const [installedStatusFilter, setInstalledStatusFilter] = useState<'all' | 'enabled' | 'paused'>('all');
   const [expandedSkillName, setExpandedSkillName] = useState<string | null>(null);
+  const [localImportOpen, setLocalImportOpen] = useState(false);
 
   // Editor state (collapsed by default — opens on "+ New Skill", "Edit", "Import SKILL.md", or "Customize")
   const [skillFormOpen, setSkillFormOpen] = useState(false);
@@ -63,6 +65,7 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
   const [marketLoadingMore, setMarketLoadingMore] = useState(false);
   const [marketError, setMarketError] = useState('');
   const [installingId, setInstallingId] = useState<string | null>(null);
+  const [justSyncedIds, setJustSyncedIds] = useState<Set<string>>(() => new Set());
   const [previewingMarket, setPreviewingMarket] = useState<{
     item: MarketplaceSkillItem;
     detail: MarketplaceSkillDetail | null;
@@ -291,7 +294,12 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
         source: item.source,
       });
       await onRefresh();
-      onStatus(`Installed +${detail.name} from skills.sh (${item.source}).`);
+      setJustSyncedIds((prev) => {
+        const next = new Set(prev);
+        next.add(item.id);
+        return next;
+      });
+      onStatus(`Synced +${detail.name} from skills.sh (${item.source}).`);
     } catch (err) {
       onStatus(
         err instanceof Error ? err.message : `Failed to install ${item.name}.`
@@ -371,6 +379,16 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
                 <ExternalLink className="w-3 h-3" />
               </a>
             )}
+            <button
+              type="button"
+              disabled={!isConnected}
+              onClick={() => setLocalImportOpen(true)}
+              title="Scan local ~/.agents, ~/.claude, ~/.cursor, ~/.codex skills and import without duplicates"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent)]/60 disabled:opacity-40 cursor-pointer"
+            >
+              <HardDriveDownload className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <span>Import from Device</span>
+            </button>
             <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer">
               <Upload className="w-3.5 h-3.5" />
               <span>Import SKILL.md</span>
@@ -439,6 +457,7 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
             marketError={marketError}
             installedNames={installedNames}
             installingId={installingId}
+            justSyncedIds={justSyncedIds}
             previewingMarket={previewingMarket}
             loadMoreSentinelRef={loadMoreSentinelRef}
             onMarketInputChange={setMarketInput}
@@ -512,6 +531,16 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
         onSkillDescChange={setSkillDesc}
         onSkillPromptChange={setSkillPrompt}
         onEditorModeChange={setEditorMode}
+      />
+
+      <LocalSkillsImportModal
+        open={localImportOpen}
+        config={config}
+        onClose={() => setLocalImportOpen(false)}
+        onImported={async (msg) => {
+          await onRefresh();
+          onStatus(msg);
+        }}
       />
     </div>
   );
