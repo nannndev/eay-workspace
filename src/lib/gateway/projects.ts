@@ -23,6 +23,10 @@ export type ProjectChangeStatus = 'M' | 'A' | 'D' | 'R' | 'U';
 
 export interface ProjectChangeRecord {
   path: string;
+  /** Path relative to the owning Git repository (differs from `path` in multi-repo workspaces). */
+  repoPath?: string;
+  /** Owning Git repository folder relative to the project root (empty string for single-repo root). */
+  repo?: string;
   status: ProjectChangeStatus;
   added?: number;
   removed?: number;
@@ -135,12 +139,23 @@ export async function fetchProjectBinaryDataUrl(
   };
 }
 
-export interface ProjectGitStatusResponse {
-  isGit: boolean;
+export interface ProjectGitRepoStatus {
+  path: string;
+  name: string;
   branch: string | null;
   ahead: number;
   behind: number;
   changes: ProjectChangeRecord[];
+}
+
+export interface ProjectGitStatusResponse {
+  isGit: boolean;
+  multiRepo: boolean;
+  branch: string | null;
+  ahead: number;
+  behind: number;
+  changes: ProjectChangeRecord[];
+  repos: ProjectGitRepoStatus[];
 }
 
 export type ProjectGitActionType =
@@ -196,6 +211,37 @@ export async function getProjectGitStatus(
     if (res.status === 404 || res.status === 405 || res.status === 501) return null;
     if (!res.ok) return null;
     const data = await res.json();
+    const parseChangesList = (items: Array<Record<string, unknown>>): ProjectChangeRecord[] =>
+      items
+        .filter((item) => typeof item?.path === 'string' && item.path.trim().length > 0)
+        .map((item) => {
+          const rawStatus = String(item.status || 'M').toUpperCase();
+          const status: ProjectChangeStatus =
+            rawStatus.startsWith('A')
+              ? 'A'
+              : rawStatus === '??' || rawStatus.startsWith('U')
+              ? 'U'
+              : rawStatus.startsWith('D')
+              ? 'D'
+              : rawStatus.startsWith('R')
+              ? 'R'
+              : 'M';
+          return {
+            path: String(item.path),
+            repoPath: typeof item.repo_path === 'string' ? item.repo_path : undefined,
+            repo: typeof item.repo === 'string' ? item.repo : undefined,
+            status,
+            added: typeof item.added === 'number' ? item.added : undefined,
+            removed: typeof item.removed === 'number' ? item.removed : undefined,
+            staged: Boolean(item.staged),
+            diff: typeof item.diff === 'string' ? item.diff : typeof item.patch === 'string' ? item.patch : undefined,
+            original: typeof item.original === 'string' ? item.original : undefined,
+            modified: typeof item.modified === 'string' ? item.modified : undefined,
+            updatedAt: typeof item.updated_at === 'number' ? item.updated_at * 1000 : Date.now(),
+            source: 'git' as const,
+          };
+        });
+
     const rawList: Array<Record<string, unknown>> = Array.isArray(data)
       ? data
       : Array.isArray(data?.changes)
@@ -203,39 +249,26 @@ export async function getProjectGitStatus(
       : Array.isArray(data?.files)
       ? data.files
       : [];
-    const changes: ProjectChangeRecord[] = rawList
-      .filter((item) => typeof item?.path === 'string' && item.path.trim().length > 0)
-      .map((item) => {
-        const rawStatus = String(item.status || 'M').toUpperCase();
-        const status: ProjectChangeStatus =
-          rawStatus.startsWith('A')
-            ? 'A'
-            : rawStatus === '??' || rawStatus.startsWith('U')
-            ? 'U'
-            : rawStatus.startsWith('D')
-            ? 'D'
-            : rawStatus.startsWith('R')
-            ? 'R'
-            : 'M';
-        return {
-          path: String(item.path),
-          status,
-          added: typeof item.added === 'number' ? item.added : undefined,
-          removed: typeof item.removed === 'number' ? item.removed : undefined,
-          staged: Boolean(item.staged),
-          diff: typeof item.diff === 'string' ? item.diff : typeof item.patch === 'string' ? item.patch : undefined,
-          original: typeof item.original === 'string' ? item.original : undefined,
-          modified: typeof item.modified === 'string' ? item.modified : undefined,
-          updatedAt: typeof item.updated_at === 'number' ? item.updated_at * 1000 : Date.now(),
-          source: 'git' as const,
-        };
-      });
+    const changes = parseChangesList(rawList);
+
+    const rawRepos: Array<Record<string, unknown>> = Array.isArray(data?.repos) ? data.repos : [];
+    const repos: ProjectGitRepoStatus[] = rawRepos.map((r) => ({
+      path: typeof r.path === 'string' ? r.path : '',
+      name: typeof r.name === 'string' && r.name.trim() ? r.name : typeof r.path === 'string' && r.path ? r.path : '.',
+      branch: typeof r.branch === 'string' ? r.branch : null,
+      ahead: typeof r.ahead === 'number' ? r.ahead : 0,
+      behind: typeof r.behind === 'number' ? r.behind : 0,
+      changes: Array.isArray(r.changes) ? parseChangesList(r.changes as Array<Record<string, unknown>>) : [],
+    }));
+
     return {
       isGit: typeof data?.is_git === 'boolean' ? data.is_git : true,
+      multiRepo: Boolean(data?.multi_repo) || repos.length > 1,
       branch: typeof data?.branch === 'string' ? data.branch : null,
       ahead: typeof data?.ahead === 'number' ? data.ahead : 0,
       behind: typeof data?.behind === 'number' ? data.behind : 0,
       changes,
+      repos,
     };
   } catch {
     return null;
@@ -261,6 +294,7 @@ export async function runProjectGitAction(
     branch?: string;
     commit?: string;
     limit?: number;
+    repo?: string;
   }
 ): Promise<{
   ok: boolean;

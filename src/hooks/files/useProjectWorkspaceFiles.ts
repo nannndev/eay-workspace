@@ -28,7 +28,7 @@ import {
   parseLocalFolderSelection,
   readFileAsDataUrl,
 } from './workspaceFileHelpers';
-import { useProjectGitOps } from './useProjectGitOps';
+import { ProjectGitMeta, useProjectGitOps } from './useProjectGitOps';
 import { useProjectFsOps } from './useProjectFsOps';
 import { reorderByPath } from '../../lib/files/dndTypes';
 import {
@@ -64,7 +64,7 @@ export interface ProjectWorkspaceFilesController {
   hasGatewayRoot: boolean;
   displayTitle: string;
   refreshingChanges: boolean;
-  gitMeta: { isGit: boolean; branch: string | null; ahead: number; behind: number };
+  gitMeta: ProjectGitMeta;
   gitBusy: boolean;
   gitNotice: string;
   clearGitNotice: () => void;
@@ -76,11 +76,12 @@ export interface ProjectWorkspaceFilesController {
     branch?: string;
     commit?: string;
     limit?: number;
+    repo?: string;
   }) => Promise<boolean>;
-  loadGitBranches?: () => Promise<ProjectGitBranch[]>;
-  loadGitLog?: (limit?: number) => Promise<ProjectGitCommit[]>;
-  showGitCommit?: (hash: string) => Promise<string>;
-  generateCommitMessage?: () => Promise<string | null>;
+  loadGitBranches?: (repo?: string) => Promise<ProjectGitBranch[]>;
+  loadGitLog?: (limit?: number, repo?: string) => Promise<ProjectGitCommit[]>;
+  showGitCommit?: (hash: string, repo?: string) => Promise<string>;
+  generateCommitMessage?: (repo?: string) => Promise<string | null>;
   createFile?: (path: string) => Promise<boolean>;
   createFolder?: (path: string) => Promise<boolean>;
   renameEntry?: (from: string, to: string) => Promise<boolean>;

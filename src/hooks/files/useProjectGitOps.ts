@@ -5,6 +5,7 @@ import {
   ProjectGitActionType,
   ProjectGitBranch,
   ProjectGitCommit,
+  ProjectGitRepoStatus,
   generateAiCommitMessage,
   getProjectGitStatus,
   runProjectGitAction,
@@ -12,16 +13,20 @@ import {
 
 export interface ProjectGitMeta {
   isGit: boolean;
+  multiRepo?: boolean;
   branch: string | null;
   ahead: number;
   behind: number;
+  repos?: ProjectGitRepoStatus[];
 }
 
 const INITIAL_GIT_META: ProjectGitMeta = {
   isGit: false,
+  multiRepo: false,
   branch: null,
   ahead: 0,
   behind: 0,
+  repos: [],
 };
 
 interface UseProjectGitOpsOptions {
@@ -58,9 +63,11 @@ export function useProjectGitOps({
         setGitChanges(res.changes);
         setGitMeta({
           isGit: res.isGit,
+          multiRepo: res.multiRepo,
           branch: res.branch,
           ahead: res.ahead,
           behind: res.behind,
+          repos: res.repos,
         });
       }
     } finally {
@@ -88,6 +95,7 @@ export function useProjectGitOps({
       branch?: string;
       commit?: string;
       limit?: number;
+      repo?: string;
     }): Promise<boolean> => {
       if (!project?.id || !project?.root) return false;
       setGitBusy(true);
@@ -105,11 +113,13 @@ export function useProjectGitOps({
         ) {
           onReloadRootDir();
         }
+        const prefix = payload.repo ? `[${payload.repo}] ` : '';
         const summary = res.output ? res.output.split('\n')[0] : `${payload.action} succeeded`;
-        setGitNotice(summary);
+        setGitNotice(`${prefix}${summary}`);
         return true;
       } catch (err) {
-        setGitNotice(err instanceof Error ? err.message : `git ${payload.action} failed`);
+        const prefix = payload.repo ? `[${payload.repo}] ` : '';
+        setGitNotice(`${prefix}${err instanceof Error ? err.message : `git ${payload.action} failed`}`);
         return false;
       } finally {
         setGitBusy(false);
@@ -118,21 +128,24 @@ export function useProjectGitOps({
     [config, project?.id, project?.root, loadGitChanges, onReloadRootDir]
   );
 
-  const loadGitBranches = useCallback(async (): Promise<ProjectGitBranch[]> => {
-    if (!project?.id || !project?.root) return [];
-    try {
-      const res = await runProjectGitAction(config, project.id, { action: 'branches' });
-      return res.branches || [];
-    } catch {
-      return [];
-    }
-  }, [config, project?.id, project?.root]);
-
-  const loadGitLog = useCallback(
-    async (limit = 20): Promise<ProjectGitCommit[]> => {
+  const loadGitBranches = useCallback(
+    async (repo?: string): Promise<ProjectGitBranch[]> => {
       if (!project?.id || !project?.root) return [];
       try {
-        const res = await runProjectGitAction(config, project.id, { action: 'log', limit });
+        const res = await runProjectGitAction(config, project.id, { action: 'branches', repo });
+        return res.branches || [];
+      } catch {
+        return [];
+      }
+    },
+    [config, project?.id, project?.root]
+  );
+
+  const loadGitLog = useCallback(
+    async (limit = 20, repo?: string): Promise<ProjectGitCommit[]> => {
+      if (!project?.id || !project?.root) return [];
+      try {
+        const res = await runProjectGitAction(config, project.id, { action: 'log', limit, repo });
         return res.commits || [];
       } catch {
         return [];
@@ -142,36 +155,47 @@ export function useProjectGitOps({
   );
 
   const showGitCommit = useCallback(
-    async (hash: string): Promise<string> => {
+    async (hash: string, repo?: string): Promise<string> => {
       if (!project?.id || !project?.root) return '';
       const res = await runProjectGitAction(config, project.id, {
         action: 'show_commit',
         commit: hash,
+        repo,
       });
       return res.output || '';
     },
     [config, project?.id, project?.root]
   );
 
-  const generateCommitMessage = useCallback(async (): Promise<string | null> => {
-    if (!project?.id || !project?.root) return null;
-    setGitBusy(true);
-    setGitNotice('');
-    try {
-      const diffRes = await runProjectGitAction(config, project.id, { action: 'diff_summary' });
-      const diffText = (diffRes.output || '').trim();
-      if (!diffText) {
-        setGitNotice('No diff available to generate commit message');
+  const generateCommitMessage = useCallback(
+    async (repo?: string): Promise<string | null> => {
+      if (!project?.id || !project?.root) return null;
+      setGitBusy(true);
+      setGitNotice('');
+      try {
+        const diffRes = await runProjectGitAction(config, project.id, {
+          action: 'diff_summary',
+          repo,
+        });
+        const diffText = (diffRes.output || '').trim();
+        if (!diffText) {
+          setGitNotice(
+            repo
+              ? `[${repo}] No diff available to generate commit message`
+              : 'No diff available to generate commit message'
+          );
+          return null;
+        }
+        return await generateAiCommitMessage(config, diffText);
+      } catch (err) {
+        setGitNotice(err instanceof Error ? err.message : 'Failed to generate commit message');
         return null;
+      } finally {
+        setGitBusy(false);
       }
-      return await generateAiCommitMessage(config, diffText);
-    } catch (err) {
-      setGitNotice(err instanceof Error ? err.message : 'Failed to generate commit message');
-      return null;
-    } finally {
-      setGitBusy(false);
-    }
-  }, [config, project?.id, project?.root]);
+    },
+    [config, project?.id, project?.root]
+  );
 
   const clearGitNotice = useCallback(() => setGitNotice(''), []);
 
