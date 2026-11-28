@@ -1,5 +1,13 @@
 import { ProjectTaskRecord } from '../../types/tasks';
 
+export type TaskReadinessKind =
+  | 'ready_to_work'
+  | 'blocked'
+  | 'in_progress'
+  | 'in_review'
+  | 'done'
+  | 'cancelled';
+
 export interface DagNodeLayout {
   task: ProjectTaskRecord;
   layer: number;
@@ -8,6 +16,7 @@ export interface DagNodeLayout {
   y: number;
   width: number;
   height: number;
+  readiness: TaskReadinessKind;
 }
 
 export interface DagEdgeLayout {
@@ -24,15 +33,46 @@ export interface DagEdgeLayout {
 export interface DagLayoutResult {
   nodes: DagNodeLayout[];
   edges: DagEdgeLayout[];
+  layers: number[];
   width: number;
   height: number;
 }
 
-export const DAG_NODE_WIDTH = 236;
-export const DAG_NODE_HEIGHT = 96;
-const COL_GAP = 84;
-const ROW_GAP = 24;
-const PAD = 36;
+export interface DagReadinessSummary {
+  readyToWork: number;
+  blocked: number;
+  inProgress: number;
+  inReview: number;
+  done: number;
+  cancelled: number;
+  totalEdges: number;
+  unresolvedEdges: number;
+}
+
+export interface CriticalPathResult {
+  nodeIds: Set<string>;
+  edgeIds: Set<string>;
+  length: number;
+}
+
+export const DAG_NODE_WIDTH = 248;
+export const DAG_NODE_HEIGHT = 104;
+export const DAG_COL_GAP = 96;
+export const DAG_ROW_GAP = 26;
+export const DAG_PAD = 48;
+
+/**
+ * Classifies a task into clear dependency-execution readiness buckets:
+ * blocked vs ready-to-work vs in-progress / in-review / done / cancelled.
+ */
+export function classifyTaskReadiness(task: ProjectTaskRecord): TaskReadinessKind {
+  if (task.status === 'done') return 'done';
+  if (task.status === 'cancelled') return 'cancelled';
+  if (task.active_run_id || task.status === 'in_progress') return 'in_progress';
+  if (task.status === 'in_review') return 'in_review';
+  if (task.is_blocked) return 'blocked';
+  return 'ready_to_work';
+}
 
 /**
  * Deterministic left-to-right topological layering for project tasks.
@@ -40,7 +80,7 @@ const PAD = 36;
  */
 export function computeDagLayout(tasks: ProjectTaskRecord[]): DagLayoutResult {
   if (tasks.length === 0) {
-    return { nodes: [], edges: [], width: 640, height: 320 };
+    return { nodes: [], edges: [], layers: [], width: 640, height: 320 };
   }
 
   const byId = new Map<string, ProjectTaskRecord>(tasks.map((t) => [t.id, t]));
@@ -85,15 +125,27 @@ export function computeDagLayout(tasks: ProjectTaskRecord[]): DagLayoutResult {
   for (const layer of sortedLayers) {
     const list = (columns.get(layer) || []).sort((a, b) => a.seq_num - b.seq_num);
     maxRows = Math.max(maxRows, list.length);
+  }
+
+  const totalContentHeight =
+    maxRows * DAG_NODE_HEIGHT + Math.max(0, maxRows - 1) * DAG_ROW_GAP;
+
+  for (const layer of sortedLayers) {
+    const list = (columns.get(layer) || []).sort((a, b) => a.seq_num - b.seq_num);
+    const colHeight =
+      list.length * DAG_NODE_HEIGHT + Math.max(0, list.length - 1) * DAG_ROW_GAP;
+    const verticalOffset = Math.max(0, Math.round((totalContentHeight - colHeight) / 2));
+
     list.forEach((task, row) => {
       const node: DagNodeLayout = {
         task,
         layer,
         row,
-        x: PAD + layer * (DAG_NODE_WIDTH + COL_GAP),
-        y: PAD + row * (DAG_NODE_HEIGHT + ROW_GAP),
+        x: DAG_PAD + layer * (DAG_NODE_WIDTH + DAG_COL_GAP),
+        y: DAG_PAD + 24 + verticalOffset + row * (DAG_NODE_HEIGHT + DAG_ROW_GAP),
         width: DAG_NODE_WIDTH,
         height: DAG_NODE_HEIGHT,
+        readiness: classifyTaskReadiness(task),
       };
       nodes.push(node);
       posById.set(task.id, node);
@@ -121,8 +173,180 @@ export function computeDagLayout(tasks: ProjectTaskRecord[]): DagLayoutResult {
   }
 
   const maxLayer = sortedLayers.length > 0 ? sortedLayers[sortedLayers.length - 1] : 0;
-  const width = Math.max(640, PAD * 2 + (maxLayer + 1) * DAG_NODE_WIDTH + maxLayer * COL_GAP);
-  const height = Math.max(360, PAD * 2 + maxRows * DAG_NODE_HEIGHT + Math.max(0, maxRows - 1) * ROW_GAP);
+  const width = Math.max(
+    720,
+    DAG_PAD * 2 + (maxLayer + 1) * DAG_NODE_WIDTH + maxLayer * DAG_COL_GAP
+  );
+  const height = Math.max(420, DAG_PAD * 2 + 24 + totalContentHeight);
 
-  return { nodes, edges, width, height };
+  return { nodes, edges, layers: sortedLayers, width, height };
+}
+
+/**
+ * Summarizes ready-to-work vs blocked and active dependency edge counts.
+ */
+export function computeReadinessSummary(tasks: ProjectTaskRecord[]): DagReadinessSummary {
+  const byId = new Set(tasks.map((t) => t.id));
+  let readyToWork = 0;
+  let blocked = 0;
+  let inProgress = 0;
+  let inReview = 0;
+  let done = 0;
+  let cancelled = 0;
+  let totalEdges = 0;
+  let unresolvedEdges = 0;
+
+  const statusById = new Map(tasks.map((t) => [t.id, t.status]));
+
+  for (const t of tasks) {
+    const r = classifyTaskReadiness(t);
+    if (r === 'ready_to_work') readyToWork += 1;
+    else if (r === 'blocked') blocked += 1;
+    else if (r === 'in_progress') inProgress += 1;
+    else if (r === 'in_review') inReview += 1;
+    else if (r === 'done') done += 1;
+    else if (r === 'cancelled') cancelled += 1;
+
+    for (const b of t.blocked_by) {
+      if (byId.has(b)) {
+        totalEdges += 1;
+        if (statusById.get(b) !== 'done') unresolvedEdges += 1;
+      }
+    }
+  }
+
+  return {
+    readyToWork,
+    blocked,
+    inProgress,
+    inReview,
+    done,
+    cancelled,
+    totalEdges,
+    unresolvedEdges,
+  };
+}
+
+/**
+ * Computes the longest unresolved dependency chain (critical path) among active tasks.
+ * Cycle-safe via recursion stack tracking.
+ */
+export function computeCriticalPath(tasks: ProjectTaskRecord[]): CriticalPathResult {
+  const active = tasks.filter((t) => t.status !== 'done' && t.status !== 'cancelled');
+  if (active.length === 0) {
+    return { nodeIds: new Set(), edgeIds: new Set(), length: 0 };
+  }
+
+  const byId = new Map(active.map((t) => [t.id, t]));
+  const memo = new Map<string, string[]>();
+
+  const longestChainEndingAt = (id: string, stack: Set<string>): string[] => {
+    if (memo.has(id)) return memo.get(id)!;
+    if (stack.has(id)) return [id];
+    stack.add(id);
+
+    const task = byId.get(id);
+    let bestPrefix: string[] = [];
+    if (task) {
+      for (const blockerId of task.blocked_by) {
+        if (!byId.has(blockerId) || stack.has(blockerId)) continue;
+        const candidate = longestChainEndingAt(blockerId, stack);
+        if (candidate.length > bestPrefix.length) {
+          bestPrefix = candidate;
+        }
+      }
+    }
+
+    stack.delete(id);
+    const chain = [...bestPrefix, id];
+    memo.set(id, chain);
+    return chain;
+  };
+
+  let bestChain: string[] = [];
+  for (const t of active) {
+    const chain = longestChainEndingAt(t.id, new Set());
+    if (chain.length > bestChain.length) {
+      bestChain = chain;
+    }
+  }
+
+  if (bestChain.length < 2) {
+    return { nodeIds: new Set(), edgeIds: new Set(), length: 0 };
+  }
+
+  const nodeIds = new Set(bestChain);
+  const edgeIds = new Set<string>();
+  for (let i = 0; i < bestChain.length - 1; i += 1) {
+    edgeIds.add(`${bestChain[i]}->${bestChain[i + 1]}`);
+  }
+
+  return { nodeIds, edgeIds, length: bestChain.length };
+}
+
+/**
+ * Collects full upstream (blockers) and downstream (unblocked) lineage for a focus node.
+ */
+export function collectTaskLineage(
+  tasks: ProjectTaskRecord[],
+  focusId: string | null
+): { focusId: string; upstream: Set<string>; downstream: Set<string> } | null {
+  if (!focusId) return null;
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  if (!byId.has(focusId)) return null;
+
+  const upstream = new Set<string>();
+  const downstream = new Set<string>();
+
+  const walkUp = (id: string) => {
+    const t = byId.get(id);
+    if (!t) return;
+    for (const b of t.blocked_by) {
+      if (byId.has(b) && !upstream.has(b)) {
+        upstream.add(b);
+        walkUp(b);
+      }
+    }
+  };
+
+  const walkDown = (id: string) => {
+    const t = byId.get(id);
+    if (!t) return;
+    for (const d of t.blocks) {
+      if (byId.has(d) && !downstream.has(d)) {
+        downstream.add(d);
+        walkDown(d);
+      }
+    }
+  };
+
+  // Also infer downstream from blocked_by in case a backend payload didn't populate blocks symmetrically
+  const reverseBlocks = new Map<string, string[]>();
+  for (const t of tasks) {
+    for (const b of t.blocked_by) {
+      const list = reverseBlocks.get(b) || [];
+      list.push(t.id);
+      reverseBlocks.set(b, list);
+    }
+  }
+
+  const walkDownComplete = (id: string) => {
+    const t = byId.get(id);
+    const nextIds = new Set<string>([
+      ...(t?.blocks || []),
+      ...(reverseBlocks.get(id) || []),
+    ]);
+    for (const d of nextIds) {
+      if (byId.has(d) && !downstream.has(d)) {
+        downstream.add(d);
+        walkDownComplete(d);
+      }
+    }
+  };
+
+  walkUp(focusId);
+  walkDown(focusId);
+  walkDownComplete(focusId);
+
+  return { focusId, upstream, downstream };
 }

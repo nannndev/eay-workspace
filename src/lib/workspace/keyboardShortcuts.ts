@@ -221,9 +221,8 @@ export const CONTEXTUAL_SHORTCUTS: readonly ShortcutDefinition[] = [
     description: 'Add a line break in the prompt composer without sending',
     key: 'Enter',
     shift: true,
-    displayKeys: ['Shift', 'Enter'],
     scope: 'Composer',
-    keywords: ['line', 'break', 'multiline'],
+    keywords: ['line', 'break', 'multiline', 'shift', 'enter', 'return'],
   },
   {
     id: 'chat:edit-resend',
@@ -325,15 +324,27 @@ export const SHORTCUT_CATEGORIES: readonly ShortcutCategory[] = [
   'Terminal & Navigation',
 ];
 
+export type UserOS = 'mac' | 'windows' | 'linux';
+
+/** Detect the user's operating system from modern userAgentData, platform, or userAgent. */
+export function detectUserOS(): UserOS {
+  if (typeof navigator === 'undefined') return 'linux';
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  const raw = (nav.userAgentData?.platform || navigator.platform || navigator.userAgent || '').toLowerCase();
+  if (/mac|iphone|ipad|ipod/.test(raw)) return 'mac';
+  if (/win/.test(raw)) return 'windows';
+  return 'linux';
+}
+
+export function getUserOSLabel(os: UserOS): string {
+  if (os === 'mac') return 'macOS';
+  if (os === 'windows') return 'Windows';
+  return 'Linux';
+}
+
 /** Detect macOS/iOS platforms so keycaps render ⌘ instead of Ctrl automatically. */
 export function isMacPlatform(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  const platform =
-    (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform ||
-    navigator.platform ||
-    navigator.userAgent ||
-    '';
-  return /mac|iphone|ipad|ipod/i.test(platform);
+  return detectUserOS() === 'mac';
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -406,7 +417,7 @@ export function formatShortcutKeys(shortcut: ShortcutDefinition, isMac: boolean)
   if (shortcut.mod === 'mod') {
     keys.push(isMac ? '⌘' : 'Ctrl');
   } else if (shortcut.mod === 'ctrl') {
-    keys.push('Ctrl');
+    keys.push(isMac ? '⌃' : 'Ctrl');
   }
   if (shortcut.shift) {
     keys.push(isMac ? '⇧' : 'Shift');
@@ -440,9 +451,18 @@ export function filterShortcuts(
   return shortcuts.filter((sc) => {
     if (category !== 'All' && sc.category !== category) return false;
     if (!q) return true;
+    const modAliases =
+      sc.mod === 'mod'
+        ? ['cmd', 'command', 'meta', 'ctrl', 'control']
+        : sc.mod === 'ctrl'
+          ? ['ctrl', 'control']
+          : [];
     const keyText = [
       ...formatShortcutKeys(sc, isMac),
       ...formatShortcutKeys(sc, !isMac),
+      formatShortcutInline(sc, true),
+      formatShortcutInline(sc, false),
+      ...modAliases,
       sc.key,
       sc.altKey || '',
     ]

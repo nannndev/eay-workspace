@@ -21,7 +21,9 @@ import {
   CreateTaskInput,
   GenerateTasksPayload,
   ProjectTaskRecord,
+  TaskBoardMetrics,
   TaskFilterState,
+  TaskSortBy,
   TaskStatus,
   UpdateTaskPatch,
 } from '../../types/tasks';
@@ -243,14 +245,27 @@ export function filterProjectTasks(
   filter: TaskFilterState
 ): ProjectTaskRecord[] {
   const q = filter.query.trim().toLowerCase();
+  const quick = filter.quickFilter || (filter.frontierOnly ? 'frontier' : 'all');
+  const labelFilter = filter.label && filter.label !== 'all' ? filter.label : null;
+
   return tasks.filter((t) => {
-    if (filter.frontierOnly && (t.status !== 'ready' || t.is_blocked)) {
-      return false;
+    if (filter.frontierOnly || quick === 'frontier') {
+      if (t.status !== 'ready' || t.is_blocked) return false;
+    } else if (quick === 'running') {
+      if (!t.active_run_id && t.status !== 'in_progress') return false;
+    } else if (quick === 'review') {
+      if (t.status !== 'in_review') return false;
+    } else if (quick === 'blocked') {
+      if (!t.is_blocked) return false;
     }
+
     if (filter.priority !== 'all' && t.priority !== filter.priority) {
       return false;
     }
     if (filter.repo !== 'all' && (t.target_repo || '') !== filter.repo) {
+      return false;
+    }
+    if (labelFilter && !t.labels.includes(labelFilter)) {
       return false;
     }
     if (filter.assignee !== 'all') {
@@ -268,7 +283,9 @@ export function filterProjectTasks(
         t.description,
         t.assignee_id || '',
         t.target_repo || '',
+        t.branch_name || '',
         ...t.labels,
+        ...t.skills,
       ]
         .join(' ')
         .toLowerCase();
@@ -277,3 +294,112 @@ export function filterProjectTasks(
     return true;
   });
 }
+
+const PRIORITY_RANK: Record<ProjectTaskRecord['priority'], number> = {
+  urgent: 0,
+  high: 1,
+  medium: 2,
+  low: 3,
+};
+
+export function sortProjectTasks(
+  tasks: ProjectTaskRecord[],
+  sortBy: TaskSortBy = 'manual'
+): ProjectTaskRecord[] {
+  const copy = [...tasks];
+  switch (sortBy) {
+    case 'priority':
+      return copy.sort(
+        (a, b) =>
+          PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] ||
+          a.position - b.position ||
+          a.seq_num - b.seq_num
+      );
+    case 'updated':
+      return copy.sort((a, b) => b.updated_at - a.updated_at || b.seq_num - a.seq_num);
+    case 'newest':
+      return copy.sort((a, b) => b.created_at - a.created_at || b.seq_num - a.seq_num);
+    case 'key':
+      return copy.sort((a, b) => a.seq_num - b.seq_num);
+    case 'manual':
+    default:
+      return copy.sort((a, b) => a.position - b.position || a.seq_num - b.seq_num);
+  }
+}
+
+export function computeTaskMetrics(tasks: ProjectTaskRecord[]): TaskBoardMetrics {
+  let done = 0;
+  let cancelled = 0;
+  let frontier = 0;
+  let running = 0;
+  let inReview = 0;
+  let blocked = 0;
+
+  for (const t of tasks) {
+    if (t.status === 'done') done += 1;
+    else if (t.status === 'cancelled') cancelled += 1;
+    if (t.status === 'ready' && !t.is_blocked) frontier += 1;
+    if (t.active_run_id || t.status === 'in_progress') running += 1;
+    if (t.status === 'in_review') inReview += 1;
+    if (t.is_blocked) blocked += 1;
+  }
+
+  const total = tasks.length;
+  const active = Math.max(0, total - done - cancelled);
+  const effectiveTotal = Math.max(0, total - cancelled);
+  const completionPct =
+    effectiveTotal > 0 ? Math.round((done / effectiveTotal) * 100) : 0;
+
+  return {
+    total,
+    done,
+    cancelled,
+    active,
+    frontier,
+    running,
+    inReview,
+    blocked,
+    completionPct,
+  };
+}
+
+export function buildTaskMarkdown(task: ProjectTaskRecord): string {
+  const lines: string[] = [
+    `# ${task.key}: ${task.title}`,
+    '',
+    `- **Status**: ${task.status}`,
+    `- **Priority**: ${task.priority}`,
+  ];
+  if (task.assignee_kind !== 'none' && task.assignee_id) {
+    lines.push(`- **Assignee**: ${task.assignee_kind}:${task.assignee_id}`);
+  }
+  if (task.target_repo) lines.push(`- **Target Repo**: ${task.target_repo}`);
+  if (task.branch_name) lines.push(`- **Branch**: \`${task.branch_name}\``);
+  if (task.labels.length > 0) lines.push(`- **Labels**: ${task.labels.join(', ')}`);
+  if (task.description.trim()) {
+    lines.push('', '## Description', '', task.description.trim());
+  }
+  if (task.acceptance_criteria.length > 0) {
+    lines.push('', '## Acceptance Criteria', '');
+    for (const ac of task.acceptance_criteria) {
+      lines.push(`- [${ac.done ? 'x' : ' '}] ${ac.text}`);
+    }
+  }
+  return lines.join('\n');
+}
+
+export function formatRelativeTaskTime(tsSeconds: number, nowMs = Date.now()): string {
+  if (!tsSeconds) return '';
+  const tsMs = tsSeconds > 1_000_000_000_000 ? tsSeconds : tsSeconds * 1000;
+  const diffSec = Math.max(0, Math.floor((nowMs - tsMs) / 1000));
+  if (diffSec < 45) return 'just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 30) return `${diffDay}d ago`;
+  const diffMo = Math.floor(diffDay / 30);
+  return `${diffMo}mo ago`;
+}
+

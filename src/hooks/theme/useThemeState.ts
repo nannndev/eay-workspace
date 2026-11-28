@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppearancePreferences, ThemeTransitionPattern, WorkspaceTheme } from '../../types/theme';
 import {
   applyThemeToDocument,
@@ -21,11 +21,21 @@ export function useThemeState() {
     resolveThemeById(loadActiveThemeId(), loadCustomThemes())
   );
   const [appearance, setAppearance] = useState<AppearancePreferences>(() => loadAppearance());
+  const lastAppliedRef = useRef<{ theme: WorkspaceTheme; appearance: AppearancePreferences } | null>(
+    null
+  );
 
   useEffect(() => {
-    applyThemeToDocument(activeTheme, appearance);
-    saveActiveThemeId(activeTheme.id);
-    saveAppearance(appearance);
+    const prev = lastAppliedRef.current;
+    if (!prev || prev.theme !== activeTheme || prev.appearance !== appearance) {
+      applyThemeToDocument(activeTheme, appearance);
+      lastAppliedRef.current = { theme: activeTheme, appearance };
+    }
+    const timer = window.setTimeout(() => {
+      saveActiveThemeId(activeTheme.id);
+      saveAppearance(appearance);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [activeTheme, appearance]);
 
   const selectTheme = useCallback(
@@ -46,6 +56,7 @@ export function useThemeState() {
         accentColor: nextTheme.palette.accent,
         onCommit: () => {
           applyThemeToDocument(nextTheme, nextAppearance);
+          lastAppliedRef.current = { theme: nextTheme, appearance: nextAppearance };
           setActiveTheme(nextTheme);
           if (appearancePatch) setAppearance(nextAppearance);
         },
@@ -67,6 +78,7 @@ export function useThemeState() {
         accentColor: activeTheme.palette.accent,
         onCommit: () => {
           applyThemeToDocument(activeTheme, nextAppearance);
+          lastAppliedRef.current = { theme: activeTheme, appearance: nextAppearance };
           setAppearance(nextAppearance);
         },
       });

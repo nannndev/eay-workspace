@@ -1,37 +1,48 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import {
+  ArrowUpDown,
   Bot,
   Download,
+  FilterX,
   FolderGit2,
   FolderKanban,
   GitBranch,
   KanbanSquare,
   ListChecks,
   Loader2,
+  MoreHorizontal,
   Network,
   Plus,
   RefreshCw,
   Search,
   SlidersHorizontal,
   Sparkles,
+  Tag,
   UserMinus,
   Users,
+  X,
   Zap,
 } from 'lucide-react';
 import { CustomSelect, SelectOption } from '../ui/CustomSelect';
-import { TaskPriorityBars } from './TaskPrimitives';
+import { AnchoredPopover } from '../ui/AnchoredPopover';
+import { useToast } from '../ui/ToastProvider';
+import { TaskPriorityBars, TaskSkeletonLoader } from './TaskPrimitives';
 import { GatewayProject } from '../../types/gateway';
 import {
   ProjectTaskRecord,
   TaskFilterState,
   TaskPriority,
+  TaskQuickFilter,
+  TaskSortBy,
   TaskStatus,
   TaskViewMode,
 } from '../../types/tasks';
 import {
+  computeTaskMetrics,
   filterProjectTasks,
+  sortProjectTasks,
   useProjectTaskDetail,
   useProjectTasks,
 } from '../../hooks/tasks/useProjectTasks';
@@ -64,6 +75,41 @@ interface ProjectTasksViewProps {
   embedded?: boolean;
 }
 
+const VIEW_STORAGE_KEY = 'eay.tasks.viewMode';
+const SORT_STORAGE_KEY = 'eay.tasks.sortBy';
+
+function readStoredView(): TaskViewMode {
+  try {
+    const v = window.localStorage.getItem(VIEW_STORAGE_KEY);
+    if (v === 'kanban' || v === 'list' || v === 'graph') return v;
+  } catch {
+    // ignore storage failures
+  }
+  return 'kanban';
+}
+
+function readStoredSort(): TaskSortBy {
+  try {
+    const v = window.localStorage.getItem(SORT_STORAGE_KEY);
+    if (v === 'manual' || v === 'priority' || v === 'updated' || v === 'newest' || v === 'key') {
+      return v;
+    }
+  } catch {
+    // ignore storage failures
+  }
+  return 'manual';
+}
+
+const DEFAULT_FILTER: TaskFilterState = {
+  query: '',
+  frontierOnly: false,
+  quickFilter: 'all',
+  assignee: 'all',
+  priority: 'all',
+  repo: 'all',
+  label: 'all',
+};
+
 export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
   project: propProject,
   activeProjectId,
@@ -72,6 +118,7 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
   embedded = false,
 }) => {
   const { config, isConnected } = useGateway();
+  const { toast } = useToast();
   const { data: projects = [] } = useProjects();
   const { data: agents = [] } = useAgents();
   const { data: teams = [] } = useTeams();
@@ -102,6 +149,8 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
   const {
     tasks,
     isLoading,
+    isFetching,
+    refetch,
     createTask,
     batchCreateTasks,
     updateTask,
@@ -158,26 +207,85 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
     return Array.from(new Set([...fromGitHub, ...fromChanges, ...fromTasks])).sort();
   }, [changesQuery.data, githubRepos, tasks]);
 
-  const [viewMode, setViewMode] = useState<TaskViewMode>('kanban');
+  const allLabels = useMemo(() => {
+    const set = new Set<string>();
+    for (const t of tasks) {
+      for (const lbl of t.labels) {
+        if (lbl.trim()) set.add(lbl.trim());
+      }
+    }
+    return Array.from(set).sort();
+  }, [tasks]);
+
+  const [viewMode, setViewMode] = useState<TaskViewMode>(readStoredView);
+  const [sortBy, setSortBy] = useState<TaskSortBy>(readStoredSort);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [newTaskOpen, setNewTaskOpen] = useState(false);
   const [aiGenOpen, setAiGenOpen] = useState(false);
-  const [banner, setBanner] = useState<{ text: string; kind: 'ok' | 'err' } | null>(null);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [filter, setFilter] = useState<TaskFilterState>(DEFAULT_FILTER);
 
-  const [filter, setFilter] = useState<TaskFilterState>({
-    query: '',
-    frontierOnly: false,
-    assignee: 'all',
-    priority: 'all',
-    repo: 'all',
-  });
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const toolsAnchorRef = useRef<HTMLButtonElement | null>(null);
 
-  const showBanner = (text: string, kind: 'ok' | 'err' = 'ok') => {
-    setBanner({ text, kind });
-    window.setTimeout(() => {
-      setBanner((curr) => (curr?.text === text ? null : curr));
-    }, 4200);
-  };
+  const updateViewMode = useCallback((next: TaskViewMode) => {
+    setViewMode(next);
+    try {
+      window.localStorage.setItem(VIEW_STORAGE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const updateSortBy = useCallback((next: TaskSortBy) => {
+    setSortBy(next);
+    try {
+      window.localStorage.setItem(SORT_STORAGE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  // Scoped keyboard shortcuts for fast task triage
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (newTaskOpen || aiGenOpen) return;
+
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+
+      if (e.key === '/') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      } else if (e.key === 'n' || e.key === 'c') {
+        if (!selectedTaskId) {
+          e.preventDefault();
+          setNewTaskOpen(true);
+        }
+      } else if (e.key === '1') {
+        e.preventDefault();
+        updateViewMode('kanban');
+      } else if (e.key === '2') {
+        e.preventDefault();
+        updateViewMode('list');
+      } else if (e.key === '3') {
+        e.preventDefault();
+        updateViewMode('graph');
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [newTaskOpen, aiGenOpen, selectedTaskId, updateViewMode]);
 
   // Auto-run frontier preference stored in project metadata
   const taskMeta = ((project?.metadata as Record<string, unknown> | undefined)?.tasks || {}) as {
@@ -186,6 +294,11 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
   };
   const [autoRunLocal, setAutoRunLocal] = useState<boolean | null>(null);
   const autoRunEnabled = autoRunLocal ?? Boolean(taskMeta.auto_run_frontier);
+
+  // Reset local override when switching projects
+  useEffect(() => {
+    setAutoRunLocal(null);
+  }, [projectId]);
 
   const toggleAutoRun = async () => {
     if (!project) return;
@@ -206,22 +319,45 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
         root: project.root,
         metadata: nextMeta,
       });
-      showBanner(
+      toast(
         next
-          ? 'Auto-run Frontier enabled — approving a ticket will dispatch unblocked ready tasks.'
-          : 'Auto-run Frontier paused.'
+          ? 'Auto-run Frontier enabled — approving a ticket dispatches unblocked ready tasks.'
+          : 'Auto-run Frontier paused.',
+        'success'
       );
     } catch (err) {
       setAutoRunLocal(!next);
-      showBanner(err instanceof Error ? err.message : 'Failed to update auto-run', 'err');
+      toast(err instanceof Error ? err.message : 'Failed to update auto-run', 'error');
     }
   };
 
-  const filteredTasks = useMemo(() => filterProjectTasks(tasks, filter), [tasks, filter]);
-  const frontierCount = useMemo(
-    () => tasks.filter((t) => t.status === 'ready' && !t.is_blocked).length,
-    [tasks]
+  const metrics = useMemo(() => computeTaskMetrics(tasks), [tasks]);
+  const filteredTasks = useMemo(
+    () => sortProjectTasks(filterProjectTasks(tasks, filter), sortBy),
+    [tasks, filter, sortBy]
   );
+
+  const activeQuickFilter: TaskQuickFilter =
+    filter.quickFilter || (filter.frontierOnly ? 'frontier' : 'all');
+
+  const hasActiveFilters = Boolean(
+    filter.query.trim() ||
+      activeQuickFilter !== 'all' ||
+      filter.priority !== 'all' ||
+      filter.assignee !== 'all' ||
+      filter.repo !== 'all' ||
+      (filter.label && filter.label !== 'all')
+  );
+
+  const resetFilters = () => setFilter(DEFAULT_FILTER);
+
+  const setQuickFilter = (next: TaskQuickFilter) => {
+    setFilter((f) => ({
+      ...f,
+      quickFilter: next,
+      frontierOnly: next === 'frontier',
+    }));
+  };
 
   const selectedTaskSummary = useMemo(
     () => tasks.find((t) => t.id === selectedTaskId) || null,
@@ -231,16 +367,72 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
   const detailQuery = useProjectTaskDetail(projectId, selectedTaskId);
   const drawerTask = detailQuery.data || selectedTaskSummary;
 
+  const drawerNav = useMemo(() => {
+    if (!selectedTaskId) return { prev: null, next: null, label: undefined };
+    const idx = filteredTasks.findIndex((t) => t.id === selectedTaskId);
+    if (idx < 0) return { prev: null, next: null, label: undefined };
+    return {
+      prev: idx > 0 ? filteredTasks[idx - 1].id : null,
+      next: idx < filteredTasks.length - 1 ? filteredTasks[idx + 1].id : null,
+      label: `${idx + 1}/${filteredTasks.length}`,
+    };
+  }, [filteredTasks, selectedTaskId]);
+
   const handleRunTask = async (task: ProjectTaskRecord) => {
     try {
       await runTask(task.id);
-      showBanner(`Started agent run for ${task.key}.`);
+      toast(`Started agent run for ${task.key}.`, 'success');
     } catch (err) {
-      showBanner(err instanceof Error ? err.message : 'Failed to run task', 'err');
+      toast(err instanceof Error ? err.message : 'Failed to run task', 'error');
+    }
+  };
+
+  const handleDuplicateTask = async (task: ProjectTaskRecord) => {
+    try {
+      const created = await createTask({
+        title: `${task.title} (copy)`,
+        description: task.description,
+        status: task.status === 'done' || task.status === 'cancelled' ? 'backlog' : task.status,
+        priority: task.priority,
+        labels: [...task.labels],
+        skills: [...task.skills],
+        assignee_kind: task.assignee_kind,
+        assignee_id: task.assignee_id ?? null,
+        target_repo: task.target_repo ?? null,
+        acceptance_criteria: task.acceptance_criteria.map((ac, idx) => ({
+          id: `ac_${Date.now()}_${idx}`,
+          text: ac.text,
+          done: false,
+        })),
+      });
+      setSelectedTaskId(created.id);
+      toast(`Duplicated ${task.key} as ${created.key}.`, 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Failed to duplicate ticket', 'error');
+    }
+  };
+
+  const handleCopyKey = (task: ProjectTaskRecord) => {
+    try {
+      navigator.clipboard?.writeText(task.key);
+      toast(`Copied ${task.key}`, 'info');
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleDeleteTask = async (task: ProjectTaskRecord) => {
+    try {
+      await deleteTask(task.id);
+      if (selectedTaskId === task.id) setSelectedTaskId(null);
+      toast(`Deleted ${task.key}.`, 'info');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Failed to delete ticket', 'error');
     }
   };
 
   const handleSyncGitHub = async (target?: { repo: string; target_repo?: string } | 'all') => {
+    setToolsMenuOpen(false);
     try {
       if (target === 'all' && githubRepos.length > 1) {
         let pushed = 0;
@@ -263,7 +455,7 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
         const parts = [`+${pushed} pushed`, `+${pulled} pulled`, `${closed} closed`];
         if (updated > 0) parts.push(`${updated} updated`);
         if (deleted > 0) parts.push(`${deleted} deleted`);
-        showBanner(`Synced ${githubRepos.length} GitHub repos: ${parts.join(', ')}.`);
+        toast(`Synced ${githubRepos.length} GitHub repos: ${parts.join(', ')}.`, 'success');
         return;
       }
       const single =
@@ -290,18 +482,19 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
       ];
       if (updatedCount > 0) parts.push(`${updatedCount} updated`);
       if (deletedCount > 0) parts.push(`${deletedCount} deleted`);
-      showBanner(`GitHub synced (${res.repo}): ${parts.join(', ')}.`);
+      toast(`GitHub synced (${res.repo}): ${parts.join(', ')}.`, 'success');
     } catch (err) {
-      showBanner(err instanceof Error ? err.message : 'GitHub sync failed', 'err');
+      toast(err instanceof Error ? err.message : 'GitHub sync failed', 'error');
     }
   };
 
   const handleExportFootprint = async () => {
+    setToolsMenuOpen(false);
     try {
       const res = await exportFootprint();
-      showBanner(`Exported ${res.exported} markdown tickets to ${res.dir}/`);
+      toast(`Exported ${res.exported} markdown tickets to ${res.dir}/`, 'success');
     } catch (err) {
-      showBanner(err instanceof Error ? err.message : 'Export failed', 'err');
+      toast(err instanceof Error ? err.message : 'Export failed', 'error');
     }
   };
 
@@ -364,6 +557,22 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
     return opts;
   }, [agents, teams]);
 
+  const labelFilterOptions: SelectOption[] = useMemo(
+    () => [
+      {
+        value: 'all',
+        label: 'All labels',
+        icon: <Tag className="w-3 h-3 text-[var(--text-muted)]" />,
+      },
+      ...allLabels.map((lbl) => ({
+        value: lbl,
+        label: `#${lbl}`,
+        icon: <Tag className="w-3 h-3 text-[var(--accent-secondary)]" />,
+      })),
+    ],
+    [allLabels]
+  );
+
   const repoFilterOptions: SelectOption[] = useMemo(
     () => [
       {
@@ -380,6 +589,37 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
     [repoNames]
   );
 
+  const sortOptions: SelectOption[] = useMemo(
+    () => [
+      {
+        value: 'manual',
+        label: 'Manual order',
+        icon: <ArrowUpDown className="w-3 h-3 text-[var(--text-muted)]" />,
+      },
+      {
+        value: 'priority',
+        label: 'Priority',
+        icon: <ArrowUpDown className="w-3 h-3 text-[var(--accent-secondary)]" />,
+      },
+      {
+        value: 'updated',
+        label: 'Recently updated',
+        icon: <ArrowUpDown className="w-3 h-3 text-[var(--text-muted)]" />,
+      },
+      {
+        value: 'newest',
+        label: 'Newest first',
+        icon: <ArrowUpDown className="w-3 h-3 text-[var(--text-muted)]" />,
+      },
+      {
+        value: 'key',
+        label: 'Ticket key',
+        icon: <ArrowUpDown className="w-3 h-3 text-[var(--text-muted)]" />,
+      },
+    ],
+    []
+  );
+
   if (!project) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-[var(--bg-canvas)]">
@@ -394,15 +634,11 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
   }
 
   return (
-    <div
-      className={`flex flex-col flex-1 min-h-0 bg-[var(--bg-canvas)] ${
-        embedded ? 'h-full' : 'h-full'
-      }`}
-    >
-      {/* Top Mission Control Toolbar */}
-      <div className="flex flex-col gap-2.5 px-5 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 backdrop-blur-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          {/* Left: Optional Project Picker + Segmented View Switcher */}
+    <div className="flex flex-col flex-1 min-h-0 h-full bg-[var(--bg-canvas)]">
+      {/* Top Mission Control Header */}
+      <div className="flex flex-col border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 backdrop-blur-sm">
+        {/* Row 1: Project + View Switcher + Focused Actions */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 px-5 pt-3 pb-2.5">
           <div className="flex items-center gap-2.5 flex-wrap">
             {!embedded && projects.length > 0 && (
               <div className="min-w-[172px]">
@@ -427,17 +663,18 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
             >
               {(
                 [
-                  { id: 'kanban', label: 'Kanban', icon: KanbanSquare },
-                  { id: 'list', label: 'List', icon: ListChecks },
-                  { id: 'graph', label: 'Graph', icon: Network },
+                  { id: 'kanban', label: 'Kanban', icon: KanbanSquare, keyHint: '1' },
+                  { id: 'list', label: 'List', icon: ListChecks, keyHint: '2' },
+                  { id: 'graph', label: 'Graph', icon: Network, keyHint: '3' },
                 ] as const
-              ).map(({ id, label, icon: Icon }) => (
+              ).map(({ id, label, icon: Icon, keyHint }) => (
                 <button
                   key={id}
                   type="button"
                   role="tab"
                   aria-selected={viewMode === id}
-                  onClick={() => setViewMode(id)}
+                  onClick={() => updateViewMode(id)}
+                  title={`${label} view (${keyHint})`}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] text-[12px] font-medium transition-colors ${
                     viewMode === id
                       ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-sm'
@@ -449,140 +686,50 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
                 </button>
               ))}
             </div>
-
-            <span className="text-[11.5px] font-mono tabular-nums text-[var(--text-muted)]">
-              {filteredTasks.length}/{tasks.length} tickets
-            </span>
           </div>
 
-          {/* Right: Auto-run, GitHub Sync, Export, Generate AI, New Task */}
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2">
+            {/* Compact Workflow & Integrations Popover Trigger */}
             <button
+              ref={toolsAnchorRef}
               type="button"
-              onClick={toggleAutoRun}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] text-[11.5px] font-medium border transition-colors ${
+              onClick={() => setToolsMenuOpen((o) => !o)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] text-[12px] font-medium border transition-colors ${
                 autoRunEnabled
-                  ? 'border-[var(--status-ok)]/50 bg-[rgba(34,197,94,0.12)] text-[var(--status-ok)]'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  ? 'border-[var(--status-ok)]/45 bg-[rgba(34,197,94,0.10)] text-[var(--status-ok)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
               }`}
-              title="Automatically dispatch unblocked ready tasks when an approved task completes"
+              title="Automation, GitHub Sync & Export"
+              aria-label="Workflow actions"
+              aria-expanded={toolsMenuOpen}
             >
-              <Zap className="w-3.5 h-3.5" />
-              Auto-run {autoRunEnabled ? 'ON' : 'OFF'}
-            </button>
-
-            {project.root && (
-              <button
-                type="button"
-                disabled={isExportingFootprint}
-                onClick={handleExportFootprint}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] text-[11.5px] font-medium border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
-                title="Export deterministic Markdown tickets to .eay/tasks/"
-              >
-                {isExportingFootprint ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Download className="w-3.5 h-3.5" />
-                )}
-                Export .eay
-              </button>
-            )}
-
-            {githubRepos.length === 0 ? (
-              project.root ? (
-                <span
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] text-[11px] font-mono border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)]"
-                  title="No GitHub remote detected in this project folder — tasks are stored locally in SQLite."
-                >
-                  <FolderGit2 className="w-3 h-3" />
-                  Local only
-                </span>
-              ) : null
-            ) : !githubConnected ? (
-              <span
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] text-[11px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)]"
-                title={`Detected ${githubRepos.map((r) => r.full_name).join(', ')} — connect GitHub in /github to enable 2-way sync.`}
-              >
-                <GitBranch className="w-3 h-3" />
-                GitHub disconnected
+              {isSyncingGitHub || isExportingFootprint ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : autoRunEnabled ? (
+                <Zap className="w-3.5 h-3.5" />
+              ) : (
+                <MoreHorizontal className="w-3.5 h-3.5" />
+              )}
+              <span className="hidden sm:inline">
+                {autoRunEnabled ? 'Auto-run ON' : 'Actions'}
               </span>
-            ) : githubRepos.length === 1 ? (
-              <button
-                type="button"
-                disabled={isSyncingGitHub}
-                onClick={() => handleSyncGitHub()}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] text-[11.5px] font-medium border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
-                title={`2-way sync with ${githubRepos[0].full_name}`}
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isSyncingGitHub ? 'animate-spin' : ''}`} />
-                Sync GitHub
-              </button>
-            ) : (
-              <div className="min-w-[152px]">
-                <CustomSelect
-                  value=""
-                  disabled={isSyncingGitHub}
-                  size="sm"
-                  align="right"
-                  ariaLabel="Sync GitHub repository"
-                  options={[
-                    {
-                      value: '',
-                      label: isSyncingGitHub
-                        ? 'Syncing…'
-                        : `Sync GitHub (${githubRepos.length})`,
-                      icon: (
-                        <RefreshCw
-                          className={`w-3.5 h-3.5 text-[var(--accent-secondary)] ${
-                            isSyncingGitHub ? 'animate-spin' : ''
-                          }`}
-                        />
-                      ),
-                    },
-                    {
-                      value: '__all__',
-                      label: `Sync All (${githubRepos.length} repos)`,
-                      sublabel: 'Scoped per target_repo',
-                      icon: <RefreshCw className="w-3.5 h-3.5 text-[var(--status-ok)]" />,
-                    },
-                    ...githubRepos.map((r) => ({
-                      value: r.path,
-                      label: r.path,
-                      sublabel: r.full_name,
-                      icon: <GitBranch className="w-3.5 h-3.5 text-[#38bdf8]" />,
-                    })),
-                  ]}
-                  onChange={(v) => {
-                    if (!v) return;
-                    if (v === '__all__') {
-                      handleSyncGitHub('all');
-                    } else {
-                      const found = githubRepos.find((r) => r.path === v);
-                      if (found) {
-                        handleSyncGitHub({
-                          repo: found.full_name,
-                          target_repo: found.path !== '.' ? found.path : undefined,
-                        });
-                      }
-                    }
-                  }}
-                />
-              </div>
-            )}
+            </button>
 
             <button
               type="button"
               onClick={() => setAiGenOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-[12px] font-medium border border-[var(--accent-secondary)]/45 bg-[var(--accent-secondary-soft)] text-[var(--text-primary)] hover:border-[var(--accent-secondary)] transition-colors"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] text-[12px] font-medium border border-[var(--accent-secondary)]/45 bg-[var(--accent-secondary-soft)] text-[var(--text-primary)] hover:border-[var(--accent-secondary)] transition-colors"
+              title="Break down a feature into linked tickets with AI"
             >
               <Sparkles className="w-3.5 h-3.5 text-[var(--accent-secondary)]" />
-              Generate with AI
+              <span className="hidden sm:inline">AI Slice</span>
             </button>
 
             <button
               type="button"
               onClick={() => setNewTaskOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-[12px] font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-[12px] font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 transition-opacity"
+              title="Create new task (N)"
             >
               <Plus className="w-3.5 h-3.5" />
               New Task
@@ -590,35 +737,134 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
           </div>
         </div>
 
-        {/* Second Row: Search & Quick Filters */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[200px] max-w-xs">
+        {/* Row 2: Interactive Unboxed Progress & Quick-Filter Strip */}
+        {tasks.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-1.5 border-t border-[var(--border-subtle)]/60 text-[11.5px]">
+            <div className="flex items-center gap-1 sm:gap-2 flex-wrap" role="group" aria-label="Quick status filters">
+              {(
+                [
+                  { id: 'all', label: 'All', count: metrics.total, tone: undefined },
+                  {
+                    id: 'frontier',
+                    label: 'Frontier',
+                    count: metrics.frontier,
+                    tone: '#38bdf8',
+                  },
+                  {
+                    id: 'running',
+                    label: 'Running',
+                    count: metrics.running,
+                    tone: 'var(--accent-secondary)',
+                    live: metrics.running > 0,
+                  },
+                  {
+                    id: 'review',
+                    label: 'In Review',
+                    count: metrics.inReview,
+                    tone: 'var(--status-warn)',
+                  },
+                  {
+                    id: 'blocked',
+                    label: 'Blocked',
+                    count: metrics.blocked,
+                    tone: 'var(--status-err)',
+                  },
+                ] as Array<{
+                  id: TaskQuickFilter;
+                  label: string;
+                  count: number;
+                  tone?: string;
+                  live?: boolean;
+                }>
+              ).map((item) => {
+                const active = activeQuickFilter === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() =>
+                      setQuickFilter(active && item.id !== 'all' ? 'all' : item.id)
+                    }
+                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[6px] transition-colors ${
+                      active
+                        ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/60'
+                    }`}
+                  >
+                    {item.live && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-secondary)] animate-pulse" />
+                    )}
+                    <span>{item.label}</span>
+                    <span
+                      className="font-mono tabular-nums text-[11px]"
+                      style={{
+                        color:
+                          active || item.count > 0
+                            ? item.tone || 'var(--text-secondary)'
+                            : 'var(--text-muted)',
+                      }}
+                    >
+                      {item.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Right: Clean Inline Progress Bar & Completion Readout */}
+            <div className="flex items-center gap-2.5 text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
+              <div className="w-20 h-[4px] rounded-full bg-[var(--border-subtle)] overflow-hidden">
+                <div
+                  className="h-full rounded-full transition-[width] duration-300"
+                  style={{
+                    width: `${metrics.completionPct}%`,
+                    background:
+                      metrics.completionPct === 100
+                        ? 'var(--status-ok)'
+                        : 'var(--accent-secondary)',
+                  }}
+                />
+              </div>
+              <span className="text-[var(--text-secondary)]">
+                {metrics.completionPct}%
+              </span>
+              <span className="hidden sm:inline">
+                ({metrics.done}/{metrics.total - metrics.cancelled} done)
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Row 3: Search, Facets & Sort */}
+        <div className="flex flex-wrap items-center gap-2 px-5 py-2 border-t border-[var(--border-subtle)]/60">
+          <div className="relative flex-1 min-w-[190px] max-w-xs">
             <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
+              ref={searchInputRef}
               value={filter.query}
               onChange={(e) => setFilter((f) => ({ ...f, query: e.target.value }))}
-              placeholder="Search key, title, label…"
-              className="w-full pl-8 pr-2.5 py-1 text-[12px] rounded-[7px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-secondary)]"
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  if (filter.query) setFilter((f) => ({ ...f, query: '' }));
+                  else searchInputRef.current?.blur();
+                }
+              }}
+              placeholder="Search key, title, #label… (/)"
+              className="w-full pl-8 pr-7 py-1 text-[12px] rounded-[7px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-secondary)]"
             />
+            {filter.query && (
+              <button
+                type="button"
+                onClick={() => setFilter((f) => ({ ...f, query: '' }))}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                aria-label="Clear search"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setFilter((f) => ({ ...f, frontierOnly: !f.frontierOnly }))}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] text-[11.5px] font-medium border transition-colors ${
-              filter.frontierOnly
-                ? 'border-[#38bdf8]/60 bg-[rgba(56,189,248,0.14)] text-[#38bdf8]'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            <Sparkles className="w-3 h-3" />
-            Frontier Only
-            <span className="font-mono tabular-nums text-[10.5px] opacity-80">
-              ({frontierCount})
-            </span>
-          </button>
-
-          <div className="min-w-[136px]">
+          <div className="min-w-[128px]">
             <CustomSelect
               value={filter.priority}
               onChange={(v) => setFilter((f) => ({ ...f, priority: v as 'all' | TaskPriority }))}
@@ -628,7 +874,7 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
             />
           </div>
 
-          <div className="min-w-[148px]">
+          <div className="min-w-[138px]">
             <CustomSelect
               value={filter.assignee}
               onChange={(v) => setFilter((f) => ({ ...f, assignee: v }))}
@@ -638,8 +884,20 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
             />
           </div>
 
+          {allLabels.length > 0 && (
+            <div className="min-w-[122px]">
+              <CustomSelect
+                value={filter.label || 'all'}
+                onChange={(v) => setFilter((f) => ({ ...f, label: v }))}
+                options={labelFilterOptions}
+                size="sm"
+                ariaLabel="Filter label"
+              />
+            </div>
+          )}
+
           {repoNames.length > 0 && (
-            <div className="min-w-[132px]">
+            <div className="min-w-[126px]">
               <CustomSelect
                 value={filter.repo}
                 onChange={(v) => setFilter((f) => ({ ...f, repo: v }))}
@@ -649,27 +907,177 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
               />
             </div>
           )}
-        </div>
 
-        {banner && (
-          <div
-            className={`px-3 py-1.5 rounded-[8px] text-[12px] border ${
-              banner.kind === 'err'
-                ? 'border-[var(--status-err)]/40 bg-[rgba(239,68,68,0.1)] text-[var(--status-err)]'
-                : 'border-[var(--status-ok)]/35 bg-[rgba(34,197,94,0.1)] text-[var(--status-ok)]'
-            }`}
-          >
-            {banner.text}
+          <div className="min-w-[134px] ml-auto">
+            <CustomSelect
+              value={sortBy}
+              onChange={(v) => updateSortBy(v as TaskSortBy)}
+              options={sortOptions}
+              size="sm"
+              align="right"
+              ariaLabel="Sort tasks"
+            />
           </div>
-        )}
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-[7px] text-[11.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+              title="Reset all active filters"
+            >
+              <FilterX className="w-3.5 h-3.5" />
+              Reset
+              <span className="font-mono tabular-nums text-[10.5px] text-[var(--text-muted)]">
+                ({filteredTasks.length}/{tasks.length})
+              </span>
+            </button>
+          )}
+        </div>
       </div>
+
+      {/* Workflow & Integrations Popover */}
+      <AnchoredPopover
+        open={toolsMenuOpen}
+        anchorRef={toolsAnchorRef}
+        onClose={() => setToolsMenuOpen(false)}
+        width={268}
+        ariaLabel="Task workflow actions"
+      >
+        <div className="p-2 space-y-1.5 text-[12px]">
+          {/* Auto-run Frontier */}
+          <button
+            type="button"
+            onClick={toggleAutoRun}
+            className="w-full flex items-start justify-between gap-2 px-2.5 py-2 rounded-[7px] text-left hover:bg-[var(--bg-hover)] transition-colors"
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
+                <Zap
+                  className="w-3.5 h-3.5 shrink-0"
+                  style={{ color: autoRunEnabled ? 'var(--status-ok)' : 'var(--text-muted)' }}
+                />
+                Auto-run Frontier
+              </div>
+              <p className="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug">
+                Auto-dispatch unblocked ready tasks when an approved ticket finishes.
+              </p>
+            </div>
+            <span
+              className={`shrink-0 text-[10.5px] font-mono font-semibold mt-0.5 ${
+                autoRunEnabled ? 'text-[var(--status-ok)]' : 'text-[var(--text-muted)]'
+              }`}
+            >
+              {autoRunEnabled ? 'ON' : 'OFF'}
+            </span>
+          </button>
+
+          <div className="border-t border-[var(--border-subtle)]/70 my-1" />
+
+          {/* GitHub Sync section */}
+          {githubRepos.length === 0 ? (
+            <div className="px-2.5 py-1.5 text-[11px] text-[var(--text-muted)] flex items-center gap-2">
+              <FolderGit2 className="w-3.5 h-3.5 shrink-0" />
+              <span>Local SQLite only — no GitHub remote detected.</span>
+            </div>
+          ) : !githubConnected ? (
+            <div className="px-2.5 py-1.5 text-[11px] text-[var(--text-muted)] flex items-center gap-2">
+              <GitBranch className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                Detected {githubRepos.length} repo{githubRepos.length > 1 ? 's' : ''} — connect
+                GitHub to enable 2-way sync.
+              </span>
+            </div>
+          ) : githubRepos.length === 1 ? (
+            <button
+              type="button"
+              disabled={isSyncingGitHub}
+              onClick={() => handleSyncGitHub()}
+              className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[7px] text-left hover:bg-[var(--bg-hover)] disabled:opacity-40"
+            >
+              <span className="inline-flex items-center gap-2 text-[var(--text-primary)] truncate">
+                <RefreshCw
+                  className={`w-3.5 h-3.5 text-[var(--accent-secondary)] shrink-0 ${
+                    isSyncingGitHub ? 'animate-spin' : ''
+                  }`}
+                />
+                <span className="truncate">Sync {githubRepos[0].full_name}</span>
+              </span>
+            </button>
+          ) : (
+            <div className="space-y-0.5">
+              <div className="px-2.5 pt-1 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                GitHub 2-Way Sync
+              </div>
+              <button
+                type="button"
+                disabled={isSyncingGitHub}
+                onClick={() => handleSyncGitHub('all')}
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[7px] text-left text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:opacity-40"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-[var(--status-ok)] shrink-0" />
+                <span>Sync all ({githubRepos.length} repos)</span>
+              </button>
+              {githubRepos.map((r) => (
+                <button
+                  key={r.path}
+                  type="button"
+                  disabled={isSyncingGitHub}
+                  onClick={() =>
+                    handleSyncGitHub({
+                      repo: r.full_name,
+                      target_repo: r.path !== '.' ? r.path : undefined,
+                    })
+                  }
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[7px] text-left text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:opacity-40"
+                >
+                  <span className="inline-flex items-center gap-1.5 truncate">
+                    <GitBranch className="w-3 h-3 text-[#38bdf8] shrink-0" />
+                    <span className="truncate">{r.path}</span>
+                  </span>
+                  <span className="text-[10px] font-mono text-[var(--text-muted)] truncate max-w-[110px]">
+                    {r.full_name}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Export .eay & Refresh */}
+          {project.root && (
+            <button
+              type="button"
+              disabled={isExportingFootprint}
+              onClick={handleExportFootprint}
+              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[7px] text-left text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:opacity-40"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              Export Markdown (.eay/tasks/)
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              refetch();
+              setToolsMenuOpen(false);
+            }}
+            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[7px] text-left text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isFetching ? 'animate-spin' : ''}`} />
+            Refresh board
+          </button>
+
+          <div className="border-t border-[var(--border-subtle)]/70 pt-2 px-2.5 pb-1 text-[10.5px] font-mono text-[var(--text-muted)] flex items-center justify-between">
+            <span>N new · / search</span>
+            <span>1–3 views</span>
+          </div>
+        </div>
+      </AnchoredPopover>
 
       {/* Main Content Area */}
       {isLoading ? (
-        <div className="flex-1 flex items-center justify-center gap-2 text-[12.5px] text-[var(--text-muted)]">
-          <Loader2 className="w-4 h-4 animate-spin" />
-          Loading project tasks…
-        </div>
+        <TaskSkeletonLoader viewMode={viewMode} />
       ) : tasks.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center p-10 text-center">
           <div className="w-11 h-11 rounded-[12px] bg-[var(--bg-elevated)] border border-[var(--border-strong)] flex items-center justify-center mb-3.5">
@@ -701,39 +1109,112 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
             </button>
           </div>
         </div>
+      ) : filteredTasks.length === 0 ? (
+        <div className="flex-1 flex flex-col items-center justify-center p-10 text-center">
+          <FilterX className="w-7 h-7 text-[var(--text-muted)] mb-3" />
+          <h3 className="text-[14px] font-semibold text-[var(--text-primary)]">
+            No tickets match your current filters
+          </h3>
+          <p className="text-[12.5px] text-[var(--text-muted)] mt-1 max-w-sm">
+            {tasks.length} ticket{tasks.length === 1 ? '' : 's'} exist in {project.name}, but none
+            match the active search or filter criteria.
+          </p>
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[8px] text-[12px] font-medium border border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+          >
+            <FilterX className="w-3.5 h-3.5" />
+            Reset all filters
+          </button>
+        </div>
       ) : viewMode === 'kanban' ? (
         <TaskKanbanBoard
           tasks={filteredTasks}
           selectedTaskId={selectedTaskId}
+          sortBy={sortBy}
           onSelectTask={setSelectedTaskId}
-          onMoveTask={(id, status) => moveTask(id, status)}
-          onQuickCreate={async (status, title) => {
-            await createTask({ title, status });
+          onMoveTask={(id, status, position) => moveTask(id, status, position)}
+          onQuickCreate={async (status, title, priority) => {
+            const created = await createTask({ title, status, priority });
+            toast(`Created ${created.key}.`, 'success');
           }}
           onRunTask={handleRunTask}
+          onUpdateTask={async (id, patch) => {
+            await updateTask(id, patch);
+          }}
+          onDuplicateTask={handleDuplicateTask}
+          onDeleteTask={handleDeleteTask}
+          onCopyKey={handleCopyKey}
         />
       ) : viewMode === 'list' ? (
         <TaskListView
           tasks={filteredTasks}
           selectedTaskId={selectedTaskId}
+          sortBy={sortBy}
           onSelectTask={setSelectedTaskId}
           onBulkStatus={async (ids, status: TaskStatus) => {
             await Promise.all(ids.map((id) => moveTask(id, status)));
+            toast(`Updated ${ids.length} ticket(s).`, 'success');
+          }}
+          onBulkPriority={async (ids, priority: TaskPriority) => {
+            await Promise.all(ids.map((id) => updateTask(id, { priority })));
+            toast(`Updated priority on ${ids.length} ticket(s).`, 'success');
           }}
           onBulkRun={async (selected) => {
             await Promise.all(selected.map((t) => runTask(t.id)));
-            showBanner(`Dispatched ${selected.length} agent run(s).`);
+            toast(`Dispatched ${selected.length} agent run(s).`, 'success');
           }}
           onBulkDelete={async (ids) => {
             await Promise.all(ids.map((id) => deleteTask(id)));
+            if (selectedTaskId && ids.includes(selectedTaskId)) setSelectedTaskId(null);
+            toast(`Deleted ${ids.length} ticket(s).`, 'info');
           }}
           onRunTask={handleRunTask}
+          onUpdateTask={async (id, patch) => {
+            await updateTask(id, patch);
+          }}
+          onQuickCreate={async (status, title) => {
+            const created = await createTask({ title, status });
+            toast(`Created ${created.key}.`, 'success');
+          }}
+          onDuplicateTask={handleDuplicateTask}
+          onDeleteTask={handleDeleteTask}
+          onCopyKey={handleCopyKey}
         />
       ) : (
         <TaskDependencyGraph
           tasks={filteredTasks}
           selectedTaskId={selectedTaskId}
           onSelectTask={setSelectedTaskId}
+          onRunTask={handleRunTask}
+          onAddDependency={async (taskId, blockerId) => {
+            try {
+              await addDependency(taskId, blockerId);
+              const src = tasks.find((t) => t.id === blockerId);
+              const dst = tasks.find((t) => t.id === taskId);
+              toast(
+                `Linked dependency: ${src?.key || 'task'} blocks ${dst?.key || 'task'}.`,
+                'success'
+              );
+            } catch (err) {
+              toast(
+                err instanceof Error ? err.message : 'Failed to link dependency',
+                'error'
+              );
+            }
+          }}
+          onRemoveDependency={async (taskId, blockerId) => {
+            try {
+              await removeDependency(taskId, blockerId);
+              toast('Dependency link removed.', 'info');
+            } catch (err) {
+              toast(
+                err instanceof Error ? err.message : 'Failed to remove dependency',
+                'error'
+              );
+            }
+          }}
         />
       )}
 
@@ -748,14 +1229,20 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
           teams={teams}
           skills={skills}
           repoNames={repoNames}
+          existingLabels={allLabels}
+          prevTaskId={drawerNav.prev}
+          nextTaskId={drawerNav.next}
+          positionLabel={drawerNav.label}
+          onSelectTask={setSelectedTaskId}
           onClose={() => setSelectedTaskId(null)}
           onUpdate={async (patch) => {
             await updateTask(drawerTask.id, patch);
           }}
           onDelete={async () => {
-            await deleteTask(drawerTask.id);
-            setSelectedTaskId(null);
-            showBanner(`Deleted ${drawerTask.key}.`);
+            await handleDeleteTask(drawerTask);
+          }}
+          onDuplicate={async () => {
+            await handleDuplicateTask(drawerTask);
           }}
           onAddDependency={async (blockerId) => {
             await addDependency(drawerTask.id, blockerId);
@@ -771,15 +1258,16 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
           }}
           onApprove={async (opts) => {
             const res = await approveTask(drawerTask.id, opts);
-            showBanner(
+            toast(
               res.auto_dispatched.length > 0
                 ? `Approved ${drawerTask.key} — auto-dispatched ${res.auto_dispatched.length} unblocked ticket(s).`
-                : `Approved ${drawerTask.key}.`
+                : `Approved ${drawerTask.key}.`,
+              'success'
             );
           }}
           onRequestChanges={async (fb) => {
             await requestChanges(drawerTask.id, fb);
-            showBanner(`Requested changes on ${drawerTask.key} — agent resumed.`);
+            toast(`Requested changes on ${drawerTask.key} — agent resumed.`, 'info');
           }}
           onOpenSession={onOpenSession}
         />
@@ -791,10 +1279,11 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
         agents={agents}
         teams={teams}
         repoNames={repoNames}
+        existingLabels={allLabels}
         onClose={() => setNewTaskOpen(false)}
         onCreate={async (input) => {
           const created = await createTask(input);
-          showBanner(`Created ${created.key}.`);
+          toast(`Created ${created.key}.`, 'success');
         }}
       />
 
@@ -814,7 +1303,7 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
         }}
         onConfirmBatch={async (selected) => {
           const created = await batchCreateTasks(selected);
-          showBanner(`Created ${created.length} linked tickets.`);
+          toast(`Created ${created.length} linked tickets.`, 'success');
         }}
       />
     </div>

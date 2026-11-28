@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useMatch, useNavigate } from 'react-router';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -155,6 +155,8 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [showCanvas, setShowCanvas] = useState(false);
   const [showFiles, setShowFiles] = useState(false);
+  const sidebarShellRef = useRef<HTMLElement | null>(null);
+  const viewStageRef = useRef<HTMLDivElement | null>(null);
   const sidebarResize = useResizablePanel({
     storageKey: 'sidebar',
     defaultSize: 264,
@@ -451,14 +453,30 @@ export default function App() {
 
   const refreshAll = gw.refresh;
 
-  const sidebarTransition =
-    appearance.motionPreset === 'snappy'
-      ? { type: 'spring' as const, stiffness: 480, damping: 38, mass: 0.85 }
-      : appearance.motionPreset === 'reduced'
-        ? { duration: 0.01 }
-        : { type: 'spring' as const, stiffness: 340, damping: 32, mass: 0.9 };
-  const viewDuration =
-    appearance.motionPreset === 'snappy' ? 0.12 : appearance.motionPreset === 'reduced' ? 0.01 : 0.18;
+  // Use a finite, critically damped cubic-bezier tween for sidebar width so it never
+  // leaves a long sub-pixel spring tail that triggers repeated layout reflows.
+  const sidebarTransition = useMemo(
+    () =>
+      appearance.motionPreset === 'snappy'
+        ? { type: 'tween' as const, duration: 0.14, ease: [0.22, 1, 0.36, 1] as const }
+        : appearance.motionPreset === 'reduced'
+          ? { type: 'tween' as const, duration: 0.01 }
+          : { type: 'tween' as const, duration: 0.2, ease: [0.22, 1, 0.36, 1] as const },
+    [appearance.motionPreset]
+  );
+
+  const viewTransition = useMemo(
+    () => ({
+      duration:
+        appearance.motionPreset === 'snappy'
+          ? 0.12
+          : appearance.motionPreset === 'reduced'
+            ? 0.01
+            : 0.18,
+      ease: [0.16, 1, 0.3, 1] as const,
+    }),
+    [appearance.motionPreset]
+  );
 
   const getDefaultContextMenuPayload = useCallback(
     () =>
@@ -498,11 +516,15 @@ export default function App() {
         <ContextMenuProvider getDefaultPayload={getDefaultContextMenuPayload}>
         <div className="workspace-app-shell h-screen w-screen flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
           <motion.aside
+            ref={sidebarShellRef}
             key="workspace-sidebar"
             initial={false}
             animate={{ width: sidebarOpen ? sidebarResize.size : 56 }}
             transition={sidebarResize.isDragging ? { duration: 0 } : sidebarTransition}
-            className="shrink-0 overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+            onAnimationStart={() => sidebarShellRef.current?.setAttribute('data-animating', 'true')}
+            onAnimationComplete={() => sidebarShellRef.current?.removeAttribute('data-animating')}
+            data-resizing={sidebarResize.isDragging ? 'true' : undefined}
+            className="workspace-sidebar-shell shrink-0 overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]"
           >
             <div className="h-full w-full min-w-0">
               <AppSidebar
@@ -578,7 +600,12 @@ export default function App() {
             />
           )}
 
-          <div className="flex-1 flex flex-col min-w-0 min-h-0">
+          <div
+            data-layout-resizing={
+              sidebarResize.isDragging || filesResize.isDragging ? 'true' : undefined
+            }
+            className="workspace-main-shell flex-1 flex flex-col min-w-0 min-h-0"
+          >
             <AppTopBar
               navSection={navSection}
               sidebarOpen={sidebarOpen}
@@ -608,12 +635,15 @@ export default function App() {
             <div className="flex-1 flex min-h-0">
               <AnimatePresence mode="wait">
                 <motion.div
+                  ref={viewStageRef}
                   key={navSection}
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
-                  transition={{ duration: viewDuration, ease: [0.16, 1, 0.3, 1] }}
-                  className="flex-1 flex flex-col min-h-0 overflow-hidden"
+                  transition={viewTransition}
+                  onAnimationStart={() => viewStageRef.current?.setAttribute('data-animating', 'true')}
+                  onAnimationComplete={() => viewStageRef.current?.removeAttribute('data-animating')}
+                  className="workspace-view-stage flex-1 flex flex-col min-h-0 overflow-hidden"
                 >
                   <Routes location={location}>
                     <Route path="/" element={<Navigate to={`/workspace/${activeSession.id}`} replace />} />
@@ -773,7 +803,8 @@ export default function App() {
                   />
                   <aside
                     style={{ width: filesResize.size }}
-                    className="shrink-0 border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 flex flex-col min-h-0"
+                    data-resizing={filesResize.isDragging ? 'true' : undefined}
+                    className="workspace-files-aside shrink-0 border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 flex flex-col min-h-0"
                   >
                     <Suspense
                       fallback={

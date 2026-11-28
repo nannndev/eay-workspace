@@ -68,6 +68,7 @@ kbd,
 ::view-transition-group(root) {
   animation-duration: 0s;
   overflow: hidden;
+  contain: layout style paint;
 }
 
 ::view-transition-old(root),
@@ -75,14 +76,60 @@ kbd,
   animation: none;
   mix-blend-mode: normal;
   transform-origin: center center;
+  pointer-events: none;
+  backface-visibility: hidden;
 }
 
 ::view-transition-old(root) {
   z-index: 1;
+  will-change: opacity;
 }
 
 ::view-transition-new(root) {
   z-index: 2;
+  will-change: clip-path, opacity;
+}
+
+/* Compositor hints & containment for sidebar resizing and section view transitions.
+   Dynamic [data-animating] / [data-resizing] scoping avoids trapping position:fixed
+   modals or wasting compositor memory when idle. */
+.workspace-sidebar-shell {
+  contain: layout style paint;
+  will-change: width;
+}
+
+.workspace-sidebar-shell[data-animating="true"],
+.workspace-sidebar-shell[data-resizing="true"] {
+  will-change: width, transform;
+}
+
+.workspace-files-aside {
+  contain: style;
+}
+
+.workspace-files-aside[data-resizing="true"] {
+  contain: layout style paint;
+  will-change: width;
+}
+
+.workspace-main-shell[data-layout-resizing="true"] {
+  contain: style;
+}
+
+.workspace-view-stage[data-animating="true"] {
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+}
+
+/* Freeze per-element CSS transitions and ambient animations while a View Transition
+   is capturing/running so hundreds of transition-colors repaints never fight the
+   GPU clip-path reveal. */
+html[data-vt-active],
+html[data-vt-active] *,
+html[data-vt-active] *::before,
+html[data-vt-active] *::after {
+  transition: none !important;
+  animation-play-state: paused !important;
 }
 
 /* Smooth fallback cross-fade when View Transitions API is unavailable */
@@ -564,6 +611,7 @@ html[data-motion="reduced"] *::after {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
+  will-change: auto !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -573,6 +621,7 @@ html[data-motion="reduced"] *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    will-change: auto !important;
   }
 }
 

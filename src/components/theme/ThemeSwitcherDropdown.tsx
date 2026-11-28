@@ -57,6 +57,7 @@ export const ThemeSwitcherDropdown: React.FC<ThemeSwitcherDropdownProps> = ({
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<DropdownFilter>('all');
   const containerRef = useRef<HTMLDivElement>(null);
+  const skipExitAnimRef = useRef(false);
 
   useEffect(() => {
     if (!open) return;
@@ -87,7 +88,6 @@ export const ThemeSwitcherDropdown: React.FC<ThemeSwitcherDropdownProps> = ({
     e: React.MouseEvent<HTMLButtonElement>
   ) => {
     const origin = { x: e.clientX, y: e.clientY };
-    setOpen(false);
     const appearancePatch: Partial<AppearancePreferences> | undefined =
       theme.category === 'terminal' && appearance.interfaceMode !== 'terminal'
         ? { interfaceMode: 'terminal' }
@@ -97,7 +97,13 @@ export const ThemeSwitcherDropdown: React.FC<ThemeSwitcherDropdownProps> = ({
         ? { interfaceMode: 'standard' }
         : undefined;
 
-    onSelectTheme(theme, origin, false, appearancePatch);
+    skipExitAnimRef.current = true;
+    setOpen(false);
+    // Let the dropdown unmount cleanly before capturing the View Transition snapshot
+    requestAnimationFrame(() => {
+      skipExitAnimRef.current = false;
+      onSelectTheme(theme, origin, false, appearancePatch);
+    });
   };
 
   const handleCycleTransition = () => {
@@ -226,7 +232,11 @@ export const ThemeSwitcherDropdown: React.FC<ThemeSwitcherDropdownProps> = ({
             aria-label="Theme Switcher"
             initial={{ opacity: 0, y: -6, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -5, scale: 0.97 }}
+            exit={
+              skipExitAnimRef.current
+                ? { opacity: 0, transition: { duration: 0 } }
+                : { opacity: 0, y: -5, scale: 0.97 }
+            }
             transition={dropdownTransition}
             className="absolute right-0 mt-1.5 w-72 rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-popover,var(--bg-surface))] shadow-2xl z-[80] overflow-hidden origin-top-right"
           >

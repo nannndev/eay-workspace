@@ -82,4 +82,59 @@ describe('KeyboardShortcutsModal', () => {
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('auto-detects macOS and renders Command (⌘) icon keycaps, with manual toggle to Ctrl', async () => {
+    const platformSpy = vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    try {
+      const { container } = render(
+        <KeyboardShortcutsModal isOpen onClose={vi.fn()} motionPreset="reduced" />
+      );
+
+      const dialog = screen.getByRole('dialog');
+      expect(dialog.getAttribute('data-detected-os')).toBe('mac');
+      expect(screen.getAllByText('macOS').length).toBeGreaterThanOrEqual(2);
+
+      const macBtn = screen.getByRole('button', { name: /macOS/i });
+      const winBtn = screen.getByRole('button', { name: /Ctrl/i });
+      expect(macBtn.getAttribute('aria-pressed')).toBe('true');
+      expect(winBtn.getAttribute('aria-pressed')).toBe('false');
+
+      // Renders Command (⌘) icon keycaps rather than Windows Ctrl keycaps
+      expect(container.querySelectorAll('[data-key-token="cmd"]').length).toBeGreaterThan(0);
+      expect(
+        screen.getByLabelText('Filter keyboard shortcuts').getAttribute('placeholder')
+      ).toContain('⌘K');
+
+      // Manual toggle switches immediately to Windows/Linux Ctrl keycaps
+      await userEvent.click(winBtn);
+      expect(winBtn.getAttribute('aria-pressed')).toBe('true');
+      expect(container.querySelectorAll('[data-key-token="cmd"]').length).toBe(0);
+      expect(container.querySelectorAll('[data-key-token="ctrl"]').length).toBeGreaterThan(0);
+      expect(
+        screen.getByLabelText('Filter keyboard shortcuts').getAttribute('placeholder')
+      ).toContain('Ctrl+K');
+    } finally {
+      platformSpy.mockRestore();
+    }
+  });
+
+  it('auto-detects Windows and defaults to Ctrl keycaps', () => {
+    const platformSpy = vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue('Win32');
+    try {
+      const { container } = render(
+        <KeyboardShortcutsModal isOpen onClose={vi.fn()} motionPreset="reduced" />
+      );
+
+      const dialog = screen.getByRole('dialog');
+      expect(dialog.getAttribute('data-detected-os')).toBe('windows');
+      expect(screen.getByText('Windows')).toBeTruthy();
+
+      const winBtn = screen.getByRole('button', { name: /Ctrl · Win/i });
+      expect(winBtn.getAttribute('aria-pressed')).toBe('true');
+      expect(container.querySelectorAll('[data-key-token="ctrl"]').length).toBeGreaterThan(0);
+      expect(container.querySelectorAll('[data-key-token="cmd"]').length).toBe(0);
+    } finally {
+      platformSpy.mockRestore();
+    }
+  });
 });

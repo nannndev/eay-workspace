@@ -130,17 +130,33 @@ export function resolveTransitionDuration(
   return Math.max(320, Math.round(base * speedFactor));
 }
 
+type ActiveViewTransition = {
+  ready: Promise<void>;
+  finished: Promise<void>;
+  updateCallbackDone: Promise<void>;
+  skipTransition?: () => void;
+};
+
 type DocumentWithViewTransition = Document & {
-  startViewTransition?: (callback: () => void | Promise<void>) => {
-    ready: Promise<void>;
-    finished: Promise<void>;
-    updateCallbackDone: Promise<void>;
-  };
+  startViewTransition?: (callback: () => void | Promise<void>) => ActiveViewTransition;
 };
 
 let lastRandomPattern: ConcreteTransitionPattern | null = null;
 let activeFallbackTimer: number | null = null;
 let activeRootAnim: Animation | null = null;
+let activeViewTransition: ActiveViewTransition | null = null;
+let activeViewTransitionAnims: Animation[] = [];
+
+function cancelActiveViewTransitionAnims() {
+  for (const anim of activeViewTransitionAnims) {
+    try {
+      anim.cancel();
+    } catch {
+      // Ignore already-finished animations
+    }
+  }
+  activeViewTransitionAnims = [];
+}
 
 function pickRandomPattern(): ConcreteTransitionPattern {
   const candidates = RANDOM_TRANSITION_POOL.filter((p) => p !== lastRandomPattern);
@@ -191,6 +207,96 @@ function buildSteppedPolygon(edges: [number, number, number, number, number]): s
   return `polygon(0% 0%, ${e0}% 0%, ${e0}% 20%, ${e1}% 20%, ${e1}% 40%, ${e2}% 40%, ${e2}% 60%, ${e3}% 60%, ${e3}% 80%, ${e4}% 80%, ${e4}% 100%, 0% 100%)`;
 }
 
+function buildClipPathKeyframes(
+  pattern: ConcreteTransitionPattern,
+  x: number,
+  y: number,
+  vw: number,
+  vh: number,
+  maxRadius: number
+): Keyframe[] {
+  switch (pattern) {
+    case 'diamond-burst': {
+      const dMax = Math.ceil(Math.max(x, vw - x) + Math.max(y, vh - y) + 60);
+      return [
+        {
+          clipPath: `polygon(${x}px ${y}px, ${x}px ${y}px, ${x}px ${y}px, ${x}px ${y}px)`,
+        },
+        {
+          clipPath: `polygon(${x}px ${y - dMax}px, ${x + dMax}px ${y}px, ${x}px ${y + dMax}px, ${x - dMax}px ${y}px)`,
+        },
+      ];
+    }
+    case 'hex-portal': {
+      const hexRadius = Math.ceil(maxRadius * 1.24);
+      return [
+        { clipPath: buildRegularPolygon(x, y, 0, 6, -30) },
+        { clipPath: buildRegularPolygon(x, y, hexRadius, 6, -30) },
+      ];
+    }
+    case 'star-burst':
+      return [
+        { clipPath: buildStarPolygon(x, y, 0, 0, 8, -90), offset: 0 },
+        {
+          clipPath: buildStarPolygon(
+            x,
+            y,
+            Math.ceil(maxRadius * 0.96),
+            Math.ceil(maxRadius * 0.42),
+            8,
+            -90
+          ),
+          offset: 0.56,
+        },
+        {
+          clipPath: buildStarPolygon(
+            x,
+            y,
+            Math.ceil(maxRadius * 2.45),
+            Math.ceil(maxRadius * 1.7),
+            8,
+            -90
+          ),
+          offset: 1,
+        },
+      ];
+    case 'stepped-cascade':
+      return [
+        { clipPath: buildSteppedPolygon([-8, -22, -36, -50, -64]), offset: 0 },
+        { clipPath: buildSteppedPolygon([84, 66, 48, 30, 12]), offset: 0.52 },
+        { clipPath: buildSteppedPolygon([112, 112, 112, 112, 112]), offset: 1 },
+      ];
+    case 'split-curtain':
+      return [
+        { clipPath: 'polygon(0% 0%, 0% 0%, 0% 50%, 0% 100%, 0% 100%)', offset: 0 },
+        { clipPath: 'polygon(0% 0%, 44% 0%, 76% 50%, 44% 100%, 0% 100%)', offset: 0.48 },
+        { clipPath: 'polygon(0% 0%, 140% 0%, 172% 50%, 140% 100%, 0% 100%)', offset: 1 },
+      ];
+    case 'diagonal-weave':
+      return [
+        { clipPath: 'polygon(-28% 0%, -28% 0%, -56% 100%, -56% 100%)' },
+        { clipPath: 'polygon(-28% 0%, 140% 0%, 112% 100%, -56% 100%)' },
+      ];
+    case 'pixel-curtain': {
+      const leftPct = Math.round((x / Math.max(1, vw)) * 100);
+      const topPct = Math.round((y / Math.max(1, vh)) * 100);
+      const rightPct = 100 - leftPct;
+      const bottomPct = 100 - topPct;
+      return [
+        { clipPath: `inset(${topPct}% ${rightPct}% ${bottomPct}% ${leftPct}% round 24px)` },
+        { clipPath: 'inset(0% 0% 0% 0% round 0px)' },
+      ];
+    }
+    case 'radial-ripple':
+    case 'iris-grid':
+    default:
+      return [
+        { clipPath: `circle(0px at ${x}px ${y}px)` },
+        { clipPath: `circle(${maxRadius}px at ${x}px ${y}px)` },
+      ];
+  }
+}
+
 function applyFallbackTransition(
   onCommit: () => void,
   durationMs: number,
@@ -217,12 +323,9 @@ function applyFallbackTransition(
     if (appRoot && typeof appRoot.animate === 'function') {
       activeRootAnim?.cancel();
       activeRootAnim = appRoot.animate(
-        [
-          { transform: 'scale(0.99)', opacity: 0.92 },
-          { transform: 'scale(1)', opacity: 1 },
-        ],
+        [{ opacity: 0.92 }, { opacity: 1 }],
         {
-          duration: Math.round(durationMs * 0.9),
+          duration: Math.round(durationMs * 0.65),
           easing,
         }
       );
@@ -232,8 +335,8 @@ function applyFallbackTransition(
 
 /**
  * Animates the entire workspace UI from old theme snapshot -> live new theme
- * using native View Transitions API + GPU clip-path geometry & depth motion.
- * Supports non-repeating random geometric patterns, configurable durations, and easing curves.
+ * using native View Transitions API + pure compositor-friendly clip-path / opacity keyframes
+ * (zero full-viewport filter/blur re-rasterization so playback stays locked at 60/120fps).
  */
 export function runWholeUiThemeTransition({
   pattern,
@@ -267,6 +370,17 @@ export function runWholeUiThemeTransition({
     return resolvedPattern;
   }
 
+  // Skip any overlapping in-flight transition cleanly so rapid theme switches never queue jank
+  if (activeViewTransition) {
+    cancelActiveViewTransitionAnims();
+    try {
+      activeViewTransition.skipTransition?.();
+    } catch {
+      // Ignore if already completed
+    }
+    activeViewTransition = null;
+  }
+
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const x = Math.round(origin?.x ?? vw / 2);
@@ -288,362 +402,37 @@ export function runWholeUiThemeTransition({
         onCommit();
       });
     });
+    activeViewTransition = transition;
 
     transition.ready
       .then(() => {
-        if (resolvedPattern === 'diamond-burst') {
-          const dMax = Math.ceil(Math.max(x, vw - x) + Math.max(y, vh - y) + 60);
-          root.animate(
-            [
-              {
-                clipPath: `polygon(${x}px ${y}px, ${x}px ${y}px, ${x}px ${y}px, ${x}px ${y}px)`,
-                transform: 'scale(1.016)',
-                filter: 'brightness(1.05)',
-              },
-              {
-                clipPath: `polygon(${x}px ${y - dMax}px, ${x + dMax}px ${y}px, ${x}px ${y + dMax}px, ${x - dMax}px ${y}px)`,
-                transform: 'scale(1)',
-                filter: 'brightness(1)',
-              },
-            ],
-            {
-              duration,
-              easing,
-              fill: 'both',
-              pseudoElement: '::view-transition-new(root)',
-            }
-          );
+        if (activeViewTransition !== transition) return;
 
-          root.animate(
-            [
-              { transform: 'scale(1)', filter: 'brightness(1) saturate(1)' },
-              { transform: 'scale(0.982)', filter: 'brightness(0.76) saturate(0.85)' },
-            ],
-            {
-              duration,
-              easing,
-              fill: 'both',
-              pseudoElement: '::view-transition-old(root)',
-            }
-          );
-        } else if (resolvedPattern === 'hex-portal') {
-          const hexRadius = Math.ceil(maxRadius * 1.24);
-          root.animate(
-            [
-              {
-                clipPath: buildRegularPolygon(x, y, 0, 6, -30),
-                transform: 'scale(1.02)',
-                filter: 'brightness(1.05)',
-              },
-              {
-                clipPath: buildRegularPolygon(x, y, hexRadius, 6, -30),
-                transform: 'scale(1)',
-                filter: 'brightness(1)',
-              },
-            ],
-            {
-              duration,
-              easing,
-              fill: 'both',
-              pseudoElement: '::view-transition-new(root)',
-            }
-          );
+        const clipKeyframes = buildClipPathKeyframes(
+          resolvedPattern,
+          x,
+          y,
+          vw,
+          vh,
+          maxRadius
+        );
 
-          root.animate(
-            [
-              { transform: 'scale(1)', filter: 'brightness(1) saturate(1)' },
-              { transform: 'scale(0.982)', filter: 'brightness(0.76) saturate(0.85)' },
-            ],
-            {
-              duration,
-              easing,
-              fill: 'both',
-              pseudoElement: '::view-transition-old(root)',
-            }
-          );
-        } else if (resolvedPattern === 'star-burst') {
-          root.animate(
-            [
-              {
-                clipPath: buildStarPolygon(x, y, 0, 0, 8, -90),
-                transform: 'scale(1.02)',
-                filter: 'brightness(1.06)',
-                offset: 0,
-              },
-              {
-                clipPath: buildStarPolygon(
-                  x,
-                  y,
-                  Math.ceil(maxRadius * 0.96),
-                  Math.ceil(maxRadius * 0.42),
-                  8,
-                  -90
-                ),
-                transform: 'scale(1.006)',
-                filter: 'brightness(1.02)',
-                offset: 0.56,
-              },
-              {
-                clipPath: buildStarPolygon(
-                  x,
-                  y,
-                  Math.ceil(maxRadius * 2.45),
-                  Math.ceil(maxRadius * 1.7),
-                  8,
-                  -90
-                ),
-                transform: 'scale(1)',
-                filter: 'brightness(1)',
-                offset: 1,
-              },
-            ],
-            {
-              duration,
-              easing,
-              fill: 'both',
-              pseudoElement: '::view-transition-new(root)',
-            }
-          );
+        const newAnim = root.animate(clipKeyframes, {
+          duration,
+          easing,
+          fill: 'both',
+          pseudoElement: '::view-transition-new(root)',
+        });
 
-          root.animate(
-            [
-              { transform: 'scale(1)', filter: 'brightness(1)' },
-              { transform: 'scale(0.98)', filter: 'brightness(0.75)' },
-            ],
-            {
-              duration,
-              easing,
-              fill: 'both',
-              pseudoElement: '::view-transition-old(root)',
-            }
-          );
-        } else if (resolvedPattern === 'stepped-cascade') {
-          root.animate(
-            [
-              {
-                clipPath: buildSteppedPolygon([-8, -22, -36, -50, -64]),
-                transform: 'translate3d(-16px, 0, 0)',
-                filter: 'brightness(1.04)',
-                offset: 0,
-              },
-              {
-                clipPath: buildSteppedPolygon([84, 66, 48, 30, 12]),
-                transform: 'translate3d(-4px, 0, 0)',
-                filter: 'brightness(1.02)',
-                offset: 0.52,
-              },
-              {
-                clipPath: buildSteppedPolygon([112, 112, 112, 112, 112]),
-                transform: 'translate3d(0, 0, 0)',
-                filter: 'brightness(1)',
-                offset: 1,
-              },
-            ],
-            {
-              duration,
-              easing,
-              fill: 'both',
-              pseudoElement: '::view-transition-new(root)',
-            }
-          );
+        // Keep retiring snapshot strictly on GPU-composited opacity (no full-screen filter/scale)
+        const oldAnim = root.animate([{ opacity: 1 }, { opacity: 0.92 }], {
+          duration,
+          easing,
+          fill: 'both',
+          pseudoElement: '::view-transition-old(root)',
+        });
 
-          root.animate(
-            [
-              { transform: 'translate3d(0, 0, 0) scale(1)', filter: 'brightness(1)' },
-              { transform: 'translate3d(14px, 0, 0) scale(0.985)', filter: 'brightness(0.76)' },
-            ],
-            {
-              duration,
-              easing,
-              fill: 'both',
-              pseudoElement: '::view-transition-old(root)',
-            }
-          );
-        } else if (resolvedPattern === 'split-curtain') {
-          root.animate(
-            [
-              {
-                clipPath: 'polygon(0% 0%, 0% 0%, 0% 50%, 0% 100%, 0% 100%)',
-                transform: 'translate3d(-18px, 0, 0) scale(1.012)',
-                filter: 'brightness(1.05)',
-                offset: 0,
-              },
-              {
-                clipPath: 'polygon(0% 0%, 44% 0%, 76% 50%, 44% 100%, 0% 100%)',
-                transform: 'translate3d(-5px, 0, 0) scale(1.004)',
-                filter: 'brightness(1.02)',
-                offset: 0.48,
-              },
-              {
-                clipPath: 'polygon(0% 0%, 140% 0%, 172% 50%, 140% 100%, 0% 100%)',
-                transform: 'translate3d(0, 0, 0) scale(1)',
-                filter: 'brightness(1)',
-                offset: 1,
-              },
-            ],
-            {
-              duration,
-              easing,
-              fill: 'both',
-              pseudoElement: '::view-transition-new(root)',
-            }
-          );
-
-          root.animate(
-            [
-              { transform: 'translate3d(0, 0, 0) scale(1)', filter: 'brightness(1)' },
-              { transform: 'translate3d(16px, 0, 0) scale(0.984)', filter: 'brightness(0.76)' },
-            ],
-            {
-              duration,
-              easing,
-              fill: 'both',
-              pseudoElement: '::view-transition-old(root)',
-            }
-          );
-        } else if (resolvedPattern === 'diagonal-weave') {
-          root.animate(
-            [
-              {
-                clipPath: 'polygon(-28% 0%, -28% 0%, -56% 100%, -56% 100%)',
-                transform: 'translate3d(-20px, 0, 0) scale(1.014)',
-                filter: 'brightness(1.05)',
-              },
-              {
-                clipPath: 'polygon(-28% 0%, 140% 0%, 112% 100%, -56% 100%)',
-                transform: 'translate3d(0, 0, 0) scale(1)',
-                filter: 'brightness(1)',
-              },
-            ],
-            {
-              duration,
-              easing,
-              fill: 'both',
-              pseudoElement: '::view-transition-new(root)',
-            }
-          );
-
-          root.animate(
-            [
-              { transform: 'translate3d(0, 0, 0) scale(1)', filter: 'brightness(1)' },
-              { transform: 'translate3d(18px, 0, 0) scale(0.984)', filter: 'brightness(0.76)' },
-            ],
-            {
-              duration,
-              easing,
-              fill: 'both',
-              pseudoElement: '::view-transition-old(root)',
-            }
-          );
-        } else if (resolvedPattern === 'pixel-curtain') {
-          const leftPct = Math.round((x / Math.max(1, vw)) * 100);
-          const topPct = Math.round((y / Math.max(1, vh)) * 100);
-          const rightPct = 100 - leftPct;
-          const bottomPct = 100 - topPct;
-
-          root.animate(
-            [
-              {
-                clipPath: `inset(${topPct}% ${rightPct}% ${bottomPct}% ${leftPct}% round 24px)`,
-                transform: 'scale(0.968)',
-                filter: 'brightness(1.05)',
-              },
-              {
-                clipPath: 'inset(0% 0% 0% 0% round 0px)',
-                transform: 'scale(1)',
-                filter: 'brightness(1)',
-              },
-            ],
-            {
-              duration,
-              easing,
-              fill: 'both',
-              pseudoElement: '::view-transition-new(root)',
-            }
-          );
-
-          root.animate(
-            [
-              { transform: 'scale(1)', filter: 'brightness(1)' },
-              { transform: 'scale(1.018)', filter: 'brightness(0.76)' },
-            ],
-            {
-              duration,
-              easing,
-              fill: 'both',
-              pseudoElement: '::view-transition-old(root)',
-            }
-          );
-        } else if (resolvedPattern === 'radial-ripple') {
-          root.animate(
-            [
-              {
-                clipPath: `circle(0px at ${x}px ${y}px)`,
-                transform: 'scale(0.974)',
-                filter: 'blur(4px) brightness(1.06)',
-              },
-              {
-                clipPath: `circle(${maxRadius}px at ${x}px ${y}px)`,
-                transform: 'scale(1)',
-                filter: 'blur(0px) brightness(1)',
-              },
-            ],
-            {
-              duration,
-              easing,
-              fill: 'both',
-              pseudoElement: '::view-transition-new(root)',
-            }
-          );
-
-          root.animate(
-            [
-              { transform: 'scale(1)', filter: 'blur(0px) brightness(1)' },
-              { transform: 'scale(1.018)', filter: 'blur(3px) brightness(0.76)' },
-            ],
-            {
-              duration,
-              easing,
-              fill: 'both',
-              pseudoElement: '::view-transition-old(root)',
-            }
-          );
-        } else {
-          // iris-grid
-          root.animate(
-            [
-              {
-                clipPath: `circle(0px at ${x}px ${y}px)`,
-                transform: 'scale(1.016)',
-                filter: 'brightness(1.05)',
-              },
-              {
-                clipPath: `circle(${maxRadius}px at ${x}px ${y}px)`,
-                transform: 'scale(1)',
-                filter: 'brightness(1)',
-              },
-            ],
-            {
-              duration,
-              easing,
-              fill: 'both',
-              pseudoElement: '::view-transition-new(root)',
-            }
-          );
-
-          root.animate(
-            [
-              { transform: 'scale(1)', filter: 'brightness(1)' },
-              { transform: 'scale(0.982)', filter: 'brightness(0.76)' },
-            ],
-            {
-              duration,
-              easing,
-              fill: 'both',
-              pseudoElement: '::view-transition-old(root)',
-            }
-          );
-        }
+        activeViewTransitionAnims = [newAnim, oldAnim].filter(Boolean);
       })
       .catch(() => {
         // Ignore aborted transition when switching rapidly
@@ -652,9 +441,14 @@ export function runWholeUiThemeTransition({
     transition.finished
       .catch(() => {})
       .finally(() => {
-        root.removeAttribute('data-vt-active');
+        if (activeViewTransition === transition) {
+          activeViewTransition = null;
+          activeViewTransitionAnims = [];
+          root.removeAttribute('data-vt-active');
+        }
       });
   } catch {
+    activeViewTransition = null;
     root.removeAttribute('data-vt-active');
     applyFallbackTransition(onCommit, duration, easing, false);
   }

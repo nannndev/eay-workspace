@@ -1,6 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { CornerDownLeft, Keyboard, Search, Sparkles, X } from 'lucide-react';
+import {
+  ArrowBigUp,
+  ChevronUp,
+  Command,
+  CornerDownLeft,
+  Keyboard,
+  Search,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { MotionPreset } from '../../types/theme';
 import {
   APP_SHORTCUTS,
@@ -9,10 +18,12 @@ import {
   SHORTCUT_CATEGORIES,
   ShortcutCategory,
   ShortcutDefinition,
+  UserOS,
   buildShortcutCatalog,
+  detectUserOS,
   filterShortcuts,
   formatShortcutKeys,
-  isMacPlatform,
+  getUserOSLabel,
 } from '../../lib/workspace/keyboardShortcuts';
 
 export interface KeyboardShortcutsModalProps {
@@ -29,6 +40,75 @@ export interface KeyboardShortcutsModalProps {
 
 const ALL_TABS: readonly (ShortcutCategory | 'All')[] = ['All', ...SHORTCUT_CATEGORIES];
 
+const KBD_BASE_CLASS =
+  'inline-flex items-center justify-center gap-0.5 min-w-[22px] h-5 px-1.5 text-[11px] font-mono font-medium rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] shadow-[0_1px_0_var(--border-subtle)]';
+
+function KeycapToken({ token, isMac }: { token: string; isMac: boolean }) {
+  if (token === '⌘') {
+    return (
+      <kbd
+        title="Command (⌘)"
+        data-key-token="cmd"
+        className={`${KBD_BASE_CLASS} text-[var(--text-primary)]`}
+      >
+        <Command
+          className="w-3 h-3 shrink-0"
+          style={{ color: 'var(--icon-command)' }}
+          aria-hidden="true"
+        />
+        <span className="sr-only">⌘</span>
+      </kbd>
+    );
+  }
+
+  if (token === '⌃') {
+    return (
+      <kbd title="Control (⌃)" data-key-token="ctrl" className={KBD_BASE_CLASS}>
+        <ChevronUp className="w-3 h-3 shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
+        <span className="sr-only">⌃</span>
+      </kbd>
+    );
+  }
+
+  if (token === 'Ctrl') {
+    return (
+      <kbd title="Control (Ctrl)" data-key-token="ctrl" className={KBD_BASE_CLASS}>
+        <ChevronUp className="w-2.5 h-2.5 shrink-0 opacity-70" aria-hidden="true" />
+        <span>Ctrl</span>
+      </kbd>
+    );
+  }
+
+  if (token === '⇧') {
+    return (
+      <kbd title="Shift (⇧)" data-key-token="shift" className={KBD_BASE_CLASS}>
+        <ArrowBigUp className="w-3 h-3 shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
+        <span className="sr-only">⇧</span>
+      </kbd>
+    );
+  }
+
+  if (token === 'Shift') {
+    return (
+      <kbd title="Shift" data-key-token="shift" className={KBD_BASE_CLASS}>
+        <ArrowBigUp className="w-2.5 h-2.5 shrink-0 opacity-70" aria-hidden="true" />
+        <span>Shift</span>
+      </kbd>
+    );
+  }
+
+  if (token === 'Enter') {
+    return (
+      <kbd title={isMac ? 'Return' : 'Enter'} data-key-token="enter" className={KBD_BASE_CLASS}>
+        <CornerDownLeft className="w-2.5 h-2.5 shrink-0 opacity-75" aria-hidden="true" />
+        {isMac ? <span className="sr-only">Enter</span> : <span>Enter</span>}
+      </kbd>
+    );
+  }
+
+  return <kbd className={KBD_BASE_CLASS}>{token}</kbd>;
+}
+
 function KeycapCombo({
   shortcut,
   isMac,
@@ -37,6 +117,9 @@ function KeycapCombo({
   isMac: boolean;
 }) {
   const keys = formatShortcutKeys(shortcut, isMac);
+  // Show '+' between chord keys on Windows/Linux (but not for display-only symbol lists or 'or' alternatives)
+  const isChord = !shortcut.displayKeys && keys.length > 1;
+
   return (
     <div className="inline-flex items-center gap-1 shrink-0">
       {keys.map((token, idx) =>
@@ -48,20 +131,23 @@ function KeycapCombo({
             or
           </span>
         ) : (
-          <kbd
-            key={`${token}-${idx}`}
-            className="inline-flex items-center justify-center min-w-[22px] h-5 px-1.5 text-[11px] font-mono font-medium rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] shadow-[0_1px_0_var(--border-subtle)]"
-          >
-            {token}
-          </kbd>
+          <React.Fragment key={`${token}-${idx}`}>
+            {!isMac && isChord && idx > 0 && (
+              <span
+                aria-hidden="true"
+                className="text-[10px] font-mono text-[var(--text-muted)] select-none"
+              >
+                +
+              </span>
+            )}
+            <KeycapToken token={token} isMac={isMac} />
+          </React.Fragment>
         )
       )}
       {shortcut.altKey && (
         <>
           <span className="text-[10px] text-[var(--text-muted)] px-0.5">or</span>
-          <kbd className="inline-flex items-center justify-center min-w-[22px] h-5 px-1.5 text-[11px] font-mono font-medium rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] shadow-[0_1px_0_var(--border-subtle)]">
-            {shortcut.altKey}
-          </kbd>
+          <KeycapToken token={shortcut.altKey} isMac={isMac} />
         </>
       )}
     </div>
@@ -82,11 +168,18 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<ShortcutCategory | 'All'>('All');
-  const [macStyle, setMacStyle] = useState<boolean>(() => isMacPlatform());
+  const [detectedOS, setDetectedOS] = useState<UserOS>(() => detectUserOS());
+  const [macStyle, setMacStyle] = useState<boolean>(() => detectUserOS() === 'mac');
+  const hasManualOverrideRef = useRef(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!isOpen) return;
+    const os = detectUserOS();
+    setDetectedOS(os);
+    if (!hasManualOverrideRef.current) {
+      setMacStyle(os === 'mac');
+    }
     setQuery('');
     setCategory('All');
     const raf = window.requestAnimationFrame(() => {
@@ -133,6 +226,9 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
       ? { duration: 0.12, ease: [0.16, 1, 0.3, 1] as const }
       : { duration: 0.18, ease: [0.16, 1, 0.3, 1] as const };
 
+  const detectedOSLabel = getUserOSLabel(detectedOS);
+  const nonMacToggleLabel = detectedOS === 'linux' ? 'Ctrl · Linux' : 'Ctrl · Win';
+
   return (
     <AnimatePresence>
       {isOpen && (
@@ -150,6 +246,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
             role="dialog"
             aria-modal="true"
             aria-labelledby="keyboard-shortcuts-title"
+            data-detected-os={detectedOS}
             initial={{ opacity: 0, y: -10, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.98 }}
@@ -171,7 +268,10 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
                     Keyboard Shortcuts
                   </h2>
                   <p className="text-[11px] text-[var(--text-muted)] truncate">
-                    Live hotkeys bound in Eay Workspace · {allShortcuts.length} shortcuts available
+                    Live hotkeys bound in Eay Workspace · {allShortcuts.length} shortcuts · Detected:{' '}
+                    <span className="text-[var(--text-secondary)] font-medium">
+                      {detectedOSLabel}
+                    </span>
                   </p>
                 </div>
               </div>
@@ -184,27 +284,41 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
                 >
                   <button
                     type="button"
-                    onClick={() => setMacStyle(true)}
+                    onClick={() => {
+                      hasManualOverrideRef.current = true;
+                      setMacStyle(true);
+                    }}
                     aria-pressed={macStyle}
-                    className={`px-2 py-0.5 rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
+                    title="Show macOS Command (⌘) keycaps"
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
                       macStyle
                         ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] font-semibold'
                         : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                     }`}
                   >
-                    ⌘ Mac
+                    <Command
+                      className="w-3 h-3 shrink-0"
+                      style={{ color: macStyle ? 'var(--icon-command)' : undefined }}
+                      aria-hidden="true"
+                    />
+                    <span>macOS</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => setMacStyle(false)}
+                    onClick={() => {
+                      hasManualOverrideRef.current = true;
+                      setMacStyle(false);
+                    }}
                     aria-pressed={!macStyle}
-                    className={`px-2 py-0.5 rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
+                    title="Show Windows / Linux Ctrl keycaps"
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
                       !macStyle
                         ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] font-semibold'
                         : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                     }`}
                   >
-                    Ctrl
+                    <ChevronUp className="w-3 h-3 shrink-0 opacity-75" aria-hidden="true" />
+                    <span>{nonMacToggleLabel}</span>
                   </button>
                 </div>
 
@@ -228,7 +342,9 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Filter shortcuts by action, feature, or key (e.g. canvas, sidebar, Ctrl+K)..."
+                  placeholder={`Filter shortcuts by action, feature, or key (e.g. canvas, sidebar, ${
+                    macStyle ? '⌘K' : 'Ctrl+K'
+                  })...`}
                   aria-label="Filter keyboard shortcuts"
                   className="w-full bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
                 />
@@ -367,19 +483,31 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
 
             {/* Footer */}
             <div className="px-5 py-2.5 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] flex items-center justify-between gap-4 text-[11px] text-[var(--text-muted)] shrink-0">
-              <span>
-                Press{' '}
-                <kbd className="px-1 py-0.5 font-mono text-[10px] border border-[var(--border-subtle)] rounded-[var(--radius-sm)] bg-[var(--bg-surface)] text-[var(--text-primary)]">
-                  {macStyle ? '⌘/' : 'Ctrl+/'}
-                </kbd>{' '}
-                or{' '}
-                <kbd className="px-1 py-0.5 font-mono text-[10px] border border-[var(--border-subtle)] rounded-[var(--radius-sm)] bg-[var(--bg-surface)] text-[var(--text-primary)]">
+              <span className="inline-flex items-center gap-1 flex-wrap">
+                <span>Press</span>
+                <kbd className="inline-flex items-center gap-0.5 px-1.5 py-0.5 font-mono text-[10px] border border-[var(--border-subtle)] rounded-[var(--radius-sm)] bg-[var(--bg-surface)] text-[var(--text-primary)]">
+                  {macStyle ? (
+                    <>
+                      <Command
+                        className="w-2.5 h-2.5 shrink-0"
+                        style={{ color: 'var(--icon-command)' }}
+                        aria-hidden="true"
+                      />
+                      <span className="sr-only">⌘</span>
+                      <span>/</span>
+                    </>
+                  ) : (
+                    <span>Ctrl+/</span>
+                  )}
+                </kbd>
+                <span>or</span>
+                <kbd className="px-1.5 py-0.5 font-mono text-[10px] border border-[var(--border-subtle)] rounded-[var(--radius-sm)] bg-[var(--bg-surface)] text-[var(--text-primary)]">
                   ?
-                </kbd>{' '}
-                anytime to toggle this cheatsheet
+                </kbd>
+                <span>anytime to toggle this cheatsheet</span>
               </span>
               <span className="inline-flex items-center gap-1 shrink-0">
-                <kbd className="px-1 py-0.5 font-mono text-[10px] border border-[var(--border-subtle)] rounded-[var(--radius-sm)] bg-[var(--bg-surface)] text-[var(--text-primary)]">
+                <kbd className="px-1.5 py-0.5 font-mono text-[10px] border border-[var(--border-subtle)] rounded-[var(--radius-sm)] bg-[var(--bg-surface)] text-[var(--text-primary)]">
                   Esc
                 </kbd>
                 <span>Close</span>

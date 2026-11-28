@@ -153,12 +153,31 @@ export interface ExportTasksFootprintResponse {
 
 export type TaskViewMode = 'kanban' | 'list' | 'graph';
 
+export type TaskQuickFilter = 'all' | 'frontier' | 'running' | 'review' | 'blocked';
+
+export type TaskSortBy = 'manual' | 'priority' | 'updated' | 'newest' | 'key';
+
 export interface TaskFilterState {
   query: string;
   frontierOnly: boolean;
+  quickFilter?: TaskQuickFilter;
   assignee: string; // 'all' | 'unassigned' | 'agent:<name>' | 'team:<id>'
   priority: 'all' | TaskPriority;
   repo: string; // 'all' | repo name
+  label?: string; // 'all' | label name
+  sortBy?: TaskSortBy;
+}
+
+export interface TaskBoardMetrics {
+  total: number;
+  done: number;
+  cancelled: number;
+  active: number;
+  frontier: number;
+  running: number;
+  inReview: number;
+  blocked: number;
+  completionPct: number;
 }
 
 export const KANBAN_STATUSES: readonly TaskStatus[] = [
