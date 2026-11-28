@@ -1,12 +1,15 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import {
   AlertCircle,
   CalendarRange,
   Check,
+  ChevronDown,
   Code2,
   Compass,
   Copy,
+  LayoutPanelLeft,
   MessageSquare,
+  MoreHorizontal,
   PenLine,
   ShieldAlert,
   Volume2,
@@ -22,6 +25,8 @@ import {
 import { AgentSoundStyle, SnapshotLayout } from '../../types/theme';
 import { approvalRemainingSeconds } from '../../lib/agents/approvalTimer';
 import { playAgentSound } from '../../lib/audio/soundEffects';
+import { PaneWidthTier } from '../../hooks/ui/useContainerWidth';
+import { AnchoredPopover } from '../ui/AnchoredPopover';
 import { ChatBranchExportControls } from './ChatBranchExportControls';
 import {
   SessionSnapshotProps,
@@ -34,6 +39,8 @@ interface WorkspaceBannersAndUtilityBarProps {
   copiedOriginCmd: boolean;
   onCopyCors: () => void;
   onOpenGatewaySettings: () => void;
+  showGatewayBanner?: boolean;
+  paneTier?: PaneWidthTier;
   activeRunApprovals: GatewayApproval[];
   nowMs: number;
   onAnswerApproval: (approvalId: string, approve: boolean) => Promise<void>;
@@ -53,6 +60,9 @@ interface WorkspaceBannersAndUtilityBarProps {
   onToggleAgentSound?: () => void;
   activityHistoryOpen?: boolean;
   onToggleActivityHistory?: () => void;
+  splitLayoutVisible?: boolean;
+  splitPaneCount?: number;
+  onToggleSplitLayout?: () => void;
 }
 
 const MODE_OPTIONS: Array<{
@@ -72,6 +82,8 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
   copiedOriginCmd,
   onCopyCors,
   onOpenGatewaySettings,
+  showGatewayBanner = true,
+  paneTier = 'wide',
   activeRunApprovals,
   nowMs,
   onAnswerApproval,
@@ -91,13 +103,36 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
   onToggleAgentSound,
   activityHistoryOpen = false,
   onToggleActivityHistory,
+  splitLayoutVisible = true,
+  splitPaneCount = 1,
+  onToggleSplitLayout,
 }) => {
+  const [modeMenuOpen, setModeMenuOpen] = useState(false);
+  const [utilityMenuOpen, setUtilityMenuOpen] = useState(false);
+  const modeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const utilityBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  const isCompact = paneTier === 'compact';
+  const isMedium = paneTier === 'medium';
+  const isWide = paneTier === 'wide';
+
+  const activeModeObj =
+    MODE_OPTIONS.find((m) => m.id === session.mode) || MODE_OPTIONS[0];
+  const ActiveModeIcon = activeModeObj.icon;
+
+  const hasCompactUtilityItems = Boolean(
+    onToggleActivityHistory || onToggleSplitLayout || onToggleAgentSound
+  );
+  const hasActiveCompactUtility = Boolean(
+    activityHistoryOpen || (onToggleSplitLayout && splitLayoutVisible)
+  );
+
   return (
     <>
-      {/* Disconnected / CORS helper strip (only when gateway isn't reachable) */}
-      {health.status !== 'ok' && (
-        <div className="px-5 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2 min-w-0 text-[var(--text-secondary)]">
+      {/* Disconnected / CORS helper strip (rendered here only when not hoisted to WorkspaceView) */}
+      {showGatewayBanner && health.status !== 'ok' && (
+        <div className="px-4 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 min-w-0 flex-1 text-[var(--text-secondary)]">
             <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <span className="truncate">
               {health.status === 'cors_blocked'
@@ -105,11 +140,11 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
                 : `Gateway unreachable at ${config.baseUrl}. Start eay-gateway locally to stream responses.`}
             </span>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={onCopyCors}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] font-mono text-[11px] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-2 py-1 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] font-mono text-[11px] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap cursor-pointer"
             >
               {copiedOriginCmd ? (
                 <Check className="w-3 h-3 text-emerald-400" />
@@ -121,7 +156,7 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
             <button
               type="button"
               onClick={onOpenGatewaySettings}
-              className="px-2.5 py-1 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors whitespace-nowrap"
+              className="px-2 py-1 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors whitespace-nowrap cursor-pointer"
             >
               Configure
             </button>
@@ -131,22 +166,26 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
 
       {/* Inline pending tool approval banner if any */}
       {activeRunApprovals.length > 0 && (
-        <div className="px-5 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] space-y-2">
+        <div
+          className={`${
+            isCompact ? 'px-3 py-2' : 'px-5 py-3'
+          } border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] space-y-2`}
+        >
           {activeRunApprovals.map((app) => (
             <div
               key={app.id}
-              className="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-3 text-xs"
+              className="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
-                <span className="font-medium text-[var(--text-primary)]">
-                  Approval required:
+                <span className="font-medium text-[var(--text-primary)] shrink-0">
+                  {isCompact ? 'Approve:' : 'Approval required:'}
                 </span>
                 <code className="font-mono text-[var(--text-secondary)] truncate">
                   {app.tool}
                 </code>
-                {app.agent && (
-                  <span className="text-[var(--text-muted)]">· {app.agent}</span>
+                {!isCompact && app.agent && (
+                  <span className="text-[var(--text-muted)] truncate">· {app.agent}</span>
                 )}
                 {(() => {
                   const rem = approvalRemainingSeconds(app, nowMs);
@@ -163,18 +202,18 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
                   ) : null;
                 })()}
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => void onAnswerApproval(app.id, false)}
-                  className="px-3 py-1.5 rounded-[var(--radius-sm)] border border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-red-400 transition-colors"
+                  className="px-2.5 py-1 rounded-[var(--radius-sm)] border border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-red-400 transition-colors cursor-pointer"
                 >
                   Deny
                 </button>
                 <button
                   type="button"
                   onClick={() => void onAnswerApproval(app.id, true)}
-                  className="px-3 py-1.5 rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] font-medium hover:opacity-90 transition-opacity"
+                  className="px-2.5 py-1 rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] font-medium hover:opacity-90 transition-opacity cursor-pointer"
                 >
                   Approve
                 </button>
@@ -184,67 +223,176 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
         </div>
       )}
 
-      {/* Slim Chat Utility Bar: Quick Mode Switcher + Token Usage + Export Markdown */}
-      <div className="px-5 py-1.5 border-b border-[var(--border-subtle)]/70 bg-[var(--bg-canvas)]/70 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <div className="flex items-center gap-0.5 p-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
-          {MODE_OPTIONS.map((m) => {
-            const Icon = m.icon;
-            const active = session.mode === m.id;
-            return (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => onUpdateSession((prev) => ({ ...prev, mode: m.id }))}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                <Icon className="w-3 h-3" />
-                <span>{m.label}</span>
-              </button>
-            );
-          })}
-        </div>
+      {/* Slim Single-Row Chat Utility Bar: Container-responsive so it NEVER wraps or clips */}
+      <div
+        data-utility-bar-tier={paneTier}
+        className={`${
+          isCompact ? 'px-2.5' : isMedium ? 'px-3.5' : 'px-5'
+        } py-1.5 border-b border-[var(--border-subtle)]/70 bg-[var(--bg-canvas)]/70 flex flex-nowrap items-center justify-between gap-1.5 text-[11px] min-w-0`}
+      >
+        {/* Left: Mode switcher — collapses to a compact dropdown in narrow split panes */}
+        {isCompact ? (
+          <div className="shrink-0">
+            <button
+              ref={modeBtnRef}
+              type="button"
+              onClick={() => {
+                setUtilityMenuOpen(false);
+                setModeMenuOpen((v) => !v);
+              }}
+              aria-label={`Workspace mode: ${activeModeObj.label}`}
+              aria-expanded={modeMenuOpen}
+              aria-haspopup="menu"
+              title={`Mode: ${activeModeObj.label} (click to switch)`}
+              className="h-6 inline-flex items-center gap-1 px-2 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] font-medium hover:border-[var(--border-strong)] transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <ActiveModeIcon className="w-3 h-3 text-[var(--accent)] shrink-0" />
+              <span>{activeModeObj.label}</span>
+              <ChevronDown className="w-2.5 h-2.5 text-[var(--text-muted)] shrink-0" />
+            </button>
 
-        <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-[var(--text-muted)]">
+            <AnchoredPopover
+              open={modeMenuOpen}
+              anchorRef={modeBtnRef}
+              onClose={() => setModeMenuOpen(false)}
+              placement="bottom-start"
+              width={168}
+              ariaLabel="Workspace mode"
+            >
+              <div className="p-1 space-y-0.5">
+                {MODE_OPTIONS.map((m) => {
+                  const Icon = m.icon;
+                  const active = session.mode === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        onUpdateSession((prev) => ({ ...prev, mode: m.id }));
+                        setModeMenuOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--radius-sm)] text-[11.5px] transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[var(--bg-hover)] text-[var(--text-primary)] font-medium'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Icon className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                        <span>{m.label}</span>
+                      </span>
+                      {active && <Check className="w-3 h-3 text-[var(--accent)] shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </AnchoredPopover>
+          </div>
+        ) : (
+          <div className="flex items-center gap-0.5 p-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] shrink-0">
+            {MODE_OPTIONS.map((m) => {
+              const Icon = m.icon;
+              const active = session.mode === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  title={m.label}
+                  aria-label={m.label}
+                  onClick={() => onUpdateSession((prev) => ({ ...prev, mode: m.id }))}
+                  className={`inline-flex items-center gap-1 ${
+                    isMedium && !active ? 'px-1.5' : 'px-2'
+                  } py-0.5 rounded-[var(--radius-sm)] transition-colors whitespace-nowrap cursor-pointer ${
+                    active
+                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Icon className="w-3 h-3 shrink-0" />
+                  {(isWide || active) && <span>{m.label}</span>}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Right: Utility controls — icon-only in medium, consolidated menu in compact */}
+        <div className="flex flex-nowrap items-center gap-1 font-mono text-[10.5px] text-[var(--text-muted)] min-w-0 shrink-0">
           {sessionTokenStats.total > 0 && (
             <span
               title={`Prompt: ${sessionTokenStats.prompt.toLocaleString()} · Completion: ${sessionTokenStats.completion.toLocaleString()}`}
-              className="px-2 py-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] tabular-nums"
+              className="px-1.5 py-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] tabular-nums whitespace-nowrap shrink-0"
             >
               {sessionTokenStats.total >= 1000
                 ? `${(sessionTokenStats.total / 1000).toFixed(1)}K`
-                : sessionTokenStats.total}{' '}
-              tok
+                : sessionTokenStats.total}
+              {isCompact ? '' : ' tok'}
             </span>
           )}
-          {(snapshotLayout === 'popover' || snapshotLayout === 'inline') && (
+
+          {!isCompact && (snapshotLayout === 'popover' || snapshotLayout === 'inline') && (
             <SessionSnapshotUtilityControl {...snapshotProps} />
           )}
-          {onToggleActivityHistory && (
+
+          {!isCompact && onToggleActivityHistory && (
             <button
               type="button"
               onClick={onToggleActivityHistory}
               aria-pressed={activityHistoryOpen}
               aria-label="Toggle session activity history"
               title="Toggle session activity heatmap & timeline"
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1 ${
+                isMedium ? 'h-6 w-6 p-0' : 'px-2 py-0.5'
+              } rounded-[var(--radius-sm)] border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activityHistoryOpen
                   ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
                   : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
               }`}
             >
               <CalendarRange
-                className={`w-3 h-3 ${
+                className={`w-3 h-3 shrink-0 ${
                   activityHistoryOpen ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
                 }`}
               />
-              <span>Activity</span>
+              {isWide && <span>Activity</span>}
             </button>
           )}
-          {onToggleAgentSound && (
+
+          {!isCompact && onToggleSplitLayout && (
+            <button
+              type="button"
+              onClick={onToggleSplitLayout}
+              aria-pressed={splitLayoutVisible}
+              aria-label="Toggle multi-pane split layout"
+              title={
+                splitLayoutVisible
+                  ? 'Hide multi-pane split layout (focus single view)'
+                  : 'Show multi-pane split layout manager'
+              }
+              className={`inline-flex items-center justify-center gap-1 ${
+                isMedium ? 'h-6 w-6 p-0' : 'px-2 py-0.5'
+              } rounded-[var(--radius-sm)] border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                splitLayoutVisible
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+              }`}
+            >
+              <LayoutPanelLeft
+                className={`w-3 h-3 shrink-0 ${
+                  splitLayoutVisible ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
+                }`}
+              />
+              {isWide && <span>Split Layout</span>}
+              {isWide && !splitLayoutVisible && splitPaneCount > 1 && (
+                <span className="font-mono text-[9.5px] text-[var(--accent)] tabular-nums">
+                  {splitPaneCount}
+                </span>
+              )}
+            </button>
+          )}
+
+          {!isCompact && onToggleAgentSound && (
             <button
               type="button"
               onClick={() => {
@@ -263,25 +411,137 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
                   ? `Agent sound effects (${agentSoundStyle}): On`
                   : 'Agent sound effects: Off'
               }
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1 ${
+                isMedium ? 'h-6 w-6 p-0' : 'px-2 py-0.5'
+              } rounded-[var(--radius-sm)] border transition-colors shrink-0 cursor-pointer ${
                 agentSoundOn
                   ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
                   : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
               {agentSoundOn ? (
-                <Volume2 className="w-3 h-3 text-[var(--accent)]" />
+                <Volume2 className="w-3 h-3 text-[var(--accent)] shrink-0" />
               ) : (
-                <VolumeX className="w-3 h-3" />
+                <VolumeX className="w-3 h-3 shrink-0" />
               )}
-              <span className="hidden sm:inline">{agentSoundOn ? 'Sound' : 'Muted'}</span>
+              {isWide && <span className="hidden sm:inline">{agentSoundOn ? 'Sound' : 'Muted'}</span>}
             </button>
           )}
+
+          {/* Compact consolidated Pane Utilities button */}
+          {isCompact && hasCompactUtilityItems && (
+            <>
+              <button
+                ref={utilityBtnRef}
+                type="button"
+                onClick={() => {
+                  setModeMenuOpen(false);
+                  setUtilityMenuOpen((v) => !v);
+                }}
+                aria-label="Session utility controls"
+                aria-expanded={utilityMenuOpen}
+                aria-haspopup="menu"
+                title="Activity, Split Layout & Sound"
+                className={`relative h-6 w-6 rounded-[var(--radius-sm)] border inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+                  utilityMenuOpen || activityHistoryOpen
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                }`}
+              >
+                <MoreHorizontal className="w-3.5 h-3.5" />
+                {hasActiveCompactUtility && !utilityMenuOpen && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-[var(--accent)]"
+                  />
+                )}
+              </button>
+
+              <AnchoredPopover
+                open={utilityMenuOpen}
+                anchorRef={utilityBtnRef}
+                onClose={() => setUtilityMenuOpen(false)}
+                placement="bottom-end"
+                width={220}
+                ariaLabel="Session utility controls"
+              >
+                <div className="p-1 space-y-0.5 font-sans">
+                  {onToggleActivityHistory && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        onToggleActivityHistory();
+                        setUtilityMenuOpen(false);
+                      }}
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--radius-sm)] text-[11.5px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <CalendarRange className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                        <span>Activity History</span>
+                      </span>
+                      {activityHistoryOpen && (
+                        <Check className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                      )}
+                    </button>
+                  )}
+                  {onToggleSplitLayout && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        onToggleSplitLayout();
+                        setUtilityMenuOpen(false);
+                      }}
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--radius-sm)] text-[11.5px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <LayoutPanelLeft className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                        <span>{splitLayoutVisible ? 'Hide Split Layout' : 'Show Split Layout'}</span>
+                      </span>
+                      {splitLayoutVisible && (
+                        <Check className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                      )}
+                    </button>
+                  )}
+                  {onToggleAgentSound && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        const nextOn = !agentSoundOn;
+                        onToggleAgentSound();
+                        if (nextOn) {
+                          playAgentSound(agentSoundStyle);
+                        }
+                        setUtilityMenuOpen(false);
+                      }}
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--radius-sm)] text-[11.5px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        {agentSoundOn ? (
+                          <Volume2 className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                        ) : (
+                          <VolumeX className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                        )}
+                        <span>Agent Sound</span>
+                      </span>
+                      <span className="text-[10px] font-mono text-[var(--text-muted)]">
+                        {agentSoundOn ? 'On' : 'Off'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </AnchoredPopover>
+            </>
+          )}
+
           <ChatBranchExportControls
             session={session}
             allSessions={allSessions}
             projectName={projectName}
             disabled={isStreaming}
+            compact={!isWide}
             onSelectSession={onSelectSession}
             onForkSession={onForkSession}
             onImportJsonSession={onImportJsonSession}

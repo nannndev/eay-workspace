@@ -1,6 +1,8 @@
 export const DND_ITEM_TYPES = {
   TREE_ENTRY: 'EAY_PROJECT_TREE_ENTRY',
   WORKSPACE_TAB: 'EAY_WORKSPACE_FILE_TAB',
+  WORKSPACE_PANE_TAB: 'EAY_WORKSPACE_PANE_TAB',
+  SIDEBAR_SESSION: 'EAY_SIDEBAR_SESSION',
 } as const;
 
 export interface TreeEntryDragItem {
@@ -13,6 +15,21 @@ export interface TreeEntryDragItem {
 export interface WorkspaceTabDragItem {
   type: typeof DND_ITEM_TYPES.WORKSPACE_TAB;
   path: string;
+}
+
+export interface WorkspacePaneTabDragItem {
+  type: typeof DND_ITEM_TYPES.WORKSPACE_PANE_TAB;
+  paneId: string;
+  tabId: string;
+  kind: 'session' | 'file';
+  sessionId?: string;
+  filePath?: string;
+}
+
+export interface SidebarSessionDragItem {
+  type: typeof DND_ITEM_TYPES.SIDEBAR_SESSION;
+  sessionId: string;
+  projectId: string | null;
 }
 
 export function normalizeRelPath(raw: string): string {

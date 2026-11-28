@@ -4,6 +4,13 @@ import { CheckCircle2, ChevronUp, FileText, Folder, FolderOpen, FolderPlus, GitB
 import { GatewayConfig, GatewayProject, GatewayProjectFootprint } from '../../types/gateway';
 import { getProjectFootprint, syncProjectFootprint, type GatewayDirListing } from '../../lib/gateway';
 import { ProjectGitHubClonePane } from './ProjectGitHubClonePane';
+import { ProjectIcon } from '../projects/ProjectIcon';
+import { ProjectIconPicker } from '../projects/ProjectIconPicker';
+import {
+  ProjectIconConfig,
+  mergeProjectIconIntoMetadata,
+  readProjectIconFromMetadata,
+} from '../../lib/projects/projectIcon';
 
 interface ProjectModalProps {
   isOpen: boolean;
@@ -44,6 +51,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
   const [name, setName] = useState('');
   const [instructions, setInstructions] = useState('');
   const [metadataRaw, setMetadataRaw] = useState('{}');
+  const [iconConfig, setIconConfig] = useState<ProjectIconConfig | null>(null);
   const [root, setRoot] = useState('');
   const [createFolder, setCreateFolder] = useState(false);
   const [sourceTab, setSourceTab] = useState<'local' | 'github'>('local');
@@ -64,7 +72,13 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       setSourceTab('local');
       setBrowser(null);
       setBrowseError('');
-      setMetadataRaw(editingProject?.metadata ? JSON.stringify(editingProject.metadata, null, 2) : '{}');
+      setIconConfig(readProjectIconFromMetadata(editingProject?.metadata));
+      if (editingProject?.metadata) {
+        const { icon: _ignoredIcon, ...restMeta } = editingProject.metadata;
+        setMetadataRaw(JSON.stringify(restMeta, null, 2));
+      } else {
+        setMetadataRaw('{}');
+      }
       setError('');
       setFootprintMsg('');
 
@@ -119,13 +133,15 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       }
     }
 
+    const mergedMetadata = mergeProjectIconIntoMetadata(metadata, iconConfig);
+
     setSaving(true);
     try {
       await onSave({
         id: editingProject?.id,
         name: finalName,
         instructions: instructions.trim(),
-        metadata,
+        metadata: mergedMetadata,
         ...(root.trim() ? { root: root.trim(), create: createFolder } : {}),
       });
       onClose();
@@ -158,7 +174,16 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
           >
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-2">
-            <FolderPlus className="w-4 h-4 text-[var(--text-secondary)]" />
+            {editingProject || iconConfig ? (
+              <ProjectIcon
+                project={editingProject}
+                config={config}
+                iconOverride={iconConfig}
+                className="w-4 h-4 shrink-0"
+              />
+            ) : (
+              <FolderPlus className="w-4 h-4 text-[var(--text-secondary)]" />
+            )}
             <h2 className="text-sm font-semibold m-0">
               {editingProject ? 'Edit Project' : 'Open Folder as Project'}
             </h2>
@@ -172,7 +197,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
           </button>
         </div>
 
-        <div className="p-5 space-y-4">
+        <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
           {!editingProject && config && (
             <div className="flex items-center gap-1.5 p-1 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
               <button
@@ -300,6 +325,13 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
               className="w-full px-3 py-2 text-sm rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] focus:border-[var(--accent)] outline-none"
             />
           </div>
+
+          <ProjectIconPicker
+            project={editingProject}
+            config={config}
+            value={iconConfig}
+            onChange={setIconConfig}
+          />
 
           <div>
             <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">

@@ -312,7 +312,7 @@ export default function App() {
   const newSession = (
     mode?: WorkspaceMode,
     overrides: Partial<WorkspaceSession> = {}
-  ) => {
+  ): string => {
     const targetProjectId =
       overrides.projectId !== undefined ? overrides.projectId : activeProjectId;
     const targetProject = targetProjectId
@@ -320,12 +320,12 @@ export default function App() {
       : null;
     const projectDefaults = buildSessionOverridesFromProject(targetProject);
     const resolvedMode = mode || projectDefaults.mode || activeSession?.mode || 'vibe';
-    openSession(
-      ws.addSession(resolvedMode, targetProjectId, {
-        ...projectDefaults.overrides,
-        ...overrides,
-      })
-    );
+    const createdId = ws.addSession(resolvedMode, targetProjectId, {
+      ...projectDefaults.overrides,
+      ...overrides,
+    });
+    openSession(createdId);
+    return createdId;
   };
 
   const launchChat = (model: string, teamId?: string | null) =>
@@ -640,9 +640,15 @@ export default function App() {
                               if (target) setActiveProjectId(target.projectId);
                               selectSession(sessionId);
                             }}
+                            onCreateSessionInProject={() =>
+                              newSession(undefined, { projectId: activeSession.projectId })
+                            }
                             onOpenGatewaySession={openGatewaySession}
                             onForkSession={(opts) => {
-                              const branchId = ws.forkSession(activeSession.id, opts);
+                              const branchId = ws.forkSession(
+                                opts?.sourceSessionId || activeSession.id,
+                                opts
+                              );
                               if (branchId) openSession(branchId);
                             }}
                             onImportJsonSession={(imported) => {

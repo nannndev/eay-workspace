@@ -12,6 +12,12 @@ import {
 } from 'lucide-react';
 import { GatewayConfig, GatewayProject } from '../../types/gateway';
 import { GatewayDirListing, listGatewayDirs } from '../../lib/gateway';
+import {
+  ProjectIconConfig,
+  mergeProjectIconIntoMetadata,
+  readProjectIconFromMetadata,
+} from '../../lib/projects/projectIcon';
+import { ProjectIconPicker } from './ProjectIconPicker';
 
 interface ProjectSettingsTabProps {
   config: GatewayConfig;
@@ -33,11 +39,20 @@ export const ProjectSettingsTab: React.FC<ProjectSettingsTabProps> = ({
   onDeleteProject,
   onNotify,
 }) => {
+  const formatEditableMetadata = (meta?: Record<string, unknown>) => {
+    if (!meta) return '{}';
+    const { icon: _ignoredIcon, ...rest } = meta;
+    return JSON.stringify(rest, null, 2);
+  };
+
   const [name, setName] = useState(project.name);
   const [root, setRoot] = useState(project.root || '');
   const [createFolder, setCreateFolder] = useState(false);
-  const [metadataText, setMetadataText] = useState(
-    JSON.stringify(project.metadata || {}, null, 2)
+  const [iconConfig, setIconConfig] = useState<ProjectIconConfig | null>(() =>
+    readProjectIconFromMetadata(project.metadata)
+  );
+  const [metadataText, setMetadataText] = useState(() =>
+    formatEditableMetadata(project.metadata)
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -56,7 +71,8 @@ export const ProjectSettingsTab: React.FC<ProjectSettingsTabProps> = ({
     setName(project.name);
     setRoot(project.root || '');
     setCreateFolder(false);
-    setMetadataText(JSON.stringify(project.metadata || {}, null, 2));
+    setIconConfig(readProjectIconFromMetadata(project.metadata));
+    setMetadataText(formatEditableMetadata(project.metadata));
     setError('');
     setConfirmingDelete(false);
     setDeleteInput('');
@@ -95,6 +111,8 @@ export const ProjectSettingsTab: React.FC<ProjectSettingsTabProps> = ({
       return;
     }
 
+    const mergedMetadata = mergeProjectIconIntoMetadata(parsedMetadata, iconConfig);
+
     setSaving(true);
     setError('');
     try {
@@ -102,7 +120,7 @@ export const ProjectSettingsTab: React.FC<ProjectSettingsTabProps> = ({
         name: name.trim(),
         root: root.trim() || undefined,
         create: root.trim() ? createFolder : undefined,
-        metadata: parsedMetadata,
+        metadata: mergedMetadata,
       });
       onNotify('Project settings updated.');
     } catch (err) {
@@ -169,6 +187,16 @@ export const ProjectSettingsTab: React.FC<ProjectSettingsTabProps> = ({
               className="w-full max-w-md px-3 py-2 text-sm rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent)] focus:outline-none text-[var(--text-primary)]"
             />
           </label>
+
+          {/* Project Icon */}
+          <div className="max-w-xl">
+            <ProjectIconPicker
+              project={project}
+              config={config}
+              value={iconConfig}
+              onChange={setIconConfig}
+            />
+          </div>
 
           {/* Workspace Root Folder */}
           <div className="space-y-1.5">

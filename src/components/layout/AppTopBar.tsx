@@ -31,12 +31,20 @@ const SECTION_TITLES: Record<Exclude<NavSection, 'workspace'>, string> = {
 };
 
 const TOGGLE_BASE =
-  'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] border transition-colors whitespace-nowrap shrink-0';
+  'inline-flex items-center justify-center gap-1.5 h-7 px-2.5 text-xs font-medium rounded-[var(--radius-sm)] border transition-colors whitespace-nowrap shrink-0 cursor-pointer';
 const toggleClass = (on: boolean) =>
   `${TOGGLE_BASE} ${
     on
       ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
-      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+  }`;
+const iconToggleClass = (on: boolean, hasBadge = false) =>
+  `inline-flex items-center justify-center h-7 ${
+    hasBadge ? 'px-2 gap-1' : 'w-7'
+  } text-xs font-medium rounded-[var(--radius-sm)] border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+    on
+      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
   }`;
 
 interface AppTopBarProps {
@@ -199,7 +207,7 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
       </div>
 
       {/* Actions */}
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-1.5 shrink-0">
         <ThemeSwitcherDropdown
           activeTheme={props.activeTheme}
           customThemes={props.customThemes}
@@ -214,26 +222,25 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
             type="button"
             onClick={props.onOpenGlobalSearch}
             title={`Global Workspace Search (${isMac ? '⌘⇧P' : 'Ctrl+Shift+P'})`}
-            aria-label="Global Workspace Search"
-            className="inline-flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            aria-label={`Global Workspace Search (${isMac ? '⌘⇧P' : 'Ctrl+Shift+P'})`}
+            className="inline-flex items-center gap-1.5 h-7 px-2 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Search className="w-3.5 h-3.5 text-[var(--accent)]" />
-            <span className="hidden md:inline">Search</span>
-            <kbd className="text-[10px] font-mono text-[var(--text-muted)] px-1 py-0.25 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-              {isMac ? '⌘⇧P' : 'Ctrl+Shift+P'}
+            <Search className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+            <kbd className="text-[10.5px] font-mono leading-none text-[var(--text-muted)] tracking-tight">
+              {isMac ? '⌘⇧P' : 'Ctrl⇧P'}
             </kbd>
           </button>
         )}
         <button
           type="button"
           onClick={props.onOpenCommandPalette}
-          title={`Open Command Palette (${isMac ? '⌘K' : 'Ctrl+K'})`}
-          className="inline-flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          title={`Command Palette (${isMac ? '⌘K' : 'Ctrl+K'})`}
+          aria-label={`Command Palette (${isMac ? '⌘K' : 'Ctrl+K'})`}
+          className="inline-flex items-center gap-1 h-7 px-2 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <Command className="w-3.5 h-3.5" style={{ color: 'var(--icon-command)' }} />
-          <span className="hidden sm:inline">Command</span>
-          <kbd className="text-[10px] font-mono text-[var(--text-muted)] px-1 py-0.25 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-            {isMac ? '⌘K' : 'Ctrl+K'}
+          <Command className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--icon-command)' }} />
+          <kbd className="text-[10.5px] font-mono leading-none text-[var(--text-muted)] tracking-tight">
+            {isMac ? 'K' : 'Ctrl+K'}
           </kbd>
         </button>
         {props.onOpenShortcutsModal && (
@@ -241,8 +248,8 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
             type="button"
             onClick={props.onOpenShortcutsModal}
             aria-label="Keyboard shortcuts"
-            title="Keyboard shortcuts (Ctrl+/ or ?)"
-            className="inline-flex items-center justify-center p-1.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors shrink-0 cursor-pointer"
+            title={`Keyboard shortcuts (${isMac ? '⌘/' : 'Ctrl+/'} or ?)`}
+            className="inline-flex items-center justify-center h-7 w-7 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors shrink-0 cursor-pointer"
           >
             <Keyboard className="w-3.5 h-3.5" />
           </button>
@@ -251,12 +258,26 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
           type="button"
           onClick={props.onToggleFiles}
           aria-pressed={props.showFiles}
-          className={toggleClass(props.showFiles)}
+          aria-label={
+            props.changesCount > 0
+              ? `Project Files (${props.changesCount} changes)`
+              : 'Project Files'
+          }
+          title={
+            props.showFiles
+              ? 'Hide Project Files'
+              : `Show Project Files${props.changesCount > 0 ? ` (${props.changesCount} changes)` : ''}`
+          }
+          className={iconToggleClass(props.showFiles, props.changesCount > 0)}
         >
-          <FolderOpen className="w-3.5 h-3.5" style={{ color: 'var(--icon-files)' }} />
-          <span>Files{props.changesCount > 0 ? ` · ${props.changesCount}` : ''}</span>
+          <FolderOpen className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--icon-files)' }} />
+          {props.changesCount > 0 && (
+            <span className="text-[10.5px] font-mono tabular-nums text-[var(--text-primary)]">
+              {props.changesCount}
+            </span>
+          )}
         </button>
-        {navSection === 'workspace' ? (
+        {navSection === 'workspace' && (
           <button type="button" onClick={props.onToggleCanvas} className={toggleClass(props.showCanvas)}>
             {props.showCanvas ? (
               <PanelRightClose className="w-3.5 h-3.5" style={{ color: 'var(--icon-canvas)' }} />
@@ -264,11 +285,6 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
               <PanelRightOpen className="w-3.5 h-3.5" style={{ color: 'var(--icon-canvas)' }} />
             )}
             <span>Canvas{props.artifactCount > 0 ? ` (${props.artifactCount})` : ''}</span>
-          </button>
-        ) : (
-          <button type="button" onClick={props.onOpenThemeStudio} className={toggleClass(false)}>
-            <Palette className="w-3.5 h-3.5" style={{ color: 'var(--icon-palette)' }} />
-            <span>Appearance</span>
           </button>
         )}
       </div>

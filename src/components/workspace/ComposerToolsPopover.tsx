@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useRef } from 'react';
 import {
   BookMarked,
   Check,
@@ -12,6 +12,7 @@ import {
   EXECUTION_MODE_OPTIONS,
   getExecutionModeMeta,
 } from '../../lib/workspace/executionModes';
+import { AnchoredPopover } from '../ui/AnchoredPopover';
 
 export type ComposerBarMode = 'clean' | 'pro';
 
@@ -45,6 +46,9 @@ interface ComposerToolsPopoverProps {
   reasoningEffort: ReasoningEffort;
   executionMode: ExecutionMode;
   battleHref: string;
+  compact?: boolean;
+  hideTrigger?: boolean;
+  externalAnchorRef?: React.RefObject<HTMLElement | null>;
   onToggle: () => void;
   onClose: () => void;
   onChangeBarMode: (mode: ComposerBarMode) => void;
@@ -61,6 +65,9 @@ export const ComposerToolsPopover: React.FC<ComposerToolsPopoverProps> = ({
   reasoningEffort,
   executionMode,
   battleHref,
+  compact = false,
+  hideTrigger = false,
+  externalAnchorRef,
   onToggle,
   onClose,
   onChangeBarMode,
@@ -70,54 +77,47 @@ export const ComposerToolsPopover: React.FC<ComposerToolsPopoverProps> = ({
   onOpenMedia,
   onOpenInspector,
 }) => {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        onClose();
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [isOpen, onClose]);
+  const internalBtnRef = useRef<HTMLButtonElement | null>(null);
+  const effectiveAnchorRef = externalAnchorRef || internalBtnRef;
 
   const overrideSummary = formatActiveOverridesSummary(reasoningEffort, executionMode);
   const activeModeMeta = getExecutionModeMeta(executionMode);
   const ActiveModeIcon = executionMode !== 'full_auto' ? activeModeMeta.icon : SlidersHorizontal;
 
   return (
-    <div ref={containerRef} className="relative">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={isOpen}
-        aria-label="Composer tools and settings"
-        title="Reasoning, execution mode (Shift+Tab), prompt library & pro tools"
-        className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-[var(--radius-sm)] text-xs border transition-colors cursor-pointer whitespace-nowrap ${
-          isOpen || overrideSummary
-            ? 'bg-[var(--accent-soft)] border-[var(--accent)]/45 text-[var(--text-primary)]'
-            : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
-        }`}
-      >
-        <ActiveModeIcon className="w-3.5 h-3.5 shrink-0" />
-        <span>{overrideSummary || 'Tools'}</span>
-      </button>
-
-      {isOpen && (
-        <div
-          role="dialog"
-          aria-label="Composer tools and mode"
-          className="absolute bottom-full left-0 mb-2 w-76 max-w-[calc(100vw-2rem)] rounded-[var(--radius-base)] border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-xl z-40 overflow-hidden"
+    <div className="relative shrink-0">
+      {!hideTrigger && (
+        <button
+          ref={internalBtnRef}
+          type="button"
+          onClick={onToggle}
+          aria-expanded={isOpen}
+          aria-label="Composer tools and settings"
+          title="Reasoning, execution mode (Shift+Tab), prompt library & pro tools"
+          className={`inline-flex items-center justify-center gap-1.5 ${
+            compact ? 'h-7 w-7 p-0' : 'px-2 py-1'
+          } rounded-[var(--radius-sm)] text-xs border transition-colors cursor-pointer whitespace-nowrap ${
+            isOpen || overrideSummary
+              ? 'bg-[var(--accent-soft)] border-[var(--accent)]/45 text-[var(--text-primary)]'
+              : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+          }`}
         >
+          <ActiveModeIcon className="w-3.5 h-3.5 shrink-0" />
+          {!compact && <span>{overrideSummary || 'Tools'}</span>}
+        </button>
+      )}
+
+      <AnchoredPopover
+        open={isOpen}
+        anchorRef={effectiveAnchorRef}
+        onClose={onClose}
+        placement="top-start"
+        width={304}
+        maxHeight={460}
+        role="dialog"
+        ariaLabel="Composer tools and mode"
+        className="bg-[var(--bg-surface)] p-0"
+      >
           {/* Toolbar density mode switcher */}
           <div className="px-3 py-2.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
             <div>
@@ -293,8 +293,7 @@ export const ComposerToolsPopover: React.FC<ComposerToolsPopoverProps> = ({
               <span className="text-[10px] font-mono text-[var(--text-muted)]">eay-battle</span>
             </a>
           </div>
-        </div>
-      )}
+      </AnchoredPopover>
     </div>
   );
 };

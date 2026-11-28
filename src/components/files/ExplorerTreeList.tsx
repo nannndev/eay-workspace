@@ -142,10 +142,12 @@ const ExplorerTreeRow: React.FC<ExplorerTreeRowProps> = ({
 
   const targetDirPath = entry.dir ? childPath : getParentDirPath(childPath);
 
+  const canDragEntry = canDragDrop || !entry.dir;
+
   const [{ isDragging }, dragRef] = useDrag(
     () => ({
       type: DND_ITEM_TYPES.TREE_ENTRY,
-      canDrag: () => canDragDrop,
+      canDrag: () => canDragEntry,
       item: () => {
         onDragStartEntry?.();
         const dragItem: TreeEntryDragItem = {
@@ -160,7 +162,7 @@ const ExplorerTreeRow: React.FC<ExplorerTreeRowProps> = ({
         isDragging: monitor.isDragging(),
       }),
     }),
-    [canDragDrop, childPath, entry.name, entry.dir, onDragStartEntry]
+    [canDragEntry, childPath, entry.name, entry.dir, onDragStartEntry]
   );
 
   const [{ isOverCurrent, canDropHere }, dropRef] = useDrop(
@@ -208,6 +210,8 @@ const ExplorerTreeRow: React.FC<ExplorerTreeRowProps> = ({
     rowRef.current = node;
     if (canDragDrop) {
       dragRef(dropRef(node));
+    } else if (canDragEntry) {
+      dragRef(node);
     }
   };
 

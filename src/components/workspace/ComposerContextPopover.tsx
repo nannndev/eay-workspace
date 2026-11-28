@@ -1,5 +1,4 @@
-import React from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import React, { useRef } from 'react';
 import { SlidersHorizontal, X } from 'lucide-react';
 import {
   GatewayMcpServer,
@@ -9,6 +8,7 @@ import {
   WorkspaceSession,
 } from '../../types/gateway';
 import { CustomSelect } from '../ui/CustomSelect';
+import { AnchoredPopover } from '../ui/AnchoredPopover';
 
 interface ComposerContextPopoverProps {
   session: WorkspaceSession;
@@ -17,6 +17,9 @@ interface ComposerContextPopoverProps {
   mcpServers: GatewayMcpServer[];
   activeContextCount: number;
   isOpen: boolean;
+  compact?: boolean;
+  hideTrigger?: boolean;
+  externalAnchorRef?: React.RefObject<HTMLElement | null>;
   onToggle: () => void;
   onClose: () => void;
   onUpdateSession: (updater: (prev: WorkspaceSession) => WorkspaceSession) => void;
@@ -30,35 +33,58 @@ export const ComposerContextPopover: React.FC<ComposerContextPopoverProps> = ({
   mcpServers,
   activeContextCount,
   isOpen,
+  compact = false,
+  hideTrigger = false,
+  externalAnchorRef,
   onToggle,
   onClose,
   onUpdateSession,
   onOpenProtocols,
 }) => {
-  return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={onToggle}
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] border transition-colors whitespace-nowrap ${
-          activeContextCount > 0
-            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
-            : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-        }`}
-      >
-        <SlidersHorizontal className="w-3.5 h-3.5" />
-        <span>Context{activeContextCount > 0 ? ` (${activeContextCount})` : ''}</span>
-      </button>
+  const internalBtnRef = useRef<HTMLButtonElement | null>(null);
+  const effectiveAnchorRef = externalAnchorRef || internalBtnRef;
 
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: 6, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 4, scale: 0.97 }}
-            transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
-            className="absolute bottom-full left-0 mb-2 w-80 rounded-[var(--radius-base)] border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-xl z-40 p-4 space-y-4 origin-bottom-left"
-          >
+  return (
+    <div className="relative shrink-0">
+      {!hideTrigger && (
+        <button
+          ref={internalBtnRef}
+          type="button"
+          onClick={onToggle}
+          aria-label={
+            activeContextCount > 0 ? `Context (${activeContextCount})` : 'Context'
+          }
+          title="Gateway Request Context (Skills, Team, MCP, Guardrails)"
+          className={`inline-flex items-center gap-1 ${
+            compact ? 'px-2 py-1' : 'gap-1.5 px-2.5 py-1.5'
+          } text-xs rounded-[var(--radius-sm)] border transition-colors whitespace-nowrap cursor-pointer ${
+            activeContextCount > 0
+              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+          {compact ? (
+            activeContextCount > 0 ? (
+              <span className="font-mono text-[11px] tabular-nums">{activeContextCount}</span>
+            ) : null
+          ) : (
+            <span>Context{activeContextCount > 0 ? ` (${activeContextCount})` : ''}</span>
+          )}
+        </button>
+      )}
+
+      <AnchoredPopover
+        open={isOpen}
+        anchorRef={effectiveAnchorRef}
+        onClose={onClose}
+        placement="top-start"
+        width={320}
+        maxHeight={460}
+        role="dialog"
+        ariaLabel="Gateway Request Context"
+        className="bg-[var(--bg-surface)] p-4 space-y-4"
+      >
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-[var(--text-primary)]">
                 Gateway Request Context
@@ -298,9 +324,7 @@ export const ComposerContextPopover: React.FC<ComposerContextPopoverProps> = ({
                 Open /v1/embeddings &amp; Protocol Tester →
               </button>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      </AnchoredPopover>
     </div>
   );
 };

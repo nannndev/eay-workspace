@@ -7,8 +7,6 @@ import {
   CornerDownLeft,
   ExternalLink,
   FileCode2,
-  Folder,
-  FolderKanban,
   GitBranch,
   Loader2,
   MessageSquare,
@@ -40,6 +38,7 @@ import {
   splitHighlightSegments,
 } from '../../lib/workspace/globalSearch';
 import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
+import { ProjectIcon } from '../projects/ProjectIcon';
 
 export interface GlobalSearchModalProps {
   isOpen: boolean;
@@ -123,6 +122,12 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       });
     }
   }, [isOpen]);
+
+  const projectById = useMemo(() => {
+    const map = new Map<string, GatewayProject>();
+    for (const p of projects) map.set(p.id, p);
+    return map;
+  }, [projects]);
 
   // Prioritize active project first when indexing workspace projects with roots
   const searchableProjects = useMemo(() => {
@@ -644,11 +649,12 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                                   <FileCode2 className="w-3.5 h-3.5" />
                                 )
                               ) : item.kind === 'project' ? (
-                                item.isActive ? (
-                                  <FolderKanban className="w-3.5 h-3.5 text-[var(--accent)]" />
-                                ) : (
-                                  <Folder className="w-3.5 h-3.5" />
-                                )
+                                <ProjectIcon
+                                  project={item.projectId ? projectById.get(item.projectId) : null}
+                                  config={config}
+                                  isOpen={item.isActive}
+                                  className="w-3.5 h-3.5 shrink-0"
+                                />
                               ) : item.gatewaySession ? (
                                 <Cloud className="w-3.5 h-3.5" />
                               ) : item.badge?.startsWith('branch') ? (

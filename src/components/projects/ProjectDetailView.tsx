@@ -1,11 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   BarChart3,
   FileCode2,
-  FolderGit2,
   FolderOpen,
   GitBranch,
   KanbanSquare,
@@ -52,6 +51,13 @@ import { ProjectSettingsTab } from './ProjectSettingsTab';
 import { ProjectGitHubTab } from './ProjectGitHubTab';
 import { ProjectTasksView } from '../tasks/ProjectTasksView';
 import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
+import { ProjectIcon } from './ProjectIcon';
+import { ProjectIconPicker } from './ProjectIconPicker';
+import {
+  ProjectIconConfig,
+  mergeProjectIconIntoMetadata,
+  readProjectIconFromMetadata,
+} from '../../lib/projects/projectIcon';
 
 export type ProjectTabId =
   | 'overview'
@@ -121,6 +127,26 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
   const [usageDays, setUsageDays] = useState(7);
   const [notice, setNotice] = useState<{ message: string; kind: 'success' | 'error' } | null>(null);
+  const [iconPopoverOpen, setIconPopoverOpen] = useState(false);
+  const iconPopoverRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!iconPopoverOpen) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (iconPopoverRef.current && !iconPopoverRef.current.contains(e.target as Node)) {
+        setIconPopoverOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIconPopoverOpen(false);
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [iconPopoverOpen]);
 
   const activeTab: ProjectTabId =
     tab && VALID_TABS.has(tab) ? (tab as ProjectTabId) : 'overview';
@@ -222,6 +248,26 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
     await invalidateProjectQueries();
   };
 
+  const handleQuickSaveIcon = async (nextIcon: ProjectIconConfig | null) => {
+    if (!project) return;
+    try {
+      const metadata = mergeProjectIconIntoMetadata(project.metadata, nextIcon);
+      await updateProject(config, project.id, {
+        name: project.name,
+        instructions: project.instructions || '',
+        metadata,
+        root: project.root,
+      });
+      await invalidateProjectQueries();
+      showNotice('Project icon updated.');
+    } catch (err) {
+      showNotice(
+        err instanceof Error ? err.message : 'Failed to update project icon.',
+        'error'
+      );
+    }
+  };
+
   const handleDeleteProject = async () => {
     if (!project) return;
     await deleteProject(config, project.id);
@@ -278,7 +324,37 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               </div>
 
               <div className="flex items-center gap-2.5 min-w-0">
-                <FolderGit2 className="w-5 h-5 text-[var(--accent)] shrink-0" />
+                <div className="relative shrink-0" ref={iconPopoverRef}>
+                  <button
+                    type="button"
+                    onClick={() => setIconPopoverOpen((prev) => !prev)}
+                    aria-label="Customize project icon"
+                    aria-expanded={iconPopoverOpen}
+                    title="Customize project icon"
+                    className={`w-8 h-8 rounded-[var(--radius-sm)] border flex items-center justify-center transition-colors cursor-pointer ${
+                      iconPopoverOpen
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]'
+                    }`}
+                  >
+                    <ProjectIcon project={project} config={config} className="w-5 h-5" />
+                  </button>
+                  {iconPopoverOpen && (
+                    <div
+                      role="dialog"
+                      aria-label="Customize project icon"
+                      className="absolute left-0 top-full mt-2 z-40 w-[332px] max-w-[calc(100vw-2rem)] rounded-[var(--radius-base)] border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl p-1"
+                    >
+                      <ProjectIconPicker
+                        compact
+                        project={project}
+                        config={config}
+                        value={readProjectIconFromMetadata(project.metadata)}
+                        onChange={(next) => void handleQuickSaveIcon(next)}
+                      />
+                    </div>
+                  )}
+                </div>
                 <h1 className={`text-lg font-semibold tracking-tight text-[var(--text-primary)] truncate ${NAME_PRIVACY_CLASS}`}>
                   {project.name}
                 </h1>

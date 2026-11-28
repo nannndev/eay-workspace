@@ -1,4 +1,5 @@
 import React from 'react';
+import { useDrag } from 'react-dnd';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ChevronRight,
@@ -10,8 +11,6 @@ import {
   EyeOff,
   FileJson,
   FileText,
-  Folder,
-  FolderOpen,
   GitBranch,
   GripVertical,
   KanbanSquare,
@@ -40,6 +39,46 @@ import {
 } from '../../lib/workspace/sessionExport';
 import { SessionStatusInfo, StatusIndicator } from './sidebarStatus';
 import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
+import { DND_ITEM_TYPES, SidebarSessionDragItem } from '../../lib/files/dndTypes';
+import { SafeDndProvider } from '../ui/SafeDndProvider';
+import { ProjectIcon } from '../projects/ProjectIcon';
+
+const DraggableSidebarSessionRow: React.FC<{
+  sessionId: string;
+  projectId: string | null;
+  disabled?: boolean;
+  onContextMenu: (e: React.MouseEvent) => void;
+  className: string;
+  children: React.ReactNode;
+}> = ({ sessionId, projectId, disabled, onContextMenu, className, children }) => {
+  const [{ isDragging }, dragRef] = useDrag(
+    () => ({
+      type: DND_ITEM_TYPES.SIDEBAR_SESSION,
+      canDrag: !disabled,
+      item: (): SidebarSessionDragItem => ({
+        type: DND_ITEM_TYPES.SIDEBAR_SESSION,
+        sessionId,
+        projectId,
+      }),
+      collect: (monitor) => ({
+        isDragging: monitor.isDragging(),
+      }),
+    }),
+    [sessionId, projectId, disabled]
+  );
+
+  return (
+    <div
+      ref={(node) => {
+        dragRef(node);
+      }}
+      onContextMenu={onContextMenu}
+      className={`${className} ${isDragging ? 'opacity-45' : ''}`}
+    >
+      {children}
+    </div>
+  );
+};
 
 const SESSION_MODE_META: Record<
   WorkspaceMode,
@@ -252,17 +291,11 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
               open ? 'rotate-90 text-[var(--text-secondary)]' : ''
             }`}
           />
-          {open ? (
-            <FolderOpen
-              className="w-3.5 h-3.5 shrink-0 transition-transform duration-150"
-              style={{ color: 'var(--icon-folder-open)' }}
-            />
-          ) : (
-            <Folder
-              className="w-3.5 h-3.5 shrink-0 transition-transform duration-150"
-              style={{ color: 'var(--icon-folder)' }}
-            />
-          )}
+          <ProjectIcon
+            project={group.project}
+            isOpen={open}
+            className="w-3.5 h-3.5 shrink-0 transition-transform duration-150"
+          />
           <span className={`truncate ${NAME_PRIVACY_CLASS}`}>{group.name}</span>
           {group.project?.root && (
             <span
@@ -465,17 +498,20 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
                     };
 
                     return (
-                      <div
-                        key={sess.id}
-                        onContextMenu={handleSessionContextMenu}
-                        className={`group relative flex items-center gap-1.5 px-2 py-1.5 rounded-[var(--radius-sm)] transition-colors ${
-                          isBranch ? 'ml-2.5' : ''
-                        } ${
-                          isSelected
-                            ? 'text-[var(--text-primary)]'
-                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]/80 hover:text-[var(--text-primary)]'
-                        }`}
-                      >
+                      <SafeDndProvider key={sess.id}>
+                        <DraggableSidebarSessionRow
+                          sessionId={sess.id}
+                          projectId={sess.projectId}
+                          disabled={renaming?.key === key}
+                          onContextMenu={handleSessionContextMenu}
+                          className={`group relative flex items-center gap-1.5 px-2 py-1.5 rounded-[var(--radius-sm)] transition-colors ${
+                            isBranch ? 'ml-2.5' : ''
+                          } ${
+                            isSelected
+                              ? 'text-[var(--text-primary)]'
+                              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]/80 hover:text-[var(--text-primary)]'
+                          }`}
+                        >
                         {isSelected && (
                           <motion.span
                             layoutId="sidebar-active-session"
@@ -551,7 +587,8 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
                             )}
                           </div>
                         )}
-                      </div>
+                        </DraggableSidebarSessionRow>
+                      </SafeDndProvider>
                     );
                   })
                 : gwRows.map((gs) => {

@@ -5,7 +5,6 @@ import {
   Code2,
   Compass,
   Database,
-  Folder,
   FolderPlus,
   Layers,
   MessageSquare,
@@ -32,6 +31,7 @@ import { EayLogo, EayLogoState } from '../ui/EayLogo';
 import { SessionStatusInfo, StatusIndicator } from './sidebarStatus';
 import { SidebarProjectGroupItem } from './SidebarProjectGroup';
 import { NAME_PRIVACY_CLASS, emailPrivacyClass } from '../../lib/ui/privacy';
+import { ProjectIcon } from '../projects/ProjectIcon';
 
 const SESSION_MODE_META: Record<
   WorkspaceMode,
@@ -278,7 +278,10 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
                     <div className="min-w-0 flex items-center gap-2">
                       {focusedProjectGroup ? (
                         <>
-                          <Folder className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                          <ProjectIcon
+                            project={focusedProjectGroup.project}
+                            className="w-3.5 h-3.5 shrink-0"
+                          />
                           <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
                             {focusedProjectGroup.name}
                           </span>
@@ -414,13 +417,17 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
                                     onSelectProject(group.id);
                                     closeNow();
                                   }}
-                                  className={`text-[10.5px] font-semibold uppercase tracking-wider truncate cursor-pointer transition-colors ${
+                                  className={`inline-flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider truncate cursor-pointer transition-colors ${
                                     activeProjectId === group.id
                                       ? 'text-[var(--accent)]'
                                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                                   }`}
                                 >
-                                  <span className={NAME_PRIVACY_CLASS}>{group.name}</span>
+                                  <ProjectIcon
+                                    project={group.project}
+                                    className="w-3 h-3 shrink-0"
+                                  />
+                                  <span className={`truncate ${NAME_PRIVACY_CLASS}`}>{group.name}</span>
                                 </button>
                                 <button
                                   type="button"
@@ -681,7 +688,12 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
               {group.id === null ? (
                 <MessageSquare className="w-3.5 h-3.5" />
               ) : (
-                <span>{projectMonogram(group.name)}</span>
+                <ProjectIcon
+                  project={group.project}
+                  fallback="monogram"
+                  monogram={projectMonogram(group.name)}
+                  className="w-4 h-4 shrink-0"
+                />
               )}
               {status.kind !== 'idle' && (
                 <span

@@ -82,12 +82,16 @@ const SAMPLE_SESSIONS: WorkspaceSession[] = [
   },
 ];
 
-vi.mock('../../hooks/gateway/useGatewayConnection', () => ({
-  useGateway: () => ({
+vi.mock('../../hooks/gateway/useGatewayConnection', () => {
+  const conn = {
     config: { baseUrl: 'http://localhost:8787', adminToken: 'tok', virtualKey: '' },
     isConnected: true,
-  }),
-}));
+  };
+  return {
+    useGateway: () => conn,
+    useOptionalGateway: () => conn,
+  };
+});
 
 vi.mock('../../hooks/gateway/gatewayQueries', () => ({
   gwKey: (_cfg: unknown, resource: string) => ['gw', resource],

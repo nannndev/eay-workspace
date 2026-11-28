@@ -37,6 +37,7 @@ import { TurnFileChangesCard } from './TurnFileChangesCard';
 import { buildBattlePromptUrl } from '../../lib/workspace/battleLink';
 import { ContextMenuEntry, useContextMenu } from '../ui/ContextMenuProvider';
 import { AgentCharacterAvatar } from '../agents/AgentCharacterAvatar';
+import { PaneWidthTier } from '../../hooks/ui/useContainerWidth';
 
 
 const MODE_STARTERS: Record<
@@ -178,6 +179,7 @@ interface MessageListProps {
   isScrubbing: boolean;
   isTerminal: boolean;
   containerWidthClass: string;
+  paneTier?: PaneWidthTier;
   activeRunEvents: GatewayEvent[];
   eventsByRunId?: Map<string, GatewayEvent[]>;
   subagentsByRunId?: Map<string, GatewaySubagentRun[]>;
@@ -211,6 +213,7 @@ export const MessageList: React.FC<MessageListProps> = ({
   isScrubbing,
   isTerminal,
   containerWidthClass,
+  paneTier = 'wide',
   activeRunEvents,
   eventsByRunId,
   subagentsByRunId,
@@ -355,12 +358,17 @@ export const MessageList: React.FC<MessageListProps> = ({
     });
   };
 
+  const isCompactPane = paneTier === 'compact';
+  const isMediumPane = paneTier === 'medium';
+
   return (
   <div className="relative flex-1 min-h-0 flex flex-col">
   <div
     ref={scrollContainerRef}
     onScroll={handleScroll}
-    className="flex-1 overflow-y-auto px-5 py-6"
+    className={`flex-1 overflow-y-auto ${
+      isCompactPane ? 'px-3 py-3' : isMediumPane ? 'px-4 py-4' : 'px-5 py-6'
+    }`}
   >
     <div className={containerWidthClass}>
       {session.messages.length === 0 ? (
@@ -368,27 +376,37 @@ export const MessageList: React.FC<MessageListProps> = ({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-          className="pt-10 pb-6 space-y-8"
+          className={
+            isCompactPane
+              ? 'pt-2 pb-3 space-y-4'
+              : isMediumPane
+              ? 'pt-5 pb-4 space-y-5'
+              : 'pt-10 pb-6 space-y-8'
+          }
         >
-          <div className="space-y-3">
-            <div className="flex items-center gap-3">
+          <div className={isCompactPane ? 'space-y-2' : 'space-y-3'}>
+            <div className="flex items-center gap-2.5 min-w-0">
               {session.model.toLowerCase().startsWith('agent/') ? (
                 <AgentCharacterAvatar
                   agentName={session.model}
                   mood="idle"
                   variant="stage"
-                  size={48}
+                  size={isCompactPane ? 32 : isMediumPane ? 40 : 48}
                   isTerminal={isTerminal}
                 />
               ) : (
                 <EayLogo
-                  size={48}
+                  size={isCompactPane ? 32 : isMediumPane ? 40 : 48}
                   terminal={isTerminal}
                   ambient
-                  className="cursor-pointer transition-transform duration-200 hover:scale-105"
+                  className="shrink-0 cursor-pointer transition-transform duration-200 hover:scale-105"
                 />
               )}
-              <div className="text-xs font-mono text-[var(--text-muted)]">
+              <div
+                className={`${
+                  isCompactPane ? 'text-[11px] truncate' : 'text-xs'
+                } font-mono text-[var(--text-muted)] min-w-0`}
+              >
                 {isTerminal
                   ? `eay-shell · ${session.mode} · ${session.model}`
                   : session.mode === 'vibe'
@@ -400,7 +418,15 @@ export const MessageList: React.FC<MessageListProps> = ({
                   : 'General Workspace · Multi-Model Routing'}
               </div>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-primary)] m-0 [text-wrap:balance]">
+            <h1
+              className={`${
+                isCompactPane
+                  ? 'text-base leading-snug'
+                  : isMediumPane
+                  ? 'text-xl leading-tight'
+                  : 'text-2xl sm:text-3xl'
+              } font-semibold tracking-tight text-[var(--text-primary)] m-0 [text-wrap:balance]`}
+            >
               {session.mode === 'vibe'
                 ? 'Build, iterate, and preview without IDE bloat.'
                 : session.mode === 'research'
@@ -409,7 +435,11 @@ export const MessageList: React.FC<MessageListProps> = ({
                 ? 'Draft specs, briefs, and technical docs with clarity.'
                 : 'One fast workspace across every model in eay-gateway.'}
             </h1>
-            <p className="text-sm text-[var(--text-secondary)] max-w-xl m-0 leading-relaxed">
+            <p
+              className={`${
+                isCompactPane ? 'text-xs' : 'text-sm'
+              } text-[var(--text-secondary)] max-w-xl m-0 leading-relaxed break-words`}
+            >
               Routing through{' '}
               <code className="font-mono text-xs text-[var(--text-primary)]">
                 {session.model}
@@ -423,42 +453,70 @@ export const MessageList: React.FC<MessageListProps> = ({
             </p>
           </div>
 
-          {/* Starter grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* Starter grid — adapts to pane container width instead of window viewport */}
+          <div
+            className={
+              isCompactPane || isMediumPane
+                ? 'grid grid-cols-1 gap-2'
+                : 'grid grid-cols-1 sm:grid-cols-3 gap-3'
+            }
+          >
             {MODE_STARTERS[session.mode].map((item, i) => (
               <motion.button
                 key={i}
                 type="button"
-                whileHover={{ y: -2 }}
+                whileHover={{ y: -1 }}
                 whileTap={{ scale: 0.99 }}
                 transition={{ duration: 0.14 }}
                 onClick={() => onPickStarter(item.prompt)}
-                className="text-left p-4 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] transition-colors flex flex-col justify-between gap-3"
+                className={`text-left ${
+                  isCompactPane
+                    ? 'p-2.5 gap-1.5'
+                    : isMediumPane
+                    ? 'p-3 gap-2'
+                    : 'p-4 gap-3'
+                } rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] transition-colors flex flex-col justify-between cursor-pointer`}
               >
-                <div>
-                  <div className="text-sm font-medium text-[var(--text-primary)] leading-snug">
+                <div className="min-w-0">
+                  <div
+                    className={`${
+                      isCompactPane ? 'text-xs' : 'text-sm'
+                    } font-medium text-[var(--text-primary)] leading-snug`}
+                  >
                     {item.title}
                   </div>
-                  <p className="mt-1.5 text-xs text-[var(--text-muted)] line-clamp-2 m-0 leading-relaxed">
+                  <p
+                    className={`mt-1 ${
+                      isCompactPane ? 'text-[11px] line-clamp-1' : 'text-xs line-clamp-2'
+                    } text-[var(--text-muted)] m-0 leading-relaxed`}
+                  >
                     {item.prompt}
                   </p>
                 </div>
-                <div className="text-[11px] font-mono text-[var(--text-muted)]">
-                  {item.meta}
-                </div>
+                {!isCompactPane && (
+                  <div className="text-[11px] font-mono text-[var(--text-muted)]">
+                    {item.meta}
+                  </div>
+                )}
               </motion.button>
             ))}
           </div>
 
           {/* Quick canvas launcher */}
-          <div className="flex flex-wrap items-center gap-3 pt-2 text-xs text-[var(--text-muted)]">
+          <div
+            className={`flex flex-wrap items-center ${
+              isCompactPane ? 'gap-1.5 pt-1 text-[11px]' : 'gap-3 pt-2 text-xs'
+            } text-[var(--text-muted)]`}
+          >
             <button
               type="button"
               onClick={handleRunLocalCanvasDemo}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+              className={`inline-flex items-center gap-1.5 ${
+                isCompactPane ? 'px-2.5 py-1 w-full justify-start' : 'px-3 py-1.5'
+              } rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer`}
             >
-              <Code2 className="w-3.5 h-3.5" />
-              <span>Open Sample HTML Canvas</span>
+              <Code2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Open Sample HTML Canvas</span>
             </button>
             <button
               type="button"
@@ -471,10 +529,12 @@ export const MessageList: React.FC<MessageListProps> = ({
                     '# Research Brief\n\n## Hypothesis\n\n## Evidence & Findings\n- \n\n## Next Steps\n',
                 });
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+              className={`inline-flex items-center gap-1.5 ${
+                isCompactPane ? 'px-2.5 py-1 w-full justify-start' : 'px-3 py-1.5'
+              } rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer`}
             >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span>Open Research Scratchpad</span>
+              <BookOpen className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Open Research Scratchpad</span>
             </button>
           </div>
         </motion.div>

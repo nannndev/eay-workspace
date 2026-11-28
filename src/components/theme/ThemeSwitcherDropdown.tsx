@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
-  ChevronDown,
   Shuffle,
   SlidersHorizontal,
   Terminal,
@@ -194,10 +193,11 @@ export const ThemeSwitcherDropdown: React.FC<ThemeSwitcherDropdownProps> = ({
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="menu"
-        title="Switch workspace theme"
-        className={`inline-flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] border transition-colors whitespace-nowrap shrink-0 ${
+        aria-label={`Switch workspace theme (${activeTheme.name})`}
+        title={`Theme: ${activeTheme.name}`}
+        className={`inline-flex items-center justify-center p-1.5 rounded-[var(--radius-sm)] border transition-colors shrink-0 cursor-pointer ${
           open
-            ? 'border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
             : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
         }`}
       >
@@ -217,14 +217,6 @@ export const ThemeSwitcherDropdown: React.FC<ThemeSwitcherDropdownProps> = ({
             }}
           />
         </span>
-        <span className="hidden lg:inline max-w-[118px] truncate font-medium">
-          {activeTheme.name}
-        </span>
-        <ChevronDown
-          className={`w-3.5 h-3.5 text-[var(--text-muted)] transition-transform duration-200 ${
-            open ? 'rotate-180 text-[var(--text-primary)]' : ''
-          }`}
-        />
       </button>
 
       <AnimatePresence>

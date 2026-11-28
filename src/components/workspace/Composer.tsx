@@ -17,6 +17,7 @@ import {
   Globe,
   Telescope,
   Paperclip,
+  Plus,
   SlidersHorizontal,
   Sparkles,
   Square,
@@ -58,6 +59,8 @@ import {
   EXECUTION_MODE_OPTIONS,
   getNextExecutionMode,
 } from '../../lib/workspace/executionModes';
+import { PaneWidthTier } from '../../hooks/ui/useContainerWidth';
+import { AnchoredPopover } from '../ui/AnchoredPopover';
 
 const COMPOSER_MODE_KEY = 'eay_composer_bar_mode';
 
@@ -83,6 +86,7 @@ interface ComposerProps {
   setScrubCount: (n: number | null) => void;
   isTerminal: boolean;
   containerWidthClass: string;
+  paneTier?: PaneWidthTier;
   onSend: () => void;
   onStop: () => void;
   onOpenInspector: () => void;
@@ -108,6 +112,7 @@ export const Composer: React.FC<ComposerProps> = ({
   setScrubCount,
   isTerminal,
   containerWidthClass,
+  paneTier = 'wide',
   onSend,
   onStop: handleStop,
   onOpenInspector,
@@ -130,6 +135,7 @@ export const Composer: React.FC<ComposerProps> = ({
   const [modelSearch, setModelSearch] = useState('');
   const [contextMenuOpen, setContextMenuOpen] = useState(false);
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [compactOptionsOpen, setCompactOptionsOpen] = useState(false);
   const [barMode, setBarMode] = useState<ComposerBarMode>(loadComposerBarMode);
   const [promptLibraryOpen, setPromptLibraryOpen] = useState(false);
   const [promptTemplates, setPromptTemplates] = useState<PromptTemplate[]>(() =>
@@ -149,6 +155,7 @@ export const Composer: React.FC<ComposerProps> = ({
   const [indexedFiles, setIndexedFiles] = useState<string[]>([]);
   const indexedProjectRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const compactOptionsBtnRef = useRef<HTMLButtonElement | null>(null);
 
   // Detect `@query` mention at end of input or `/query` slash prompt at start of input
   const mentionMatch = useMemo(() => {
@@ -475,9 +482,16 @@ export const Composer: React.FC<ComposerProps> = ({
 
   const inheritedAgentSkills = activeAgent?.skills || [];
   const allSkillsActive = !session.skills.includes('none') && !session.skills.includes('-');
+  const isCompactPane = paneTier === 'compact';
+  const isMediumPane = paneTier === 'medium';
 
   return (
-    <div className="px-5 pb-4 pt-2 bg-[var(--bg-canvas)]/90 backdrop-blur-[2px] workspace-composer-wrap">
+    <div
+      data-composer-tier={paneTier}
+      className={`${
+        isCompactPane ? 'px-2.5 pb-2.5 pt-1.5' : isMediumPane ? 'px-3.5 pb-3 pt-2' : 'px-5 pb-4 pt-2'
+      } bg-[var(--bg-canvas)]/90 backdrop-blur-[2px] workspace-composer-wrap`}
+    >
       <div className={containerWidthClass}>
         {isScrubbing && (
           <div className="mb-2 px-3 py-1.5 rounded-[var(--radius-sm)] border border-[var(--accent)]/40 bg-[var(--accent-soft)] flex items-center justify-between gap-2 text-[11px] font-mono text-[var(--text-primary)]">
@@ -646,7 +660,11 @@ export const Composer: React.FC<ComposerProps> = ({
             rows={1}
             aria-label="Prompt"
             placeholder={
-              isTerminal
+              isCompactPane
+                ? isTerminal
+                  ? 'Prompt or command...'
+                  : 'Message or describe task...'
+                : isTerminal
                 ? 'Enter prompt or command... (Enter to execute)'
                 : session.mode === 'vibe'
                 ? 'Describe what to build, refactor, or prototype... (Enter to send)'
@@ -656,13 +674,25 @@ export const Composer: React.FC<ComposerProps> = ({
                 ? 'Draft, outline, or refine a document...'
                 : 'Message eay-gateway...'
             }
-            className="w-full resize-none bg-transparent px-4 pt-3 pb-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none leading-relaxed max-h-[180px]"
+            className={`w-full resize-none bg-transparent ${
+              isCompactPane ? 'px-3 pt-2.5 pb-1.5 text-[13px]' : 'px-4 pt-3 pb-2 text-sm'
+            } text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none leading-relaxed max-h-[180px]`}
+          />
+
+          {/* Hidden file input shared across compact, medium, and wide composer bars */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            onChange={handleFilePick}
+            className="hidden"
           />
 
           {/* Bottom Control Bar */}
           {(() => {
             const webMode = getWebMode(session);
             const webEnabled = webMode !== 'off';
+            const compactBadgeCount = activeContextCount + (webEnabled ? 1 : 0);
             const battleHref = buildBattlePromptUrl({
               battleUrl,
               gatewayUrl,
@@ -677,265 +707,459 @@ export const Composer: React.FC<ComposerProps> = ({
             });
 
             return (
-              <div className="flex items-center justify-between gap-2 px-3 py-2 border-t border-[var(--border-subtle)]/70">
-                <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+              <div
+                className={`flex items-center justify-between ${
+                  isCompactPane ? 'gap-1.5 px-2 py-1.5' : 'gap-2 px-3 py-2'
+                } border-t border-[var(--border-subtle)]/70`}
+              >
+                <div
+                  className={`flex items-center ${
+                    isCompactPane || isMediumPane ? 'gap-1 flex-nowrap' : 'gap-1.5 flex-wrap'
+                  } min-w-0 flex-1`}
+                >
                   {/* Model / Agent Selector */}
-                  <ComposerModelPicker
-                    currentModel={session.model}
-                    isOpen={modelPickerOpen}
-                    modelSearch={modelSearch}
-                    modelOptions={modelOptions}
-                    onToggle={() => {
-                      setModelPickerOpen((v) => !v);
-                      setContextMenuOpen(false);
-                      setToolsMenuOpen(false);
-                    }}
-                    onClose={() => {
-                      setModelPickerOpen(false);
-                      setModelSearch('');
-                    }}
-                    onSearchChange={setModelSearch}
-                    onSelectModel={(modelId) => {
-                      onUpdateSession((prev) => ({ ...prev, model: modelId }));
-                      setModelPickerOpen(false);
-                      setModelSearch('');
-                    }}
-                  />
-
-                  {barMode === 'pro' && (
-                    <>
-                      {/* Reasoning Effort selector */}
-                      <CustomSelect
-                        direction="up"
-                        value={session.reasoningEffort}
-                        onChange={(val) =>
-                          onUpdateSession((prev) => ({
-                            ...prev,
-                            reasoningEffort: val as ReasoningEffort,
-                          }))
-                        }
-                        ariaLabel="Reasoning effort"
-                        title="Reasoning effort (translated to Claude thinking, Codex reasoning, Gemini thinkingBudget)"
-                        options={[
-                          { value: 'off', label: 'Think: Off' },
-                          { value: 'minimal', label: 'Think: Minimal' },
-                          { value: 'low', label: 'Think: Low' },
-                          { value: 'medium', label: 'Think: Medium' },
-                          { value: 'high', label: 'Think: High' },
-                        ]}
-                      />
-
-                      {/* Execution / Tool Approval Mode selector */}
-                      <CustomSelect
-                        direction="up"
-                        value={session.executionMode || 'full_auto'}
-                        onChange={(val) =>
-                          onUpdateSession((prev) => ({
-                            ...prev,
-                            executionMode: val as ExecutionMode,
-                          }))
-                        }
-                        ariaLabel="Execution mode"
-                        title="Tool & approval policy for this chat (Shift+Tab to switch)"
-                        options={EXECUTION_MODE_OPTIONS.map((opt) => {
-                          const Icon = opt.icon;
-                          return {
-                            value: opt.value,
-                            label: `Mode: ${opt.triggerLabel}`,
-                            sublabel: opt.description,
-                            icon: <Icon className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />,
-                          };
-                        })}
-                      />
-
-                      <span
-                        className="h-4 w-px bg-[var(--border-subtle)] mx-0.5 shrink-0"
-                        aria-hidden="true"
-                      />
-                    </>
-                  )}
-
-                  {/* Web search: Off → Web → Deep research */}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateSession((prev) => ({ ...prev, ...webModePatch(nextWebMode(getWebMode(prev))) }))
-                    }
-                    aria-pressed={webEnabled}
-                    aria-label={`Web search: ${webMode === 'deep' ? 'deep research' : webMode}. Click to switch.`}
-                    title={[
-                      webMode === 'off'
-                        ? 'Web search off. Click: Web (live search & page reading)'
-                        : webMode === 'web'
-                        ? 'Web search on. Click: Deep research (several queries, reads 3+ sources, cited report)'
-                        : 'Deep research on: plans sub-questions, searches several times, reads 3+ sources and writes a cited report. Slower and uses more tokens. Click: off',
-                      webEnabled && freeSearchOnly
-                        ? '\n\n⚠ No search provider connected: using free sources (news RSS, Wikipedia), which often miss docs and technical pages. Connect Brave Search, Tavily or Serper in Gateway → Providers.'
-                        : '',
-                    ].join('')}
-                    className={`relative inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-sm)] text-xs border transition-colors cursor-pointer whitespace-nowrap ${
-                      webEnabled
-                        ? 'bg-[var(--accent-soft)] border-[var(--accent)]/50 text-[var(--accent)] font-medium'
-                        : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
-                    }`}
-                  >
-                    {webMode === 'deep' ? <Telescope className="w-3.5 h-3.5" /> : <Globe className="w-3.5 h-3.5" />}
-                    <span>{webMode === 'deep' ? 'Deep' : 'Web'}</span>
-                    {webEnabled && freeSearchOnly && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-amber-500"
-                      />
-                    )}
-                  </button>
-
-                  {/* Context / Headers popover (Skills, Team, MCP, Guardrails) */}
-                  <ComposerContextPopover
-                    session={session}
-                    teams={teams}
-                    skills={skills}
-                    mcpServers={mcpServers}
-                    activeContextCount={activeContextCount}
-                    isOpen={contextMenuOpen}
-                    onToggle={() => {
-                      setContextMenuOpen((v) => !v);
-                      setModelPickerOpen(false);
-                      setToolsMenuOpen(false);
-                    }}
-                    onClose={() => setContextMenuOpen(false)}
-                    onUpdateSession={onUpdateSession}
-                    onOpenProtocols={() => {
-                      setContextMenuOpen(false);
-                      onOpenMedia('protocols');
-                    }}
-                  />
-
-                  {/* Attach file */}
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    multiple
-                    onChange={handleFilePick}
-                    className="hidden"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    aria-label="Attach file"
-                    title="Attach image, PDF, or code file"
-                    className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-                  >
-                    <Paperclip className="w-4 h-4" />
-                  </button>
-
-                  {/* @ Context & Skill Mention trigger */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPromptLibraryOpen(false);
-                      setToolsMenuOpen(false);
-                      setDismissedTrigger(null);
-                      setInput((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}@`);
-                      requestAnimationFrame(() => textareaRef.current?.focus());
-                    }}
-                    aria-label="Mention skill or project file"
-                    title="Mention @skill, project file, or @git-diff (type @)"
-                    className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-                  >
-                    <AtSign className="w-4 h-4" />
-                  </button>
-
-                  {barMode === 'clean' ? (
-                    <ComposerToolsPopover
-                      isOpen={toolsMenuOpen}
-                      barMode={barMode}
-                      reasoningEffort={session.reasoningEffort}
-                      executionMode={session.executionMode || 'full_auto'}
-                      battleHref={battleHref}
+                  <div className={isCompactPane ? 'min-w-0 max-w-[116px]' : 'shrink-0'}>
+                    <ComposerModelPicker
+                      currentModel={session.model}
+                      isOpen={modelPickerOpen}
+                      modelSearch={modelSearch}
+                      modelOptions={modelOptions}
                       onToggle={() => {
-                        setToolsMenuOpen((v) => !v);
-                        setModelPickerOpen(false);
+                        setModelPickerOpen((v) => !v);
                         setContextMenuOpen(false);
+                        setToolsMenuOpen(false);
+                        setCompactOptionsOpen(false);
                       }}
-                      onClose={() => setToolsMenuOpen(false)}
-                      onChangeBarMode={handleChangeBarMode}
-                      onChangeReasoning={(effort) =>
-                        onUpdateSession((prev) => ({ ...prev, reasoningEffort: effort }))
-                      }
-                      onChangeExecutionMode={(mode) =>
-                        onUpdateSession((prev) => ({ ...prev, executionMode: mode }))
-                      }
-                      onOpenPromptLibrary={() => setPromptLibraryOpen(true)}
-                      onOpenMedia={() => onOpenMedia('images')}
-                      onOpenInspector={onOpenInspector}
+                      onClose={() => {
+                        setModelPickerOpen(false);
+                        setModelSearch('');
+                      }}
+                      onSearchChange={setModelSearch}
+                      onSelectModel={(modelId) => {
+                        onUpdateSession((prev) => ({ ...prev, model: modelId }));
+                        setModelPickerOpen(false);
+                        setModelSearch('');
+                      }}
                     />
-                  ) : (
-                    <>
-                      <span
-                        className="h-4 w-px bg-[var(--border-subtle)] mx-0.5 shrink-0"
-                        aria-hidden="true"
-                      />
+                  </div>
 
-                      {/* / Prompt Library trigger */}
+                  {/* COMPACT MODE (< 360px pane): Single consolidated Prompt Options button */}
+                  {isCompactPane ? (
+                    <>
                       <button
+                        ref={compactOptionsBtnRef}
                         type="button"
-                        onClick={() => setPromptLibraryOpen((v) => !v)}
-                        aria-label="Prompt library"
-                        title="Slash Prompt Library (/review, /fix, /test, custom templates)"
-                        className={`p-1.5 rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
-                          promptLibraryOpen
-                            ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                        onClick={() => {
+                          setModelPickerOpen(false);
+                          setContextMenuOpen(false);
+                          setToolsMenuOpen(false);
+                          setCompactOptionsOpen((v) => !v);
+                        }}
+                        aria-label="Prompt options"
+                        aria-expanded={compactOptionsOpen}
+                        aria-haspopup="menu"
+                        title="Web search, Context, Attach file, @Mention & Tools"
+                        className={`relative h-7 px-2 rounded-[var(--radius-sm)] border inline-flex items-center gap-1 text-xs transition-colors shrink-0 cursor-pointer ${
+                          compactOptionsOpen || compactBadgeCount > 0
+                            ? 'bg-[var(--accent-soft)] border-[var(--accent)]/50 text-[var(--text-primary)]'
+                            : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
                         }`}
                       >
-                        <BookMarked className="w-4 h-4" />
+                        <Plus className="w-3.5 h-3.5 shrink-0" />
+                        {compactBadgeCount > 0 && (
+                          <span className="font-mono text-[10px] text-[var(--accent)] tabular-nums">
+                            {compactBadgeCount}
+                          </span>
+                        )}
                       </button>
 
-                      {/* Media & Multi-Protocol Studio */}
+                      <AnchoredPopover
+                        open={compactOptionsOpen}
+                        anchorRef={compactOptionsBtnRef}
+                        onClose={() => setCompactOptionsOpen(false)}
+                        placement="top-start"
+                        width={236}
+                        ariaLabel="Prompt options"
+                      >
+                        <div className="p-1 space-y-0.5 text-xs">
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              onUpdateSession((prev) => ({
+                                ...prev,
+                                ...webModePatch(nextWebMode(getWebMode(prev))),
+                              }));
+                            }}
+                            className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--radius-sm)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              {webMode === 'deep' ? (
+                                <Telescope className="w-3.5 h-3.5 text-[var(--accent)]" />
+                              ) : (
+                                <Globe
+                                  className={`w-3.5 h-3.5 ${
+                                    webEnabled ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
+                                  }`}
+                                />
+                              )}
+                              <span>Web Search</span>
+                            </span>
+                            <span className="font-mono text-[10px] text-[var(--text-muted)] uppercase">
+                              {webMode}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setCompactOptionsOpen(false);
+                              setContextMenuOpen(true);
+                            }}
+                            className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--radius-sm)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                              <span>Context &amp; Skills</span>
+                            </span>
+                            {activeContextCount > 0 && (
+                              <span className="font-mono text-[10px] text-[var(--accent)] tabular-nums">
+                                {activeContextCount}
+                              </span>
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setCompactOptionsOpen(false);
+                              fileInputRef.current?.click();
+                            }}
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[var(--radius-sm)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                          >
+                            <Paperclip className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                            <span>Attach File</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setCompactOptionsOpen(false);
+                              setPromptLibraryOpen(false);
+                              setDismissedTrigger(null);
+                              setInput(
+                                (prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}@`
+                              );
+                              requestAnimationFrame(() => textareaRef.current?.focus());
+                            }}
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[var(--radius-sm)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                          >
+                            <AtSign className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                            <span>Mention File / Skill (@)</span>
+                          </button>
+
+                          <div className="my-1 mx-1.5 border-t border-[var(--border-subtle)]" />
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setCompactOptionsOpen(false);
+                              setToolsMenuOpen(true);
+                            }}
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[var(--radius-sm)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                          >
+                            <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" />
+                            <span>Reasoning, Mode &amp; Tools</span>
+                          </button>
+                        </div>
+                      </AnchoredPopover>
+
+                      {/* Portaled Context & Tools dialogs triggered from compact menu */}
+                      <ComposerContextPopover
+                        session={session}
+                        teams={teams}
+                        skills={skills}
+                        mcpServers={mcpServers}
+                        activeContextCount={activeContextCount}
+                        isOpen={contextMenuOpen}
+                        hideTrigger
+                        externalAnchorRef={compactOptionsBtnRef}
+                        onToggle={() => setContextMenuOpen((v) => !v)}
+                        onClose={() => setContextMenuOpen(false)}
+                        onUpdateSession={onUpdateSession}
+                        onOpenProtocols={() => {
+                          setContextMenuOpen(false);
+                          onOpenMedia('protocols');
+                        }}
+                      />
+                      <ComposerToolsPopover
+                        isOpen={toolsMenuOpen}
+                        barMode={barMode}
+                        reasoningEffort={session.reasoningEffort}
+                        executionMode={session.executionMode || 'full_auto'}
+                        battleHref={battleHref}
+                        hideTrigger
+                        externalAnchorRef={compactOptionsBtnRef}
+                        onToggle={() => setToolsMenuOpen((v) => !v)}
+                        onClose={() => setToolsMenuOpen(false)}
+                        onChangeBarMode={handleChangeBarMode}
+                        onChangeReasoning={(effort) =>
+                          onUpdateSession((prev) => ({ ...prev, reasoningEffort: effort }))
+                        }
+                        onChangeExecutionMode={(mode) =>
+                          onUpdateSession((prev) => ({ ...prev, executionMode: mode }))
+                        }
+                        onOpenPromptLibrary={() => setPromptLibraryOpen(true)}
+                        onOpenMedia={() => onOpenMedia('images')}
+                        onOpenInspector={onOpenInspector}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      {barMode === 'pro' && !isMediumPane && (
+                        <>
+                          {/* Reasoning Effort selector */}
+                          <CustomSelect
+                            direction="up"
+                            value={session.reasoningEffort}
+                            onChange={(val) =>
+                              onUpdateSession((prev) => ({
+                                ...prev,
+                                reasoningEffort: val as ReasoningEffort,
+                              }))
+                            }
+                            ariaLabel="Reasoning effort"
+                            title="Reasoning effort (translated to Claude thinking, Codex reasoning, Gemini thinkingBudget)"
+                            options={[
+                              { value: 'off', label: 'Think: Off' },
+                              { value: 'minimal', label: 'Think: Minimal' },
+                              { value: 'low', label: 'Think: Low' },
+                              { value: 'medium', label: 'Think: Medium' },
+                              { value: 'high', label: 'Think: High' },
+                            ]}
+                          />
+
+                          {/* Execution / Tool Approval Mode selector */}
+                          <CustomSelect
+                            direction="up"
+                            value={session.executionMode || 'full_auto'}
+                            onChange={(val) =>
+                              onUpdateSession((prev) => ({
+                                ...prev,
+                                executionMode: val as ExecutionMode,
+                              }))
+                            }
+                            ariaLabel="Execution mode"
+                            title="Tool & approval policy for this chat (Shift+Tab to switch)"
+                            options={EXECUTION_MODE_OPTIONS.map((opt) => {
+                              const Icon = opt.icon;
+                              return {
+                                value: opt.value,
+                                label: `Mode: ${opt.triggerLabel}`,
+                                sublabel: opt.description,
+                                icon: <Icon className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />,
+                              };
+                            })}
+                          />
+
+                          <span
+                            className="h-4 w-px bg-[var(--border-subtle)] mx-0.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                        </>
+                      )}
+
+                      {/* Web search: Off → Web → Deep research */}
                       <button
                         type="button"
-                        onClick={() => onOpenMedia('images')}
-                        aria-label="Media and protocol studio"
-                        title="Media & Protocol Studio (Images, TTS, Audio Transcribe, Embeddings, /v1/messages, /v1/responses)"
-                        className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                        onClick={() =>
+                          onUpdateSession((prev) => ({
+                            ...prev,
+                            ...webModePatch(nextWebMode(getWebMode(prev))),
+                          }))
+                        }
+                        aria-pressed={webEnabled}
+                        aria-label={`Web search: ${webMode === 'deep' ? 'deep research' : webMode}. Click to switch.`}
+                        title={[
+                          webMode === 'off'
+                            ? 'Web search off. Click: Web (live search & page reading)'
+                            : webMode === 'web'
+                            ? 'Web search on. Click: Deep research (several queries, reads 3+ sources, cited report)'
+                            : 'Deep research on: plans sub-questions, searches several times, reads 3+ sources and writes a cited report. Slower and uses more tokens. Click: off',
+                          webEnabled && freeSearchOnly
+                            ? '\n\n⚠ No search provider connected: using free sources (news RSS, Wikipedia), which often miss docs and technical pages. Connect Brave Search, Tavily or Serper in Gateway → Providers.'
+                            : '',
+                        ].join('')}
+                        className={`relative inline-flex items-center justify-center gap-1 ${
+                          isMediumPane ? 'h-7 w-7 p-0' : 'px-2 py-1'
+                        } rounded-[var(--radius-sm)] text-xs border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                          webEnabled
+                            ? 'bg-[var(--accent-soft)] border-[var(--accent)]/50 text-[var(--accent)] font-medium'
+                            : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                        }`}
                       >
-                        <Sparkles className="w-4 h-4" />
+                        {webMode === 'deep' ? (
+                          <Telescope className="w-3.5 h-3.5 shrink-0" />
+                        ) : (
+                          <Globe className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        {!isMediumPane && <span>{webMode === 'deep' ? 'Deep' : 'Web'}</span>}
+                        {webEnabled && freeSearchOnly && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-amber-500"
+                          />
+                        )}
                       </button>
 
-                      {/* Inspect Request JSON/Headers */}
+                      {/* Context / Headers popover (Skills, Team, MCP, Guardrails) */}
+                      <ComposerContextPopover
+                        session={session}
+                        teams={teams}
+                        skills={skills}
+                        mcpServers={mcpServers}
+                        activeContextCount={activeContextCount}
+                        isOpen={contextMenuOpen}
+                        compact={isMediumPane}
+                        onToggle={() => {
+                          setContextMenuOpen((v) => !v);
+                          setModelPickerOpen(false);
+                          setToolsMenuOpen(false);
+                        }}
+                        onClose={() => setContextMenuOpen(false)}
+                        onUpdateSession={onUpdateSession}
+                        onOpenProtocols={() => {
+                          setContextMenuOpen(false);
+                          onOpenMedia('protocols');
+                        }}
+                      />
+
+                      {/* Attach file */}
                       <button
                         type="button"
-                        onClick={onOpenInspector}
-                        aria-label="Inspect request payload"
-                        title="Inspect /v1/chat/completions payload & x-eay headers"
-                        className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                        onClick={() => fileInputRef.current?.click()}
+                        aria-label="Attach file"
+                        title="Attach image, PDF, or code file"
+                        className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer shrink-0"
                       >
-                        <Terminal className="w-4 h-4" />
+                        <Paperclip className="w-4 h-4" />
                       </button>
 
-                      {/* Deep Link to eay-battle */}
-                      <a
-                        href={battleHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title="Compare prompt in eay-battle"
-                        aria-label="Compare in eay-battle"
-                        className="inline-flex items-center gap-1 px-2 py-1.5 rounded-[var(--radius-sm)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors no-underline"
-                      >
-                        <Swords className="w-3.5 h-3.5 text-[var(--icon-accent)]" />
-                        <span className="hidden sm:inline">Battle</span>
-                      </a>
-
+                      {/* @ Context & Skill Mention trigger */}
                       <button
                         type="button"
-                        onClick={() => handleChangeBarMode('clean')}
-                        aria-label="Switch to Clean composer bar"
-                        title="Switch to Clean composer bar"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-sm)] text-[11px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer whitespace-nowrap"
+                        onClick={() => {
+                          setPromptLibraryOpen(false);
+                          setToolsMenuOpen(false);
+                          setDismissedTrigger(null);
+                          setInput((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}@`);
+                          requestAnimationFrame(() => textareaRef.current?.focus());
+                        }}
+                        aria-label="Mention skill or project file"
+                        title="Mention @skill, project file, or @git-diff (type @)"
+                        className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer shrink-0"
                       >
-                        <SlidersHorizontal className="w-3 h-3" />
-                        <span>Clean</span>
+                        <AtSign className="w-4 h-4" />
                       </button>
+
+                      {barMode === 'clean' || isMediumPane ? (
+                        <ComposerToolsPopover
+                          isOpen={toolsMenuOpen}
+                          barMode={barMode}
+                          reasoningEffort={session.reasoningEffort}
+                          executionMode={session.executionMode || 'full_auto'}
+                          battleHref={battleHref}
+                          compact={isMediumPane}
+                          onToggle={() => {
+                            setToolsMenuOpen((v) => !v);
+                            setModelPickerOpen(false);
+                            setContextMenuOpen(false);
+                          }}
+                          onClose={() => setToolsMenuOpen(false)}
+                          onChangeBarMode={handleChangeBarMode}
+                          onChangeReasoning={(effort) =>
+                            onUpdateSession((prev) => ({ ...prev, reasoningEffort: effort }))
+                          }
+                          onChangeExecutionMode={(mode) =>
+                            onUpdateSession((prev) => ({ ...prev, executionMode: mode }))
+                          }
+                          onOpenPromptLibrary={() => setPromptLibraryOpen(true)}
+                          onOpenMedia={() => onOpenMedia('images')}
+                          onOpenInspector={onOpenInspector}
+                        />
+                      ) : (
+                        <>
+                          <span
+                            className="h-4 w-px bg-[var(--border-subtle)] mx-0.5 shrink-0"
+                            aria-hidden="true"
+                          />
+
+                          {/* / Prompt Library trigger */}
+                          <button
+                            type="button"
+                            onClick={() => setPromptLibraryOpen((v) => !v)}
+                            aria-label="Prompt library"
+                            title="Slash Prompt Library (/review, /fix, /test, custom templates)"
+                            className={`p-1.5 rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
+                              promptLibraryOpen
+                                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                            }`}
+                          >
+                            <BookMarked className="w-4 h-4" />
+                          </button>
+
+                          {/* Media & Multi-Protocol Studio */}
+                          <button
+                            type="button"
+                            onClick={() => onOpenMedia('images')}
+                            aria-label="Media and protocol studio"
+                            title="Media & Protocol Studio (Images, TTS, Audio Transcribe, Embeddings, /v1/messages, /v1/responses)"
+                            className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                          >
+                            <Sparkles className="w-4 h-4" />
+                          </button>
+
+                          {/* Inspect Request JSON/Headers */}
+                          <button
+                            type="button"
+                            onClick={onOpenInspector}
+                            aria-label="Inspect request payload"
+                            title="Inspect /v1/chat/completions payload & x-eay headers"
+                            className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                          >
+                            <Terminal className="w-4 h-4" />
+                          </button>
+
+                          {/* Deep Link to eay-battle */}
+                          <a
+                            href={battleHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Compare prompt in eay-battle"
+                            aria-label="Compare in eay-battle"
+                            className="inline-flex items-center gap-1 px-2 py-1.5 rounded-[var(--radius-sm)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors no-underline"
+                          >
+                            <Swords className="w-3.5 h-3.5 text-[var(--icon-accent)]" />
+                            <span className="hidden sm:inline">Battle</span>
+                          </a>
+
+                          <button
+                            type="button"
+                            onClick={() => handleChangeBarMode('clean')}
+                            aria-label="Switch to Clean composer bar"
+                            title="Switch to Clean composer bar"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-sm)] text-[11px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            <SlidersHorizontal className="w-3 h-3" />
+                            <span>Clean</span>
+                          </button>
+                        </>
+                      )}
                     </>
                   )}
                 </div>
@@ -946,10 +1170,12 @@ export const Composer: React.FC<ComposerProps> = ({
                     <button
                       type="button"
                       onClick={handleStop}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-red-500/20 border border-red-500/40 text-red-300 hover:bg-red-500/30 transition-colors cursor-pointer"
+                      className={`inline-flex items-center gap-1.5 ${
+                        isCompactPane ? 'px-2 py-1.5' : 'px-3 py-1.5'
+                      } text-xs font-medium rounded-[var(--radius-sm)] bg-red-500/20 border border-red-500/40 text-red-300 hover:bg-red-500/30 transition-colors cursor-pointer`}
                     >
                       <Square className="w-3 h-3 fill-current" />
-                      <span>Stop</span>
+                      {!isCompactPane && <span>Stop</span>}
                     </button>
                   ) : (
                     <button
@@ -957,7 +1183,9 @@ export const Composer: React.FC<ComposerProps> = ({
                       onClick={onSend}
                       disabled={!input.trim() && attachments.length === 0}
                       aria-label="Send message"
-                      className="inline-flex items-center justify-center w-8 h-8 rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-35 transition-opacity cursor-pointer"
+                      className={`inline-flex items-center justify-center ${
+                        isCompactPane ? 'w-7 h-7' : 'w-8 h-8'
+                      } rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-35 transition-opacity cursor-pointer`}
                     >
                       <ArrowUp className="w-4 h-4" />
                     </button>
