@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, FolderOpen, HardDrive, Loader2, RefreshCw, RotateCcw, Save } from 'lucide-react';
+import { Bookmark, Check, FolderOpen, HardDrive, Loader2, RefreshCw, RotateCcw, Save } from 'lucide-react';
 import {
   GatewayConfig,
   GatewayProject,
@@ -7,6 +7,8 @@ import {
 } from '../../types/gateway';
 import {
   getProjectFiles,
+  getProjectMemory,
+  saveProjectMemory,
   syncProjectFootprint,
   writeProjectFile,
 } from '../../lib/gateway';
@@ -61,6 +63,11 @@ export const ProjectInstructionsTab: React.FC<ProjectInstructionsTabProps> = ({
   const [savingRules, setSavingRules] = useState(false);
   const [syncingFootprint, setSyncingFootprint] = useState(false);
 
+  const [memoryContent, setMemoryContent] = useState('');
+  const [initialMemoryContent, setInitialMemoryContent] = useState('');
+  const [loadingMemory, setLoadingMemory] = useState(false);
+  const [savingMemory, setSavingMemory] = useState(false);
+
   useEffect(() => {
     setInstructions(project.instructions || '');
   }, [project.id, project.instructions]);
@@ -99,6 +106,50 @@ export const ProjectInstructionsTab: React.FC<ProjectInstructionsTabProps> = ({
 
   const isInstructionsDirty = instructions !== (project.instructions || '');
   const isRulesDirty = rulesContent !== initialRulesContent;
+  const isMemoryDirty = memoryContent !== initialMemoryContent;
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!project.root) {
+      setMemoryContent('');
+      setInitialMemoryContent('');
+      return;
+    }
+    setLoadingMemory(true);
+    getProjectMemory(config, project.id)
+      .then((res) => {
+        if (cancelled) return;
+        const text = res.content || '';
+        setMemoryContent(text);
+        setInitialMemoryContent(text);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setMemoryContent('');
+        setInitialMemoryContent('');
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingMemory(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [config, project.id, project.root, footprint?.memory_bytes]);
+
+  const handleSaveMemory = async () => {
+    if (!project.root) return;
+    setSavingMemory(true);
+    try {
+      await saveProjectMemory(config, project.id, memoryContent);
+      setInitialMemoryContent(memoryContent);
+      onFootprintChanged();
+      onNotify('Saved .eay/memory.md to workspace disk.');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to write .eay/memory.md.', 'error');
+    } finally {
+      setSavingMemory(false);
+    }
+  };
 
   const handleSaveInstructions = async () => {
     setSavingInstructions(true);
@@ -309,6 +360,70 @@ export const ProjectInstructionsTab: React.FC<ProjectInstructionsTabProps> = ({
           </div>
         )}
       </section>
+
+      {/* Persistent Project Memory (.eay/memory.md) */}
+      {project.root && (
+        <section className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-[var(--border-subtle)]">
+            <div>
+              <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                <Bookmark className="w-4 h-4 text-[var(--accent-secondary)]" />
+                Project Memory (.eay/memory.md)
+              </h2>
+              <p className="text-xs text-[var(--text-muted)]">
+                Durable facts, architecture decisions, and pinned chat notes automatically injected into agent sessions (and writable via the <code className="font-mono">save_memory</code> tool).
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {isMemoryDirty && (
+                <button
+                  type="button"
+                  onClick={() => setMemoryContent(initialMemoryContent)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Reset
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleSaveMemory}
+                disabled={!isMemoryDirty || savingMemory}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed transition-opacity cursor-pointer"
+              >
+                {savingMemory ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Check className="w-3.5 h-3.5" />
+                )}
+                Save .eay/memory.md
+              </button>
+            </div>
+          </div>
+
+          <div className="p-4 space-y-2.5">
+            <div className="flex items-center justify-between text-[11px] font-mono text-[var(--text-muted)]">
+              <span>path: {project.root}/.eay/memory.md</span>
+              <span className="tabular-nums">{memoryContent.length.toLocaleString()} chars</span>
+            </div>
+            {loadingMemory ? (
+              <div className="py-6 flex items-center justify-center gap-2 text-xs font-mono text-[var(--text-muted)]">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                Reading .eay/memory.md…
+              </div>
+            ) : (
+              <textarea
+                aria-label=".eay/memory.md file editor"
+                value={memoryContent}
+                onChange={(e) => setMemoryContent(e.target.value)}
+                rows={8}
+                placeholder="# Project Memory&#10;&#10;- Dev server runs on port 5173&#10;- Use eay_tasks for ticket tracking..."
+                className="w-full px-3.5 py-3 text-xs font-mono leading-relaxed rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent)] focus:outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)] resize-y"
+              />
+            )}
+          </div>
+        </section>
+      )}
     </div>
   );
 };

@@ -31,6 +31,7 @@ import {
 } from './TaskPrimitives';
 import { CustomSelect, SelectOption } from '../ui/CustomSelect';
 import { AnchoredPopover } from '../ui/AnchoredPopover';
+import { useContextMenu } from '../ui/ContextMenuProvider';
 
 interface TaskListViewProps {
   tasks: ProjectTaskRecord[];
@@ -79,6 +80,7 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
   const [confirmMenuDeleteId, setConfirmMenuDeleteId] = useState<string | null>(null);
   const [inlinePicker, setInlinePicker] = useState<InlinePickerState>(null);
   const pickerAnchorRef = useRef<HTMLElement | null>(null);
+  const { openContextMenu } = useContextMenu();
 
   const grouped = useMemo(() => {
     return ALL_TASK_STATUSES.map((status) => ({
@@ -289,6 +291,74 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
                       <div
                         key={task.id}
                         onClick={() => onSelectTask(task.id)}
+                        onContextMenu={(ev) => {
+                          openContextMenu(ev, {
+                            title: `${task.key} — ${task.title}`,
+                            subtitle: TASK_STATUS_META[task.status].label,
+                            items: [
+                              {
+                                id: 'list-task-open',
+                                label: 'Open Ticket Details',
+                                onSelect: () => onSelectTask(task.id),
+                              },
+                              ...(!isRunning
+                                ? [
+                                    {
+                                      id: 'list-task-run',
+                                      label: 'Run Agent on Ticket',
+                                      icon: <Play className="w-3.5 h-3.5 text-[var(--accent-secondary)]" />,
+                                      onSelect: () => onRunTask(task),
+                                    },
+                                  ]
+                                : []),
+                              ...(onUpdateTask
+                                ? [
+                                    { type: 'separator' as const, id: 'sep-list-task-move' },
+                                    ...ALL_TASK_STATUSES.filter((st) => st !== task.status).map(
+                                      (st) => ({
+                                        id: `list-task-move-${st}`,
+                                        label: `Move to ${TASK_STATUS_META[st].label}`,
+                                        icon: <TaskStatusGlyph status={st} size={13} />,
+                                        onSelect: () => void onUpdateTask(task.id, { status: st }),
+                                      })
+                                    ),
+                                  ]
+                                : []),
+                              { type: 'separator', id: 'sep-list-task-ops' },
+                              ...(onCopyKey
+                                ? [
+                                    {
+                                      id: 'list-task-copy',
+                                      label: `Copy Key (${task.key})`,
+                                      icon: <Copy className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+                                      onSelect: () => onCopyKey(task),
+                                    },
+                                  ]
+                                : []),
+                              ...(onDuplicateTask
+                                ? [
+                                    {
+                                      id: 'list-task-dup',
+                                      label: 'Duplicate Ticket',
+                                      icon: <Files className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+                                      onSelect: () => void onDuplicateTask(task),
+                                    },
+                                  ]
+                                : []),
+                              ...(onDeleteTask
+                                ? [
+                                    {
+                                      id: 'list-task-del',
+                                      label: 'Delete Ticket',
+                                      danger: true,
+                                      icon: <Trash2 className="w-3.5 h-3.5" />,
+                                      onSelect: () => void onDeleteTask(task),
+                                    },
+                                  ]
+                                : []),
+                            ],
+                          });
+                        }}
                         className={`group flex items-center gap-3 px-3.5 py-2 min-h-[40px] cursor-pointer transition-colors ${
                           isSelected
                             ? 'bg-[var(--accent-secondary-soft)]'

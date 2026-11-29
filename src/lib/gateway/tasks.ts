@@ -169,15 +169,56 @@ export async function runProjectTask(
   );
 }
 
+export async function cancelProjectTask(
+  config: GatewayConfig,
+  projectId: string,
+  taskId: string
+): Promise<{ task: ProjectTaskRecord; aborted: boolean; cancelled_run_id: string | null }> {
+  return gwFetch<{ task: ProjectTaskRecord; aborted: boolean; cancelled_run_id: string | null }>(
+    config,
+    `${base(projectId)}/${encodeURIComponent(taskId)}/cancel`,
+    {
+      method: 'POST',
+    }
+  );
+}
+
 export async function approveProjectTask(
   config: GatewayConfig,
   projectId: string,
   taskId: string,
-  opts?: { commit_message?: string; comment?: string }
+  opts?: { commit_message?: string; comment?: string; merge_worktree?: boolean }
 ): Promise<ApproveTaskResponse> {
   return gwFetch<ApproveTaskResponse>(
     config,
     `${base(projectId)}/${encodeURIComponent(taskId)}/approve`,
+    {
+      method: 'POST',
+      body: JSON.stringify(opts || {}),
+    }
+  );
+}
+
+export async function getTaskWorktree(
+  config: GatewayConfig,
+  projectId: string,
+  taskId: string
+): Promise<import('../../types/tasks').TaskWorktreeInfo> {
+  return gwFetch<import('../../types/tasks').TaskWorktreeInfo>(
+    config,
+    `${base(projectId)}/${encodeURIComponent(taskId)}/worktree`
+  );
+}
+
+export async function createTaskPullRequest(
+  config: GatewayConfig,
+  projectId: string,
+  taskId: string,
+  opts?: { title?: string; body?: string; base?: string; draft?: boolean; commit_message?: string }
+): Promise<import('../../types/tasks').TaskPullRequestResponse> {
+  return gwFetch<import('../../types/tasks').TaskPullRequestResponse>(
+    config,
+    `${base(projectId)}/${encodeURIComponent(taskId)}/create-pr`,
     {
       method: 'POST',
       body: JSON.stringify(opts || {}),

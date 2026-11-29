@@ -28,7 +28,7 @@ createRoot(document.getElementById('root')!).render(
     <GatewayProvider>
       {/* HashRouter: the bundle is served statically with no index.html fallback. Use
           BrowserRouter only if the host rewrites unknown paths. */}
-      <HashRouter>
+      <HashRouter useTransitions={false}>
         <App />
       </HashRouter>
     </GatewayProvider>

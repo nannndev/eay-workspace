@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isTauriDesktop, openExternalUrl } from '../lib/tauri';
 
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.3.0';
 export const GITHUB_REPO =
   (import.meta.env.VITE_GITHUB_REPO as string | undefined) || 'nannndev/eay-workspace';
 

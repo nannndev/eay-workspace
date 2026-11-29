@@ -7,6 +7,61 @@ import {
 
 const CONFIG_KEY = 'eay_workspace_gateway_config_v1';
 const SESSIONS_KEY = 'eay_workspace_sessions_v1';
+const DRAFTS_KEY = 'eay_workspace_drafts_v1';
+const BUSY_SEND_MODE_KEY = 'eay_workspace_busy_send_mode_v1';
+
+export type BusySendMode = 'queue' | 'interrupt';
+
+export function loadBusySendMode(): BusySendMode {
+  try {
+    return localStorage.getItem(BUSY_SEND_MODE_KEY) === 'interrupt' ? 'interrupt' : 'queue';
+  } catch {
+    return 'queue';
+  }
+}
+
+export function saveBusySendMode(mode: BusySendMode): void {
+  try {
+    localStorage.setItem(BUSY_SEND_MODE_KEY, mode);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadSessionDraft(sessionId: string): string {
+  if (!sessionId) return '';
+  try {
+    const raw = localStorage.getItem(DRAFTS_KEY);
+    if (!raw) return '';
+    const map = JSON.parse(raw) as Record<string, string>;
+    return typeof map[sessionId] === 'string' ? map[sessionId] : '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveSessionDraft(sessionId: string, text: string): void {
+  if (!sessionId) return;
+  try {
+    const raw = localStorage.getItem(DRAFTS_KEY);
+    const map: Record<string, string> = raw ? JSON.parse(raw) : {};
+    if (text) {
+      map[sessionId] = text;
+    } else {
+      delete map[sessionId];
+    }
+    // Keep at most 50 most-recent drafts
+    const keys = Object.keys(map);
+    if (keys.length > 50) {
+      for (const oldKey of keys.slice(0, keys.length - 50)) {
+        delete map[oldKey];
+      }
+    }
+    localStorage.setItem(DRAFTS_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export const DEFAULT_GATEWAY_CONFIG: GatewayConfig = {
   baseUrl: 'http://127.0.0.1:20129',

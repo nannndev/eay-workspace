@@ -124,7 +124,17 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
-    const onViewportChange = () => updatePosition();
+    const onViewportChange = (ev?: Event) => {
+      if (
+        ev?.type === 'scroll' &&
+        ev.target instanceof Node &&
+        containerRef.current &&
+        !ev.target.contains(containerRef.current)
+      ) {
+        return;
+      }
+      updatePosition();
+    };
 
     document.addEventListener('mousedown', onDocMouseDown);
     window.addEventListener('keydown', onKeyDown);

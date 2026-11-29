@@ -613,3 +613,77 @@ export async function syncProjectFootprint(
     method: 'POST',
   });
 }
+
+export async function getProjectMemory(
+  config: GatewayConfig,
+  projectId: string
+): Promise<{ exists: boolean; path: string; bytes: number; content: string }> {
+  return gwFetch(config, `/gateway/projects/${encodeURIComponent(projectId)}/memory`);
+}
+
+export async function saveProjectMemory(
+  config: GatewayConfig,
+  projectId: string,
+  content: string
+): Promise<{ status: string; bytes: number; content: string }> {
+  return gwFetch(config, `/gateway/projects/${encodeURIComponent(projectId)}/memory`, {
+    method: 'PUT',
+    body: JSON.stringify({ content }),
+  });
+}
+
+export async function appendProjectMemory(
+  config: GatewayConfig,
+  projectId: string,
+  note: string,
+  title?: string
+): Promise<{ status: string; bytes: number; content: string }> {
+  return gwFetch(config, `/gateway/projects/${encodeURIComponent(projectId)}/memory/append`, {
+    method: 'POST',
+    body: JSON.stringify({ note, title }),
+  });
+}
+
+export async function listProjectCheckpoints(
+  config: GatewayConfig,
+  projectId: string,
+  opts?: { session_id?: string; limit?: number }
+): Promise<import('../../types/gateway').ProjectFileCheckpoint[]> {
+  const qs = new URLSearchParams();
+  if (opts?.session_id) qs.set('session_id', opts.session_id);
+  if (opts?.limit) qs.set('limit', String(opts.limit));
+  const q = qs.toString() ? `?${qs.toString()}` : '';
+  const data = await gwFetch<{ checkpoints?: import('../../types/gateway').ProjectFileCheckpoint[] }>(
+    config,
+    `/gateway/projects/${encodeURIComponent(projectId)}/checkpoints${q}`
+  );
+  return data.checkpoints || [];
+}
+
+export async function createProjectCheckpoint(
+  config: GatewayConfig,
+  projectId: string,
+  payload: { label?: string; session_id?: string; message_id?: string }
+): Promise<import('../../types/gateway').ProjectFileCheckpoint> {
+  const data = await gwFetch<{ checkpoint: import('../../types/gateway').ProjectFileCheckpoint }>(
+    config,
+    `/gateway/projects/${encodeURIComponent(projectId)}/checkpoints`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+  return data.checkpoint;
+}
+
+export async function restoreProjectCheckpoint(
+  config: GatewayConfig,
+  projectId: string,
+  checkpointId: string
+): Promise<{ status: string; checkpoint: import('../../types/gateway').ProjectFileCheckpoint }> {
+  return gwFetch(
+    config,
+    `/gateway/projects/${encodeURIComponent(projectId)}/checkpoints/${encodeURIComponent(checkpointId)}/restore`,
+    { method: 'POST' }
+  );
+}

@@ -17,6 +17,7 @@ import {
   Files,
   FolderGit2,
   GitBranch,
+  GitPullRequest,
   Link2,
   Loader2,
   MessageSquare,
@@ -24,8 +25,11 @@ import {
   Play,
   Plus,
   RotateCcw,
+  Search,
   Send,
+  ShieldAlert,
   Sparkles,
+  Square,
   Tag,
   Trash2,
   UserMinus,
@@ -52,6 +56,8 @@ import {
   formatRelativeTaskTime,
 } from '../../hooks/tasks/useProjectTasks';
 import { getProjectChanges, getProjectFileDiff } from '../../lib/gateway/projects';
+import { createTaskPullRequest, getTaskWorktree } from '../../lib/gateway/tasks';
+import { answerApproval, listApprovals } from '../../lib/gateway';
 import { useGateway } from '../../hooks/gateway/useGatewayConnection';
 import { gwKey } from '../../hooks/gateway/gatewayQueries';
 import { TaskChecklistBar, TaskPriorityBars, TaskStatusGlyph } from './TaskPrimitives';
@@ -80,6 +86,7 @@ interface TaskDetailDrawerProps {
   onRemoveDependency: (blockerId: string) => Promise<void>;
   onAddComment: (body: string) => Promise<void>;
   onRun: () => Promise<void>;
+  onCancel?: () => Promise<void>;
   onApprove: (opts?: { commit_message?: string; comment?: string }) => Promise<void>;
   onRequestChanges: (feedback: string) => Promise<void>;
   onOpenSession?: (sessionId: string) => void;
@@ -107,6 +114,7 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
   onRemoveDependency,
   onAddComment,
   onRun,
+  onCancel,
   onApprove,
   onRequestChanges,
   onOpenSession,
@@ -117,6 +125,8 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
   const [description, setDescription] = useState(task.description);
   const [previewDesc, setPreviewDesc] = useState(false);
   const [labelInput, setLabelInput] = useState('');
+  const [skillQuery, setSkillQuery] = useState('');
+  const [skillsPickerOpen, setSkillsPickerOpen] = useState(false);
   const [newAcText, setNewAcText] = useState('');
   const [commentBody, setCommentBody] = useState('');
   const [commitMsg, setCommitMsg] = useState('');
@@ -127,6 +137,8 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
   const [depError, setDepError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [copiedMode, setCopiedMode] = useState<'key' | 'md' | null>(null);
+  const [createdPr, setCreatedPr] = useState<{ number: number; html_url: string } | null>(null);
+  const [prError, setPrError] = useState<string | null>(null);
 
   useEffect(() => {
     setTitle(task.title);
@@ -135,6 +147,8 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
     setConfirmDelete(false);
     setShowChangesForm(false);
     setSelectedDiffFile(null);
+    setCreatedPr(null);
+    setPrError(null);
   }, [task.id, task.title, task.description]);
 
   // Escape closes drawer when not focused inside an editable field
@@ -169,18 +183,35 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
     return { tokens, cost };
   }, [runs]);
 
-  // Scoped Git changes for Review & Diff tab
+  // Isolated per-ticket Git worktree inspection (.eay/worktrees/<KEY>)
+  const worktreeQuery = useQuery({
+    queryKey: [...gwKey(config, 'taskWorktree'), projectId, task.id, task.status] as const,
+    queryFn: () => getTaskWorktree(config, projectId, task.id),
+    enabled:
+      isConnected &&
+      Boolean(projectRoot) &&
+      (tab === 'review' || task.status === 'in_review' || isRunning),
+  });
+
+  // Scoped Git changes fallback when no worktree exists
   const changesQuery = useQuery({
     queryKey: [...gwKey(config, 'projectChanges'), projectId, task.target_repo || ''] as const,
     queryFn: () => getProjectChanges(config, projectId),
-    enabled: isConnected && Boolean(projectRoot) && tab === 'review',
+    enabled:
+      isConnected &&
+      Boolean(projectRoot) &&
+      tab === 'review' &&
+      !worktreeQuery.data?.exists,
   });
 
   const scopedChanges = useMemo(() => {
+    if (worktreeQuery.data?.exists) {
+      return worktreeQuery.data.files;
+    }
     const all = changesQuery.data || [];
     if (!task.target_repo) return all;
     return all.filter((f) => !f.repo || f.repo === task.target_repo);
-  }, [changesQuery.data, task.target_repo]);
+  }, [worktreeQuery.data, changesQuery.data, task.target_repo]);
 
   const diffQuery = useQuery({
     queryKey: [
@@ -189,19 +220,79 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
       selectedDiffFile || '',
     ] as const,
     queryFn: () => getProjectFileDiff(config, projectId, selectedDiffFile!),
-    enabled: isConnected && Boolean(projectRoot) && tab === 'review' && Boolean(selectedDiffFile),
+    enabled:
+      isConnected &&
+      Boolean(projectRoot) &&
+      tab === 'review' &&
+      Boolean(selectedDiffFile) &&
+      !worktreeQuery.data?.exists,
   });
 
+  const worktreeFileDiff = useMemo(() => {
+    if (!worktreeQuery.data?.exists) return '';
+    const full = worktreeQuery.data.diff || '';
+    if (!selectedDiffFile || !full) return full;
+    const chunks = full.split(/(?=^diff --git )/m);
+    const match = chunks.find(
+      (c) =>
+        c.includes(` b/${selectedDiffFile}\n`) ||
+        c.includes(` b/${selectedDiffFile} `) ||
+        c.startsWith(`diff --git a/${selectedDiffFile} `)
+    );
+    return match || full;
+  }, [worktreeQuery.data, selectedDiffFile]);
+
   const taskLiveEvents = useMemo(() => {
+    const taskAgent = `task:${task.key}`;
     return liveEvents
       .filter(
         (ev) =>
+          (task.active_run_id &&
+            (ev.id === task.active_run_id || ev.parent_id === task.active_run_id)) ||
+          ev.agent === taskAgent ||
+          ev.target === task.id ||
           ev.message?.includes(task.key) ||
-          ev.message?.includes(task.id) ||
-          (task.active_run_id && ev.run_id === task.active_run_id)
+          ev.message?.includes(task.id)
       )
-      .slice(0, 30);
+      .slice(0, 40);
   }, [liveEvents, task.key, task.id, task.active_run_id]);
+
+  // Live tool approvals while this task is actively running
+  const approvalsQuery = useQuery({
+    queryKey: [...gwKey(config, 'taskApprovals'), task.active_run_id || ''] as const,
+    queryFn: () => listApprovals(config),
+    enabled: isConnected && isRunning,
+    refetchInterval: isRunning ? 2500 : false,
+  });
+
+  const taskApprovals = useMemo(() => {
+    const all = approvalsQuery.data || [];
+    if (!task.active_run_id) return [];
+    const taskAgent = `task:${task.key}`;
+    return all.filter(
+      (a) => a.run_id === task.active_run_id || a.agent === taskAgent
+    );
+  }, [approvalsQuery.data, task.active_run_id, task.key]);
+
+  const handleResolveApproval = async (approvalId: string, approved: boolean) => {
+    setBusyAction(`apr:${approvalId}`);
+    try {
+      await answerApproval(config, approvalId, approved);
+      await approvalsQuery.refetch();
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleCancelClick = async () => {
+    if (!onCancel) return;
+    setBusyAction('cancel');
+    try {
+      await onCancel();
+    } finally {
+      setBusyAction(null);
+    }
+  };
 
   const availableBlockers = useMemo(
     () =>
@@ -217,6 +308,23 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
     () => existingLabels.filter((l) => !task.labels.includes(l)).slice(0, 6),
     [existingLabels, task.labels]
   );
+
+  const enabledSkills = useMemo(
+    () => skills.filter((s) => s.enabled !== false),
+    [skills]
+  );
+
+  const filteredSkills = useMemo(() => {
+    const q = skillQuery.trim().toLowerCase();
+    const list = q
+      ? enabledSkills.filter(
+          (sk) =>
+            sk.name.toLowerCase().includes(q) ||
+            (sk.description || '').toLowerCase().includes(q)
+        )
+      : enabledSkills;
+    return list.slice(0, 60);
+  }, [enabledSkills, skillQuery]);
 
   const statusOptions: SelectOption[] = useMemo(
     () =>
@@ -424,11 +532,30 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
 
   const handleApproveClick = async () => {
     setBusyAction('approve');
+    setPrError(null);
     try {
       await onApprove({
         commit_message: commitMsg.trim() || undefined,
       });
       setCommitMsg('');
+      void worktreeQuery.refetch();
+    } catch (err) {
+      setPrError(err instanceof Error ? err.message : 'Approve / merge failed');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleCreatePrClick = async () => {
+    setBusyAction('pr');
+    setPrError(null);
+    try {
+      const pr = await createTaskPullRequest(config, projectId, task.id, {
+        commit_message: commitMsg.trim() || undefined,
+      });
+      setCreatedPr({ number: pr.number, html_url: pr.html_url });
+    } catch (err) {
+      setPrError(err instanceof Error ? err.message : 'Failed to create GitHub PR');
     } finally {
       setBusyAction(null);
     }
@@ -540,6 +667,22 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
+            {isRunning && onCancel && (
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={handleCancelClick}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] text-[12px] font-semibold bg-[rgba(239,68,68,0.14)] text-[var(--status-err)] border border-[var(--status-err)]/40 hover:bg-[rgba(239,68,68,0.22)] disabled:opacity-40 mr-0.5"
+                title="Stop the active agent run"
+              >
+                {busyAction === 'cancel' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Square className="w-3 h-3 fill-current" />
+                )}
+                Stop
+              </button>
+            )}
             {!isRunning && !task.is_blocked && task.status !== 'done' && (
               <button
                 type="button"
@@ -631,6 +774,38 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
           </div>
         </div>
 
+        {/* Pinned Live Running Banner when task is actively executing */}
+        {isRunning && (
+          <div className="px-5 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--accent-secondary-soft)]/50 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-[var(--accent-secondary)] animate-pulse shrink-0" />
+              <span className="text-[12px] font-medium text-[var(--text-primary)] truncate">
+                Agent is actively executing {task.key}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {task.session_id && onOpenSession && (
+                <button
+                  type="button"
+                  onClick={() => onOpenSession(task.session_id!)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-[11px] font-medium border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  Open Chat
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setTab('run')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-[11px] font-medium border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                <Activity className="w-3 h-3" />
+                Live Log
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Pinned Review Gate Bar when task is in_review */}
         {task.status === 'in_review' && (
           <div
@@ -644,7 +819,7 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                   Review Gate — ready for approval
                 </span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <button
                   type="button"
                   onClick={() => setShowChangesForm((v) => !v)}
@@ -653,6 +828,22 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                   <RotateCcw className="w-3 h-3" />
                   Request Changes
                 </button>
+                {projectRoot && (
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={handleCreatePrClick}
+                    title="Push isolated task branch to origin and open a GitHub Pull Request"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] text-[11.5px] font-medium border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-secondary)] disabled:opacity-40"
+                  >
+                    {busyAction === 'pr' ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <GitPullRequest className="w-3.5 h-3.5 text-[var(--accent-secondary)]" />
+                    )}
+                    Open GitHub PR
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={busyAction !== null}
@@ -665,10 +856,30 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                   ) : (
                     <CheckCircle2 className="w-3.5 h-3.5" />
                   )}
-                  Approve &amp; Done
+                  {worktreeQuery.data?.exists ? 'Approve & Merge' : 'Approve & Done'}
                 </button>
               </div>
             </div>
+
+            {createdPr && (
+              <div className="mt-2 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[6px] bg-emerald-500/10 border border-emerald-500/30 text-[11.5px] text-emerald-300">
+                <span>Opened Pull Request #{createdPr.number}</span>
+                <a
+                  href={createdPr.html_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-mono underline hover:opacity-90"
+                >
+                  View on GitHub <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+            )}
+
+            {prError && (
+              <div className="mt-2 px-2.5 py-1.5 rounded-[6px] bg-red-500/10 border border-red-500/30 text-[11px] font-mono text-red-300">
+                {prError}
+              </div>
+            )}
 
             {projectRoot && (
               <div className="mt-2 flex items-center gap-2">
@@ -889,37 +1100,140 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                 )}
               </div>
 
-              {/* Attached Skills */}
-              {skills.length > 0 && (
-                <div className="space-y-1.5">
-                  <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
-                    Attached Skills
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {skills.slice(0, 14).map((sk) => {
-                      const active = task.skills.includes(sk.name);
-                      return (
+              {/* Attached Skills — full searchable Gateway Skills picker */}
+              {enabledSkills.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                      <Sparkles className="w-3 h-3" />
+                      Skills
+                      <span className="font-mono normal-case text-[10px] text-[var(--text-muted)]/80">
+                        ({task.skills.length > 0 ? `${task.skills.length} pinned` : `Auto · ${enabledSkills.length} enabled`})
+                      </span>
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {task.skills.length > 0 && (
                         <button
-                          key={sk.name}
                           type="button"
-                          onClick={() => {
-                            const next = active
-                              ? task.skills.filter((s) => s !== sk.name)
-                              : [...task.skills, sk.name];
-                            onUpdate({ skills: next });
-                          }}
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[11px] border transition-colors ${
-                            active
-                              ? 'bg-[var(--accent-secondary-soft)] border-[var(--accent-secondary)] text-[var(--text-primary)]'
-                              : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
-                          }`}
+                          onClick={() => onUpdate({ skills: [] })}
+                          className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
                         >
-                          <Sparkles className="w-2.5 h-2.5" />
-                          {sk.name}
+                          Reset to Auto
                         </button>
-                      );
-                    })}
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setSkillsPickerOpen((v) => !v)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[11px] font-medium border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors"
+                      >
+                        <Plus className="w-3 h-3" />
+                        {skillsPickerOpen ? 'Done' : 'Browse all'}
+                      </button>
+                    </div>
                   </div>
+
+                  {/* Currently pinned skills (or Auto badge) */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {task.skills.length === 0 ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] text-[11.5px] bg-[var(--bg-elevated)]/70 border border-[var(--border-subtle)] text-[var(--text-secondary)]">
+                        <Sparkles className="w-3 h-3 text-[var(--accent-secondary)]" />
+                        Auto — all {enabledSkills.length} enabled gateway skills available
+                      </span>
+                    ) : (
+                      task.skills.map((skName) => (
+                        <span
+                          key={skName}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[11.5px] bg-[var(--accent-secondary-soft)] border border-[var(--accent-secondary)]/50 text-[var(--text-primary)] font-mono"
+                        >
+                          <Sparkles className="w-2.5 h-2.5 text-[var(--accent-secondary)]" />
+                          {skName}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdate({ skills: task.skills.filter((s) => s !== skName) })
+                            }
+                            className="text-[var(--text-muted)] hover:text-[var(--status-err)] ml-0.5"
+                            aria-label={`Remove skill ${skName}`}
+                          >
+                            <X className="w-2.5 h-2.5" />
+                          </button>
+                        </span>
+                      ))
+                    )}
+                  </div>
+
+                  {/* Searchable dropdown list of all gateway skills */}
+                  {skillsPickerOpen && (
+                    <div className="rounded-[9px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] overflow-hidden">
+                      <div className="flex items-center gap-2 px-2.5 py-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/50">
+                        <Search className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                        <input
+                          value={skillQuery}
+                          onChange={(e) => setSkillQuery(e.target.value)}
+                          placeholder={`Search ${enabledSkills.length} gateway skills…`}
+                          className="flex-1 bg-transparent text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+                          autoFocus
+                        />
+                        {skillQuery && (
+                          <button
+                            type="button"
+                            onClick={() => setSkillQuery('')}
+                            className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+                      <div className="max-h-48 overflow-y-auto divide-y divide-[var(--border-subtle)]/50">
+                        {filteredSkills.length === 0 ? (
+                          <p className="px-3 py-4 text-center text-[11.5px] text-[var(--text-muted)]">
+                            No skills match &ldquo;{skillQuery}&rdquo;
+                          </p>
+                        ) : (
+                          filteredSkills.map((sk) => {
+                            const active = task.skills.includes(sk.name);
+                            return (
+                              <button
+                                key={sk.name}
+                                type="button"
+                                onClick={() => {
+                                  const next = active
+                                    ? task.skills.filter((s) => s !== sk.name)
+                                    : [...task.skills, sk.name];
+                                  onUpdate({ skills: next });
+                                }}
+                                className={`w-full flex items-start justify-between gap-2 px-3 py-2 text-left transition-colors ${
+                                  active
+                                    ? 'bg-[var(--accent-secondary-soft)]/60 text-[var(--text-primary)]'
+                                    : 'hover:bg-[var(--bg-hover)] text-[var(--text-secondary)]'
+                                }`}
+                              >
+                                <div className="min-w-0">
+                                  <div className="text-[12px] font-mono font-medium text-[var(--text-primary)] truncate">
+                                    @{sk.name}
+                                  </div>
+                                  {sk.description && (
+                                    <div className="text-[11px] text-[var(--text-muted)] line-clamp-1">
+                                      {sk.description}
+                                    </div>
+                                  )}
+                                </div>
+                                <span
+                                  className={`mt-0.5 w-4 h-4 rounded-[4px] border flex items-center justify-center shrink-0 ${
+                                    active
+                                      ? 'bg-[var(--accent-secondary)] border-[var(--accent-secondary)] text-[#052e16]'
+                                      : 'border-[var(--border-strong)] bg-[var(--bg-surface)]'
+                                  }`}
+                                >
+                                  {active && <Check className="w-3 h-3 stroke-[2.5]" />}
+                                </span>
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1218,6 +1532,21 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                       Open Chat
                     </button>
                   )}
+                  {isRunning && onCancel && (
+                    <button
+                      type="button"
+                      disabled={busyAction !== null}
+                      onClick={handleCancelClick}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] text-[11.5px] font-semibold bg-[rgba(239,68,68,0.14)] text-[var(--status-err)] border border-[var(--status-err)]/40 hover:bg-[rgba(239,68,68,0.22)] disabled:opacity-40"
+                    >
+                      {busyAction === 'cancel' ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Square className="w-3 h-3 fill-current" />
+                      )}
+                      Stop Run
+                    </button>
+                  )}
                   {!isRunning && !task.is_blocked && (
                     <button
                       type="button"
@@ -1231,6 +1560,53 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                   )}
                 </div>
               </div>
+
+              {/* Inline Tool Approvals while running */}
+              {taskApprovals.length > 0 && (
+                <div className="space-y-2 p-3.5 rounded-[10px] bg-[rgba(245,158,11,0.08)] border border-[var(--status-warn)]/40">
+                  <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-[var(--status-warn)]">
+                    <ShieldAlert className="w-3.5 h-3.5" />
+                    Approval Required ({taskApprovals.length})
+                  </div>
+                  {taskApprovals.map((apr) => (
+                    <div
+                      key={apr.id}
+                      className="p-2.5 rounded-[8px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[12px] font-mono font-semibold text-[var(--text-primary)] truncate">
+                          {apr.tool}
+                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={busyAction !== null}
+                            onClick={() => handleResolveApproval(apr.id, true)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-[11px] font-semibold bg-[var(--status-ok)] text-[#052e16] hover:opacity-90 disabled:opacity-40"
+                          >
+                            <Check className="w-3 h-3 stroke-[2.5]" />
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyAction !== null}
+                            onClick={() => handleResolveApproval(apr.id, false)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-[11px] font-medium border border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--status-err)] disabled:opacity-40"
+                          >
+                            <X className="w-3 h-3" />
+                            Deny
+                          </button>
+                        </div>
+                      </div>
+                      {apr.arguments && Object.keys(apr.arguments).length > 0 && (
+                        <pre className="text-[10.5px] font-mono text-[var(--text-muted)] bg-[var(--bg-canvas)] p-2 rounded-[6px] overflow-x-auto max-h-28">
+                          {JSON.stringify(apr.arguments, null, 2)}
+                        </pre>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {/* Run History */}
               <div className="space-y-2">
@@ -1274,22 +1650,62 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
               </div>
 
               {/* Live SSE Activity Feed */}
-              {taskLiveEvents.length > 0 && (
+              {(isRunning || taskLiveEvents.length > 0) && (
                 <div className="space-y-2">
-                  <h4 className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
-                    Live Stream Activity
-                  </h4>
-                  <div className="space-y-1.5 max-h-64 overflow-y-auto font-mono text-[11px]">
-                    {taskLiveEvents.map((ev, idx) => (
-                      <div
-                        key={ev.id || idx}
-                        className="px-2.5 py-1.5 rounded-[7px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-secondary)]"
-                      >
-                        <span className="text-[var(--accent-secondary)] mr-2">{ev.phase}</span>
-                        <span>{ev.message || ''}</span>
-                      </div>
-                    ))}
+                  <div className="flex items-center justify-between">
+                    <h4 className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                      {isRunning && (
+                        <span className="w-2 h-2 rounded-full bg-[var(--accent-secondary)] animate-pulse" />
+                      )}
+                      Live Stream Activity
+                    </h4>
+                    <span className="text-[10.5px] font-mono tabular-nums text-[var(--text-muted)]">
+                      {taskLiveEvents.length} event{taskLiveEvents.length === 1 ? '' : 's'}
+                    </span>
                   </div>
+                  {taskLiveEvents.length === 0 ? (
+                    <div className="flex items-center gap-2 px-3 py-4 rounded-[8px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[12px] text-[var(--text-muted)]">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent-secondary)]" />
+                      Waiting for agent activity events…
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 max-h-72 overflow-y-auto font-mono text-[11px]">
+                      {taskLiveEvents.map((ev, idx) => (
+                        <div
+                          key={`${ev.id || 'ev'}-${ev.ts}-${idx}`}
+                          className="px-2.5 py-2 rounded-[7px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-secondary)] space-y-0.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] text-[10px] text-[var(--accent-secondary)] shrink-0">
+                                {ev.phase}
+                              </span>
+                              {ev.tool && (
+                                <span className="text-[10.5px] font-semibold text-[var(--text-primary)] truncate">
+                                  {ev.tool}
+                                </span>
+                              )}
+                            </div>
+                            {typeof ev.meta?.duration_ms === 'number' && (
+                              <span className="text-[10px] text-[var(--text-muted)] shrink-0">
+                                {ev.meta.duration_ms}ms
+                              </span>
+                            )}
+                          </div>
+                          {ev.message && (
+                            <p className="text-[11px] text-[var(--text-secondary)] break-words">
+                              {ev.message}
+                            </p>
+                          )}
+                          {(ev.meta?.path || ev.meta?.command) && (
+                            <p className="text-[10px] text-[var(--text-muted)] truncate">
+                              {ev.meta.path || ev.meta.command}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1301,13 +1717,42 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                 <div className="p-6 text-center rounded-[10px] border border-dashed border-[var(--border-subtle)] text-[12.5px] text-[var(--text-muted)]">
                   Attach a local folder to this project to inspect Git diffs inside the Review Gate.
                 </div>
-              ) : changesQuery.isLoading ? (
+              ) : worktreeQuery.isLoading || changesQuery.isLoading ? (
                 <div className="flex items-center justify-center py-10 text-[12px] text-[var(--text-muted)] gap-2">
                   <Loader2 className="w-4 h-4 animate-spin" />
                   Loading workspace changes…
                 </div>
               ) : (
                 <>
+                  {worktreeQuery.data?.exists && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-[9px] border border-[var(--accent-secondary)]/35 bg-[var(--accent-secondary-soft)]/40 text-[11.5px]">
+                      <div className="flex items-center gap-2 font-mono text-[var(--text-primary)] min-w-0">
+                        <GitBranch className="w-3.5 h-3.5 text-[var(--accent-secondary)] shrink-0" />
+                        <span className="truncate">{worktreeQuery.data.branch_name}</span>
+                        <span className="text-[var(--text-muted)]">→</span>
+                        <span className="text-[var(--text-secondary)]">
+                          {worktreeQuery.data.base_branch || 'main'}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-[var(--bg-surface)] text-[10px] text-[var(--text-muted)]">
+                          isolated worktree
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busyAction !== null}
+                        onClick={handleCreatePrClick}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-[11px] font-medium border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-secondary)] disabled:opacity-40"
+                      >
+                        {busyAction === 'pr' ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <GitPullRequest className="w-3 h-3 text-[var(--accent-secondary)]" />
+                        )}
+                        Create PR
+                      </button>
+                    </div>
+                  )}
+
                   <div className="space-y-1.5">
                     <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
                       Changed Files ({scopedChanges.length})
@@ -1322,7 +1767,9 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                           <button
                             key={f.path}
                             type="button"
-                            onClick={() => setSelectedDiffFile(f.path)}
+                            onClick={() =>
+                              setSelectedDiffFile((prev) => (prev === f.path ? null : f.path))
+                            }
                             className={`w-full flex items-center justify-between px-3 py-2 text-left text-[12px] font-mono transition-colors ${
                               selectedDiffFile === f.path
                                 ? 'bg-[var(--accent-secondary-soft)] text-[var(--text-primary)]'
@@ -1339,13 +1786,15 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                     )}
                   </div>
 
-                  {selectedDiffFile && (
+                  {(selectedDiffFile || (worktreeQuery.data?.exists && worktreeQuery.data.diff)) && (
                     <div className="space-y-1.5">
                       <span className="text-[11px] font-mono text-[var(--text-muted)]">
-                        Diff: {selectedDiffFile}
+                        Diff: {selectedDiffFile || 'All worktree changes'}
                       </span>
                       <pre className="p-3 rounded-[9px] bg-[var(--bg-code)] border border-[var(--border-subtle)] text-[11px] font-mono overflow-x-auto max-h-96 leading-relaxed text-[var(--text-secondary)]">
-                        {diffQuery.isLoading
+                        {worktreeQuery.data?.exists
+                          ? worktreeFileDiff || 'No diff available.'
+                          : diffQuery.isLoading
                           ? 'Loading diff…'
                           : diffQuery.data?.diff || 'No diff available.'}
                       </pre>

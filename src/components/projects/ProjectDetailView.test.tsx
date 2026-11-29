@@ -38,6 +38,8 @@ vi.mock('../../lib/gateway', () => ({
   getProjectFiles: (...args: unknown[]) => mockGetProjectFiles(...args),
   writeProjectFile: (...args: unknown[]) => mockWriteProjectFile(...args),
   syncProjectFootprint: (...args: unknown[]) => mockSyncProjectFootprint(...args),
+  getProjectMemory: vi.fn().mockResolvedValue({ exists: false, path: '', bytes: 0, content: '' }),
+  saveProjectMemory: vi.fn().mockResolvedValue({ status: 'ok', bytes: 0, content: '' }),
   listGatewayDirs: vi.fn().mockResolvedValue({ path: '/repo', parent: '/', dirs: [] }),
 }));
 

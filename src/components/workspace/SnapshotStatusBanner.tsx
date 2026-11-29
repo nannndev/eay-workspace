@@ -1,6 +1,6 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { GitBranch, History, PenLine, RotateCcw, Undo2, X } from 'lucide-react';
+import { FolderGit2, GitBranch, History, PenLine, RotateCcw, Undo2, X } from 'lucide-react';
 import {
   SessionSnapshotProps,
   SnapshotLayoutSwitcher,
@@ -21,6 +21,8 @@ export const SessionSnapshotStatusBanner: React.FC<SessionSnapshotProps> = ({
   onLayoutChange,
   onScrubChange,
   onRevertToSnapshot,
+  canRevertFilesForCount,
+  onRevertFilesAndChat,
   onBranchFromSnapshot,
   onUndoRevert,
   onDismissUndo,
@@ -92,6 +94,19 @@ export const SessionSnapshotStatusBanner: React.FC<SessionSnapshotProps> = ({
                 >
                   <PenLine className="w-3 h-3" />
                   <span>Revert &amp; Edit</span>
+                </button>
+              )}
+
+              {onRevertFilesAndChat && canRevertFilesForCount?.(activeCount) && (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => onRevertFilesAndChat(activeCount)}
+                  title="Roll back both conversation history AND working-tree files on disk to this checkpoint"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded-[var(--radius-sm)] border border-emerald-500/45 bg-emerald-500/15 text-emerald-300 hover:border-emerald-400 disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <FolderGit2 className="w-3 h-3" />
+                  <span>Revert Files &amp; Chat</span>
                 </button>
               )}
 

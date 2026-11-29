@@ -6,7 +6,11 @@ import {
   WorkspaceMessage,
   WorkspaceSession,
 } from '../../types/gateway';
-import { cancelSubagent, streamChatCompletion } from '../../lib/gateway';
+import {
+  cancelSubagent,
+  createProjectCheckpoint,
+  streamChatCompletion,
+} from '../../lib/gateway';
 import { extractArtifactsFromMarkdown } from '../../lib/workspace/workspaceStore';
 import { getWebMode } from '../../lib/workspace/webMode';
 
@@ -43,7 +47,7 @@ export function useChatStream(
         entry.controller.abort();
         streamsRef.current.delete(sid);
         if (entry.runId) {
-          cancelSubagent(config, entry.runId).catch(() => {});
+          cancelSubagent(config, entry.runId).catch(() => { });
         }
       }
       setActiveRunsBySession((prev) => {
@@ -91,11 +95,21 @@ export function useChatStream(
         streamsRef.current.delete(targetSessionId);
       }
 
+      const userMsgId = `msg_${Date.now()}_u`;
+      const checkpoint = session.projectId
+        ? await createProjectCheckpoint(config, session.projectId, {
+          label: (promptText || 'Attachment turn').slice(0, 64),
+          session_id: targetSessionId,
+          message_id: userMsgId,
+        }).catch(() => null)
+        : null;
+
       const userMsg: WorkspaceMessage = {
-        id: `msg_${Date.now()}_u`,
+        id: userMsgId,
         role: 'user',
         content: promptText,
         attachments: attachments.length > 0 ? [...attachments] : undefined,
+        checkpointId: checkpoint?.id,
         createdAt: Date.now(),
       };
       const runId = `run_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
@@ -161,7 +175,7 @@ export function useChatStream(
           reasoningEffort: session.reasoningEffort,
           executionMode: session.executionMode,
           webSearch: getWebMode(session) !== 'off',
-      deepResearch: getWebMode(session) === 'deep',
+          deepResearch: getWebMode(session) === 'deep',
           redactSecrets: session.redactSecrets,
           maxContextChars: session.maxContextChars,
           temperature: session.temperature,
@@ -180,10 +194,10 @@ export function useChatStream(
         updateTarget((prev) => {
           const art: CanvasArtifact | null = extracted[0]
             ? {
-                ...extracted[0],
-                id: `art_${Math.random().toString(36).slice(2, 9)}`,
-                updatedAt: Date.now(),
-              }
+              ...extracted[0],
+              id: `art_${Math.random().toString(36).slice(2, 9)}`,
+              updatedAt: Date.now(),
+            }
             : null;
           return {
             ...prev,

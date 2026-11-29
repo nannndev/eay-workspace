@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowUpRight, CheckCircle2, ChevronDown, ChevronUp, X } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, ChevronDown, ChevronUp, Folder, MessageSquare, X } from 'lucide-react';
 import {
   GatewayConfig,
   GatewayEvent,
+  GatewayProject,
   GatewayQuestion,
+  GatewayQuestionItem,
   WorkspaceSession,
 } from '../../types/gateway';
 import { answerQuestion, listQuestions } from '../../lib/gateway/activity';
@@ -28,6 +30,8 @@ interface FloatingQuestionPromptProps {
   activeSessionRunIds?: Set<string>;
   /** All workspace sessions so background questions can link directly to their owner chat. */
   allSessions?: WorkspaceSession[];
+  /** All gateway projects so floating questions can display which project asked. */
+  projects?: GatewayProject[];
   onSelectSession?: (sessionId: string) => void;
   /** Matches MessageList & Composer horizontal measure in inline docked mode. */
   containerWidthClass?: string;
@@ -35,6 +39,68 @@ interface FloatingQuestionPromptProps {
   onActiveQuestionChange?: (hasActive: boolean) => void;
   onToggleComposer?: () => void;
   composerVisible?: boolean;
+}
+
+/**
+ * Resiliently normalizes `q.questions` from `eay_ask_user`: some open-weights models pass
+ * a stringified (or slightly truncated) JSON array or a plain string instead of a JSON array.
+ */
+function normalizeQuestionItems(raw: unknown): GatewayQuestionItem[] {
+  const toItem = (entry: unknown): GatewayQuestionItem | null => {
+    if (typeof entry === 'string' && entry.trim()) {
+      return { question: entry.trim() };
+    }
+    if (entry && typeof entry === 'object') {
+      const obj = entry as Record<string, unknown>;
+      const q =
+        (typeof obj.question === 'string' && obj.question.trim()) ||
+        (typeof obj.prompt === 'string' && obj.prompt.trim()) ||
+        (typeof obj.text === 'string' && obj.text.trim()) ||
+        '';
+      if (!q) return null;
+      const options = Array.isArray(obj.options)
+        ? obj.options.filter((o): o is string => typeof o === 'string' && o.trim().length > 0)
+        : undefined;
+      return {
+        question: q,
+        options,
+        multi_select: Boolean(obj.multi_select),
+        placeholder: typeof obj.placeholder === 'string' ? obj.placeholder : undefined,
+      };
+    }
+    return null;
+  };
+
+  if (Array.isArray(raw)) {
+    return raw.map(toItem).filter((x): x is GatewayQuestionItem => x !== null);
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return [];
+    const attempts = [trimmed];
+    if (trimmed.startsWith('[') && !trimmed.endsWith(']')) {
+      attempts.push(`${trimmed}]`, `${trimmed}}]`, `${trimmed}"}]`);
+    } else if (trimmed.startsWith('{') && !trimmed.endsWith('}')) {
+      attempts.push(`${trimmed}}`);
+    }
+    for (const candidate of attempts) {
+      try {
+        const parsed = JSON.parse(candidate);
+        if (Array.isArray(parsed)) {
+          const items = parsed.map(toItem).filter((x): x is GatewayQuestionItem => x !== null);
+          if (items.length > 0) return items;
+        } else {
+          const one = toItem(parsed);
+          if (one) return [one];
+        }
+      } catch {
+        // try next repair candidate
+      }
+    }
+    return [{ question: trimmed }];
+  }
+  const single = toItem(raw);
+  return single ? [single] : [];
 }
 
 /**
@@ -52,6 +118,7 @@ export const FloatingQuestionPrompt: React.FC<FloatingQuestionPromptProps> = ({
   visible = true,
   activeSessionRunIds,
   allSessions = [],
+  projects = [],
   onSelectSession,
   containerWidthClass,
   onActiveQuestionChange,
@@ -102,7 +169,10 @@ export const FloatingQuestionPrompt: React.FC<FloatingQuestionPromptProps> = ({
   }, [connected, fetchPending]);
 
   const validQuestions = useMemo(
-    () => questions.filter((q) => Array.isArray(q.questions) && q.questions.length > 0),
+    () =>
+      questions
+        .map((q) => ({ ...q, questions: normalizeQuestionItems(q.questions) }))
+        .filter((q) => q.questions.length > 0),
     [questions]
   );
 
@@ -308,6 +378,26 @@ export const FloatingQuestionPrompt: React.FC<FloatingQuestionPromptProps> = ({
 
   // Case 3: Floating mode (outside Workspace tab)
   if (mode === 'floating' && matchedQuestion) {
+    const parentRunId =
+      liveEvents.find((e) => e.id === matchedQuestion.run_id && e.parent_id)?.parent_id || null;
+    const ownerSession =
+      allSessions.find((s) =>
+        s.messages.some(
+          (m) =>
+            m.runId === matchedQuestion.run_id ||
+            (parentRunId && m.runId === parentRunId)
+        )
+      ) || null;
+    const ownerProject = ownerSession?.projectId
+      ? projects.find((p) => p.id === ownerSession.projectId) || null
+      : null;
+    const handleJumpToChat = () => {
+      if (ownerSession && onSelectSession) {
+        onSelectSession(ownerSession.id);
+      } else if (allSessions[0] && onSelectSession) {
+        onSelectSession(allSessions[0].id);
+      }
+    };
     return (
       <AnimatePresence>
         <motion.div
@@ -316,8 +406,43 @@ export const FloatingQuestionPrompt: React.FC<FloatingQuestionPromptProps> = ({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 10, scale: 0.98 }}
           transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-          className="fixed bottom-5 right-5 z-50 w-[440px] max-w-[calc(100vw-32px)]"
+          className="fixed bottom-11 right-5 z-50 w-[440px] max-w-[calc(100vw-32px)] space-y-1.5"
         >
+          {/* Clickable origin context bar: shows exact Project + Chat Session + 1-click Open Chat */}
+          <button
+            type="button"
+            onClick={handleJumpToChat}
+            disabled={!onSelectSession}
+            className="w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-elevated)]/95 hover:bg-[var(--bg-hover)] backdrop-blur-md shadow-lg text-[11px] text-left transition-colors cursor-pointer disabled:cursor-default"
+            title={
+              ownerSession
+                ? `Jump to chat: ${ownerSession.title}`
+                : 'Open Workspace chat'
+            }
+          >
+            <div className="flex items-center gap-1.5 min-w-0 text-[var(--text-secondary)]">
+              {ownerProject && (
+                <>
+                  <Folder className="w-3 h-3 text-amber-400 shrink-0" />
+                  <span className="font-mono font-medium text-[var(--text-primary)] shrink-0 max-w-[110px] truncate">
+                    {ownerProject.name}
+                  </span>
+                  <span className="text-[var(--text-muted)]">/</span>
+                </>
+              )}
+              <MessageSquare className="w-3 h-3 text-[var(--accent-secondary)] shrink-0" />
+              <span className="truncate text-[var(--text-primary)]">
+                {ownerSession?.title || matchedQuestion.agent || matchedQuestion.run_id}
+              </span>
+            </div>
+            {onSelectSession && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] text-[10.5px] font-medium bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] shrink-0">
+                <span>{ownerSession ? 'Open Chat' : 'Workspace'}</span>
+                <ArrowUpRight className="w-3 h-3" />
+              </span>
+            )}
+          </button>
+
           <InteractiveQuestionCard
             title={
               matchedQuestion.agent

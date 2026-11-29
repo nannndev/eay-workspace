@@ -116,7 +116,32 @@ export interface RunTaskResponse {
 
 export interface ApproveTaskResponse {
   task: ProjectTaskRecord;
+  merge?: {
+    merged: boolean;
+    committed?: boolean;
+    branch?: string;
+    into?: string;
+  };
   auto_dispatched: string[];
+}
+
+export interface TaskWorktreeInfo {
+  exists: boolean;
+  branch_name?: string;
+  base_branch?: string;
+  worktree_path?: string;
+  files: Array<{ path: string; status: string }>;
+  diff: string;
+}
+
+export interface TaskPullRequestResponse {
+  number: number;
+  html_url: string;
+  state: string;
+  draft: boolean;
+  head: string;
+  base: string;
+  repo: string;
 }
 
 export interface GenerateTasksPayload {

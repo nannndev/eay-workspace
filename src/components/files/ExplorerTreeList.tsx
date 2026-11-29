@@ -9,6 +9,7 @@ import {
   Folder,
   FolderOpen,
   FolderUp,
+  MoreHorizontal,
 } from 'lucide-react';
 import {
   ProjectChangeRecord,
@@ -349,12 +350,29 @@ const ExplorerTreeRow: React.FC<ExplorerTreeRowProps> = ({
             onClick={() => onQuickPeek(childPath)}
             title={`Quick peek ${entry.name}`}
             aria-label={`Quick peek ${entry.name}`}
-            className="p-0.5 rounded hover:bg-[var(--bg-canvas)]/70 transition-colors shrink-0"
+            className="p-0.5 rounded hover:bg-[var(--bg-canvas)]/70 transition-colors shrink-0 cursor-pointer"
             style={{ color: 'var(--icon-eye)' }}
           >
             <Eye className="w-3 h-3" />
           </button>
         )}
+        <button
+          type="button"
+          onClick={(ev) => {
+            ev.stopPropagation();
+            onOpenContextMenu(ev, {
+              path: childPath,
+              name: entry.name,
+              isDir: entry.dir,
+              hasChange: Boolean(chg),
+            });
+          }}
+          title={`More actions for ${entry.name}`}
+          aria-label={`More actions for ${entry.name}`}
+          className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-canvas)]/70 transition-colors shrink-0 cursor-pointer"
+        >
+          <MoreHorizontal className="w-3 h-3" />
+        </button>
       </div>
       {entry.dir && folderStatus && folderStatusVisual && (
         <span
@@ -512,6 +530,16 @@ const ExplorerTreeListInner: React.FC<ExplorerTreeListProps> = ({
       }}
       data-tree-root-drop={isOverRoot && canDropRoot ? 'true' : undefined}
       onScroll={onTreeScroll}
+      onContextMenu={(ev) => {
+        if (ev.target === ev.currentTarget && (hasGatewayRoot || isLocalMode)) {
+          onOpenContextMenu(ev, {
+            path: '',
+            name: 'Project Root',
+            isDir: true,
+            hasChange: false,
+          });
+        }
+      }}
       className={`flex-1 min-h-0 overflow-y-auto space-y-[1px] rounded-[var(--radius-sm)] transition-colors ${
         isOverRoot && canDropRoot
           ? 'bg-[var(--accent-soft)]/50 ring-1 ring-inset ring-[var(--accent)]/50'

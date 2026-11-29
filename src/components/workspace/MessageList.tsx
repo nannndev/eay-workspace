@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowDown,
+  BookmarkPlus,
   BookOpen,
   Brain,
   Check,
@@ -199,6 +200,7 @@ interface MessageListProps {
   onPickStarter: (prompt: string) => void;
   onOpenArtifact: (art: Omit<CanvasArtifact, 'id' | 'updatedAt'>) => void;
   onPinMessage: (msg: WorkspaceMessage) => void;
+  onSaveToMemory?: (msg: WorkspaceMessage) => void;
   onReadAloud: (text: string) => void;
   onRunLocalDemo: () => void;
   battleUrl?: string;
@@ -232,6 +234,7 @@ export const MessageList: React.FC<MessageListProps> = ({
   onPickStarter,
   onOpenArtifact: handleOpenArtifact,
   onPinMessage: handlePinMessageToCanvas,
+  onSaveToMemory,
   onReadAloud,
   onRunLocalDemo: handleRunLocalCanvasDemo,
   battleUrl,
@@ -325,6 +328,16 @@ export const MessageList: React.FC<MessageListProps> = ({
             icon: <Pin className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
             onSelect: () => handlePinMessageToCanvas(msg),
           },
+          ...(onSaveToMemory
+            ? [
+                {
+                  id: 'msg-save-memory',
+                  label: 'Pin to Project Memory (.eay/memory.md)',
+                  icon: <BookmarkPlus className="w-3.5 h-3.5 text-[var(--accent-secondary)]" />,
+                  onSelect: () => onSaveToMemory(msg),
+                },
+              ]
+            : []),
           {
             id: 'msg-speak',
             label: 'Read Aloud (TTS)',
@@ -871,6 +884,17 @@ export const MessageList: React.FC<MessageListProps> = ({
                         <Pin className="w-3 h-3" />
                         <span>Pin</span>
                       </button>
+                      {onSaveToMemory && (
+                        <button
+                          type="button"
+                          onClick={() => onSaveToMemory(msg)}
+                          title="Save excerpt to persistent Project Memory (.eay/memory.md)"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-sm)] text-[11px] font-sans text-[var(--text-muted)] hover:text-[var(--accent-secondary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                        >
+                          <BookmarkPlus className="w-3 h-3" />
+                          <span>Memory</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {

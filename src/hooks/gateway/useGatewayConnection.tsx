@@ -102,9 +102,22 @@ export function GatewayProvider({ children }: { children: React.ReactNode }) {
     getActivitySnapshot(config)
       .then((snap) => !cancelled && setLiveEvents(snap.events))
       .catch(() => {});
-    const unsubscribe = subscribeGatewayEvents(config, (evt) => {
-      setLiveEvents((prev) => [evt, ...prev].slice(0, 150));
+    let pendingEvents: GatewayEvent[] = [];
+    let flushTimer: number | null = null;
+    const flushEvents = () => {
+      flushTimer = null;
+      if (pendingEvents.length === 0 || cancelled) return;
+      const batch = pendingEvents;
+      pendingEvents = [];
+      setLiveEvents((prev) => [...batch.reverse(), ...prev].slice(0, 150));
       setLastHeartbeatTs(Date.now());
+    };
+
+    const unsubscribe = subscribeGatewayEvents(config, (evt) => {
+      pendingEvents.push(evt);
+      if (flushTimer === null) {
+        flushTimer = window.setTimeout(flushEvents, 150);
+      }
       if (typeof evt.meta?.duration_ms === 'number' && evt.meta.duration_ms > 0) {
         recordLatencySample({
           ts: Date.now(),
@@ -131,6 +144,7 @@ export function GatewayProvider({ children }: { children: React.ReactNode }) {
     });
     return () => {
       cancelled = true;
+      if (flushTimer !== null) window.clearTimeout(flushTimer);
       unsubscribe();
     };
   }, [isConnected, config, recordLatencySample, queryClient]);

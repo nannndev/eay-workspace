@@ -1,4 +1,6 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
+import { ArrowUpRight, CornerDownRight, ListOrdered, X, Zap } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useGateway } from '../../hooks/gateway/useGatewayConnection';
 import { useApprovals, useSubagentTree, useTeams } from '../../hooks/gateway/gatewayQueries';
@@ -13,12 +15,24 @@ import {
 import { AppearancePreferences } from '../../types/theme';
 import {
   answerApproval,
+  appendProjectMemory,
   buildChatRequestSpec,
   cancelSubagent,
+  restoreProjectCheckpoint,
 } from '../../lib/gateway';
 import { isApprovalActive } from '../../lib/agents/approvalTimer';
 import { ChatStreamController } from '../../hooks/workspace/useChatStream';
 import { useChatSoundEffects } from '../../hooks/workspace/useChatSoundEffects';
+import {
+  BusySendMode,
+  loadBusySendMode,
+  loadSessionDraft,
+  saveBusySendMode,
+  saveSessionDraft,
+} from '../../lib/workspace/workspaceStore';
+import { useProjectTasks } from '../../hooks/tasks/useProjectTasks';
+import { TASK_STATUS_META } from '../../types/tasks';
+import { TaskStatusGlyph } from '../tasks/TaskPrimitives';
 import { MessageList } from './MessageList';
 import { emitToast } from '../ui/ToastProvider';
 import { Composer } from './Composer';
@@ -31,9 +45,14 @@ import {
 import { ProjectWorkspaceFilesController } from '../../hooks/files/useProjectWorkspaceFiles';
 import { LOCAL_CANVAS_DEMO_HTML, computeRunLineageMaps } from './workspaceRunLineage';
 import { WorkspaceBannersAndUtilityBar } from './WorkspaceBannersAndUtilityBar';
-import { SessionActivityHistoryPanel } from './SessionActivityHistoryPanel';
 import { getWebMode } from '../../lib/workspace/webMode';
 import { useContainerWidth } from '../../hooks/ui/useContainerWidth';
+
+const SessionActivityHistoryPanel = lazy(() =>
+  import('./SessionActivityHistoryPanel').then((m) => ({
+    default: m.SessionActivityHistoryPanel,
+  }))
+);
 
 const RequestInspectorModal = lazy(() =>
   import('./RequestInspectorModal').then((m) => ({ default: m.RequestInspectorModal }))
@@ -125,9 +144,9 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
     if (!last || last.role !== 'assistant' || !last.runId || last.durationMs !== undefined || last.error) {
       return null;
     }
-    const evs = liveEvents.filter((e) => e.run_id === last.runId);
+    const evs = liveEvents.filter((e) => e.id === last.runId || e.run_id === last.runId);
     if (evs.length === 0) return null;
-    const latestPhase = (evs[evs.length - 1].phase || '').toLowerCase();
+    const latestPhase = (evs[0].phase || '').toLowerCase();
     const isTerminal =
       latestPhase === 'completed' ||
       latestPhase === 'done' ||
@@ -140,7 +159,31 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
   const isStreaming = localStreaming || Boolean(remoteActiveRunId);
   const activeRunId = localRunId || remoteActiveRunId;
 
-  const [input, setInput] = useState('');
+  const [input, setInputState] = useState<string>(() => loadSessionDraft(session.id));
+  const [busySendMode, setBusySendMode] = useState<BusySendMode>(() => loadBusySendMode());
+  const [queuedBySession, setQueuedBySession] = useState<
+    Record<string, Array<{ id: string; text: string; attachments: MessageAttachment[] }>>
+  >({});
+  const sessionIdRef = useRef(session.id);
+  sessionIdRef.current = session.id;
+
+  const toggleBusySendMode = React.useCallback(() => {
+    setBusySendMode((prev) => {
+      const next: BusySendMode = prev === 'queue' ? 'interrupt' : 'queue';
+      saveBusySendMode(next);
+      return next;
+    });
+  }, []);
+
+  const currentQueue = queuedBySession[session.id] || [];
+
+  const setInput = React.useCallback((next: string | ((prev: string) => string)) => {
+    setInputState((prev) => {
+      const value = typeof next === 'function' ? next(prev) : next;
+      saveSessionDraft(sessionIdRef.current, value);
+      return value;
+    });
+  }, []);
   const [attachments, setAttachments] = useState<MessageAttachment[]>([]);
   const [inspectOpen, setInspectOpen] = useState(false);
   const [activityHistoryOpen, setActivityHistoryOpen] = useState<boolean>(() => {
@@ -189,8 +232,9 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
     [isScrubbing, scrubCount, session.messages]
   );
 
-  // Reset scrubber, undo state, and composer override when switching threads in this pane
+  // Restore per-session draft and reset scrubber, undo state, and composer override when switching threads
   useEffect(() => {
+    setInputState(loadSessionDraft(session.id));
     setScrubCount(null);
     setUndoBuffer(null);
     setShowComposerOverride(false);
@@ -266,6 +310,43 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
       kind: 'markdown',
       content: msg.content,
     });
+  };
+
+  const handleSaveMessageToMemory = async (msg: WorkspaceMessage) => {
+    if (!session.projectId || !msg.content.trim()) return;
+    try {
+      const clipped = msg.content.trim().slice(0, 2400);
+      await appendProjectMemory(config, session.projectId, clipped, session.title || 'Chat Excerpt');
+      emitToast('Pinned excerpt to Project Memory (.eay/memory.md)', 'success');
+    } catch (err) {
+      emitToast(err instanceof Error ? err.message : 'Failed to save to .eay/memory.md', 'error');
+    }
+  };
+
+  const findCheckpointForRevert = (targetCount: number): string | null => {
+    if (!session.projectId) return null;
+    for (let i = Math.max(0, targetCount); i < session.messages.length; i++) {
+      const cp = session.messages[i]?.checkpointId;
+      if (cp) return cp;
+    }
+    return null;
+  };
+
+  const handleRevertFilesAndChat = async (targetCount: number) => {
+    if (isStreaming || !session.projectId) return;
+    const checkpointId = findCheckpointForRevert(targetCount);
+    if (!checkpointId) {
+      handleRevertToSnapshot(targetCount);
+      return;
+    }
+    try {
+      await restoreProjectCheckpoint(config, session.projectId, checkpointId);
+      workspaceFiles?.refreshAll();
+      handleRevertToSnapshot(targetCount);
+      emitToast(`Restored project files & chat to snapshot #${targetCount}`, 'success');
+    } catch (err) {
+      emitToast(err instanceof Error ? err.message : 'Failed to restore file checkpoint', 'error');
+    }
   };
 
   const handleStop = () => {
@@ -350,7 +431,29 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
 
   const handleSend = async (overridePrompt?: string) => {
     const promptText = (overridePrompt ?? input).trim();
-    if ((!promptText && attachments.length === 0) || isStreaming) return;
+    if (!promptText && attachments.length === 0) return;
+
+    if (isStreaming) {
+      const sent = attachments;
+      setInput('');
+      setAttachments([]);
+      if (busySendMode === 'interrupt') {
+        chat.stop(session.id);
+        if (remoteActiveRunId) {
+          cancelSubagent(config, remoteActiveRunId).catch(() => {});
+        }
+        await chat.send(session, session.messages, promptText, sent);
+      } else {
+        setQueuedBySession((prev) => ({
+          ...prev,
+          [session.id]: [
+            ...(prev[session.id] || []),
+            { id: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, text: promptText, attachments: sent },
+          ],
+        }));
+      }
+      return;
+    }
 
     const baseMessages = isScrubbing
       ? session.messages.slice(0, scrubCount)
@@ -372,6 +475,41 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
     setInput('');
     setAttachments([]);
     await chat.send(session, baseMessages, promptText, sent);
+  };
+
+  // Auto-dispatch the next queued prompt as soon as streaming finishes for this session
+  const wasStreamingRef = useRef(isStreaming);
+  useEffect(() => {
+    const wasStreaming = wasStreamingRef.current;
+    wasStreamingRef.current = isStreaming;
+    if (wasStreaming && !isStreaming && currentQueue.length > 0) {
+      const [nextItem, ...rest] = currentQueue;
+      setQueuedBySession((prev) => ({ ...prev, [session.id]: rest }));
+      void chat.send(session, session.messages, nextItem.text, nextItem.attachments);
+    }
+  }, [isStreaming, currentQueue, session, chat]);
+
+  const handleSendQueuedNow = (itemId: string) => {
+    const item = currentQueue.find((q) => q.id === itemId);
+    if (!item) return;
+    setQueuedBySession((prev) => ({
+      ...prev,
+      [session.id]: (prev[session.id] || []).filter((q) => q.id !== itemId),
+    }));
+    if (isStreaming) {
+      chat.stop(session.id);
+      if (remoteActiveRunId) {
+        cancelSubagent(config, remoteActiveRunId).catch(() => {});
+      }
+    }
+    void chat.send(session, session.messages, item.text, item.attachments);
+  };
+
+  const handleRemoveQueued = (itemId: string) => {
+    setQueuedBySession((prev) => ({
+      ...prev,
+      [session.id]: (prev[session.id] || []).filter((q) => q.id !== itemId),
+    }));
   };
 
   const handleEditUserMessage = async (userMsgId: string, nextContent: string) => {
@@ -553,6 +691,35 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
     ? 'max-w-5xl mx-auto'
     : 'max-w-3xl mx-auto';
 
+  const navigate = useNavigate();
+  const { tasks: projectTasks } = useProjectTasks(session.projectId);
+
+  const linkedTasks = useMemo(() => {
+    if (!session.projectId || projectTasks.length === 0) return [];
+    const seen = new Set<string>();
+    const result: typeof projectTasks = [];
+    // 1. Direct task run session match
+    for (const t of projectTasks) {
+      if (t.session_id === session.id) {
+        seen.add(t.id);
+        result.push(t);
+      }
+    }
+    // 2. Tasks mentioned in session title or messages (@KEY or [KEY])
+    const haystack = [
+      session.title || '',
+      ...session.messages.map((m) => m.content || ''),
+    ].join('\n');
+    for (const t of projectTasks) {
+      if (seen.has(t.id)) continue;
+      if (haystack.includes(`@${t.key}`) || haystack.includes(`[${t.key}]`)) {
+        seen.add(t.id);
+        result.push(t);
+      }
+    }
+    return result.slice(0, 6);
+  }, [session.id, session.projectId, session.title, session.messages, projectTasks]);
+
   const snapshotLayout = appearance.snapshotLayout || 'popover';
   const sharedSnapshotProps: SessionSnapshotProps = {
     messages: session.messages,
@@ -567,6 +734,14 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
       : undefined,
     onScrubChange: setScrubCount,
     onRevertToSnapshot: handleRevertToSnapshot,
+    canRevertFilesForCount: session.projectId
+      ? (targetCount) => Boolean(findCheckpointForRevert(targetCount))
+      : undefined,
+    onRevertFilesAndChat: session.projectId
+      ? (targetCount) => {
+          void handleRevertFilesAndChat(targetCount);
+        }
+      : undefined,
     onBranchFromSnapshot: onForkSession
       ? (targetCount) => {
           setScrubCount(null);
@@ -624,6 +799,47 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
         onToggleSplitLayout={onToggleSplitLayout}
       />
 
+      {linkedTasks.length > 0 && session.projectId && (
+        <div className="shrink-0 px-3 py-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/55 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)] shrink-0 mr-0.5">
+            Tasks
+          </span>
+          {linkedTasks.map((t) => {
+            const isDirect = t.session_id === session.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() =>
+                  navigate(
+                    `/tasks/${encodeURIComponent(session.projectId!)}?task=${encodeURIComponent(t.id)}`,
+                    { flushSync: true }
+                  )
+                }
+                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[6px] text-[11px] border transition-colors shrink-0 max-w-[280px] cursor-pointer ${
+                  isDirect
+                    ? 'bg-[var(--accent-secondary-soft)] border-[var(--accent-secondary)]/40 text-[var(--text-primary)] hover:border-[var(--accent-secondary)]'
+                    : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                }`}
+                title={`Open ${t.key} — ${t.title} (${TASK_STATUS_META[t.status]?.label || t.status})`}
+              >
+                <TaskStatusGlyph
+                  status={t.status}
+                  running={Boolean(t.active_run_id)}
+                  size={11}
+                />
+                <span className="font-mono font-semibold shrink-0">{t.key}</span>
+                <span className="truncate">{t.title}</span>
+                <span className="text-[9.5px] font-mono text-[var(--text-muted)] shrink-0">
+                  {TASK_STATUS_META[t.status]?.label || t.status}
+                </span>
+                <ArrowUpRight className="w-3 h-3 text-[var(--text-muted)] shrink-0" />
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       <AnimatePresence initial={false}>
         {activityHistoryOpen && (
           <motion.div
@@ -637,25 +853,27 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
               ease: [0.16, 1, 0.3, 1],
             }}
           >
-            <SessionActivityHistoryPanel
-              session={session}
-              allSessions={allSessions}
-              gatewaySessions={gatewaySessions}
-              projectName={projectName || workspaceFiles?.displayTitle}
-              onSelectSession={onSelectSession}
-              onOpenGatewaySession={onOpenGatewaySession}
-              expanded={activityExpanded}
-              onToggleExpanded={() => setActivityExpanded((v) => !v)}
-              onClose={() => {
-                setActivityExpanded(false);
-                setActivityHistoryOpen(false);
-                try {
-                  localStorage.setItem('eay_workspace_activity_history_open_v1', '0');
-                } catch {
-                  // Ignore storage restrictions
-                }
-              }}
-            />
+            <Suspense fallback={null}>
+              <SessionActivityHistoryPanel
+                session={session}
+                allSessions={allSessions}
+                gatewaySessions={gatewaySessions}
+                projectName={projectName || workspaceFiles?.displayTitle}
+                onSelectSession={onSelectSession}
+                onOpenGatewaySession={onOpenGatewaySession}
+                expanded={activityExpanded}
+                onToggleExpanded={() => setActivityExpanded((v) => !v)}
+                onClose={() => {
+                  setActivityExpanded(false);
+                  setActivityHistoryOpen(false);
+                  try {
+                    localStorage.setItem('eay_workspace_activity_history_open_v1', '0');
+                  } catch {
+                    // Ignore storage restrictions
+                  }
+                }}
+              />
+            </Suspense>
           </motion.div>
         )}
       </AnimatePresence>
@@ -737,6 +955,9 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
             }}
             onOpenArtifact={onOpenArtifact}
             onPinMessage={handlePinMessageToCanvas}
+            onSaveToMemory={
+              session.projectId ? (msg) => void handleSaveMessageToMemory(msg) : undefined
+            }
             onReadAloud={(text) => setMediaStudio({ open: true, tab: 'tts', text })}
             onRunLocalDemo={handleRunLocalCanvasDemo}
             battleUrl={config.battleUrl}
@@ -761,8 +982,69 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
           onToggleComposer={() => setShowComposerOverride((v) => !v)}
         />
 
+        {/* Queued follow-up messages waiting for current run to finish */}
+        {currentQueue.length > 0 && (
+          <div className={`w-full px-4 pb-1.5 ${effectiveContainerWidthClass}`}>
+            <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/80 overflow-hidden">
+              <div className="flex items-center justify-between px-3 py-1 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 text-[10.5px] font-mono text-[var(--text-muted)]">
+                <span className="inline-flex items-center gap-1.5">
+                  <ListOrdered className="w-3 h-3 text-[var(--accent-secondary)]" />
+                  Queued ({currentQueue.length}) — sends automatically when current run finishes
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setQueuedBySession((prev) => ({ ...prev, [session.id]: [] }))}
+                  className="hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+              <div className="divide-y divide-[var(--border-subtle)]/60 max-h-32 overflow-y-auto">
+                {currentQueue.map((item, idx) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-2 px-3 py-1.5 text-[12px]"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <CornerDownRight className="w-3 h-3 text-[var(--text-muted)] shrink-0" />
+                      <span className="text-[10px] font-mono text-[var(--text-muted)] shrink-0">
+                        #{idx + 1}
+                      </span>
+                      <span className="text-[var(--text-primary)] truncate">
+                        {item.text || `(${item.attachments.length} attachment)`}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleSendQueuedNow(item.id)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] text-[10.5px] font-medium border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                        title="Stop current run and send this message now"
+                      >
+                        <Zap className="w-2.5 h-2.5 text-amber-400" />
+                        Send now
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveQueued(item.id)}
+                        className="p-0.5 text-[var(--text-muted)] hover:text-[var(--status-err)] cursor-pointer"
+                        aria-label="Remove queued message"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
         {(!hasDockedQuestion || showComposerOverride) && (
           <Composer
+            busySendMode={busySendMode}
+            onToggleBusySendMode={toggleBusySendMode}
+            queuedCount={currentQueue.length}
             session={session}
             onUpdateSession={onUpdateSession}
             input={input}

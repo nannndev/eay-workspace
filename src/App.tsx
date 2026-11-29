@@ -22,6 +22,7 @@ import { ToastProvider } from './components/ui/ToastProvider';
 import { SafeDndProvider } from './components/ui/SafeDndProvider';
 import { EayLogo } from './components/ui/EayLogo';
 import { QuickOpenFileModal } from './components/layout/QuickOpenFileModal';
+import { ProviderQuotaFooterBar } from './components/layout/ProviderQuotaFooterBar';
 import { useGateway } from './hooks/gateway/useGatewayConnection';
 import {
   gwKey,
@@ -145,10 +146,37 @@ export default function App() {
     refetchApprovals
   );
 
-  const openSession = useCallback((id: string) => navigate(`/workspace/${id}`), [navigate]);
+  // Mirror server-created task chat sessions into the sidebar & chat UI whenever a task starts/finishes.
+  const lastTaskSessionSyncRef = useRef<number>(0);
+  useEffect(() => {
+    const latest = gw.liveEvents[0];
+    if (!latest) return;
+    if (latest.phase === 'task_run_started' || latest.phase === 'task_run_finished') {
+      const evTs = latest.ts ?? 0;
+      if (evTs !== lastTaskSessionSyncRef.current) {
+        lastTaskSessionSyncRef.current = evTs;
+        void ws.refreshFromGateway();
+      }
+    }
+  }, [gw.liveEvents, ws.refreshFromGateway]);
+
+  const sessionsRef = useRef(ws.sessions);
+  sessionsRef.current = ws.sessions;
+
+  const openSession = useCallback(
+    (id: string) => {
+      if (!sessionsRef.current.some((s) => s.id === id)) {
+        void ws.refreshFromGateway();
+      }
+      navigate(`/workspace/${id}`, { flushSync: true });
+    },
+    [navigate, ws.refreshFromGateway]
+  );
   const setNavSection = useCallback(
     (section: NavSection) =>
-      section === 'workspace' ? openSession(activeSession.id) : navigate(`/${section}`),
+      section === 'workspace'
+        ? openSession(activeSession.id)
+        : navigate(`/${section}`, { flushSync: true }),
     [navigate, openSession, activeSession.id]
   );
 
@@ -212,7 +240,9 @@ export default function App() {
   const openProjectPage = useCallback(
     (projectId: string, tab?: string) => {
       setActiveProjectId(projectId);
-      navigate(tab ? `/projects/${projectId}/${tab}` : `/projects/${projectId}`);
+      navigate(tab ? `/projects/${projectId}/${tab}` : `/projects/${projectId}`, {
+        flushSync: true,
+      });
     },
     [navigate]
   );
@@ -549,7 +579,7 @@ export default function App() {
                 onSelectProject={selectProject}
                 onOpenProjectTasks={(projectId) => {
                   setActiveProjectId(projectId);
-                  navigate(`/tasks/${projectId}`);
+                  navigate(`/tasks/${projectId}`, { flushSync: true });
                 }}
                 activeProjectTasksId={
                   tasksRouteMatch?.params.projectId ||
@@ -823,6 +853,9 @@ export default function App() {
                 </>
               )}
             </div>
+            <ProviderQuotaFooterBar
+              onOpenGatewayProviders={() => navigate('/gateway/providers')}
+            />
           </div>
 
           {themeModalOpen && (
@@ -964,6 +997,13 @@ export default function App() {
             config={config}
             connected={gw.health.status === 'ok'}
             liveEvents={gw.liveEvents}
+            allSessions={ws.sessions}
+            projects={projects}
+            onSelectSession={(sid) => {
+              const target = ws.sessions.find((s) => s.id === sid);
+              if (target) setActiveProjectId(target.projectId);
+              openSession(sid);
+            }}
           />
 
           <DesktopUpdateBanner updater={updater} />

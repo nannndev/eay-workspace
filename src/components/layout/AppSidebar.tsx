@@ -601,7 +601,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
             title={
               props.updater?.status === 'available'
                 ? `Update v${props.updater.availableVersion} available — About & Community`
-                : `EAY Workspace v${props.updater?.currentVersion || '0.1.0'} — About, GitHub & Discord`
+                : `EAY Workspace v${props.updater?.currentVersion || '0.3.0'} — About, GitHub & Discord`
             }
             className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-[var(--radius-sm)] text-[11px] font-mono tabular-nums hover:bg-[var(--bg-hover)] transition-colors cursor-pointer shrink-0 ${
               props.updater?.status === 'available'
@@ -612,7 +612,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
             {props.updater?.status === 'available' ? (
               <span>↑ v{props.updater.availableVersion}</span>
             ) : (
-              <span>v{props.updater?.currentVersion || '0.1.0'}</span>
+              <span>v{props.updater?.currentVersion || '0.3.0'}</span>
             )}
           </button>
         </div>
