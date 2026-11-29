@@ -73,8 +73,8 @@ export const AboutAppModal: React.FC<AboutAppModalProps> = ({
 }) => {
   if (!open) return null;
 
-  const workspaceVersion = updater?.currentVersion || '0.1.0';
-  const gatewayVersion = health.status === 'ok' ? `v${health.version || '0.11'}` : 'Offline';
+  const workspaceVersion = updater?.currentVersion || '0.3.0';
+  const gatewayVersion = health.status === 'ok' ? `v${health.version || '0.13.0'}` : 'Offline';
 
   return (
     <div

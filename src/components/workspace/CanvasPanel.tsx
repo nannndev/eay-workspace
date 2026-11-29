@@ -4,12 +4,18 @@ import {
   Code2,
   Copy,
   Download,
+  ExternalLink,
   Eye,
   FileDiff,
   FilePlus2,
   FileText,
+  Globe,
+  Monitor,
+  RefreshCw,
   RotateCcw,
   SendHorizontal,
+  Smartphone,
+  Tablet,
   Trash2,
   Upload,
   WrapText,
@@ -23,6 +29,7 @@ import { FilePreviewKind, detectLanguage } from '../../lib/files/codeHighlighter
 import { computeLineDiff, getDiffStats } from '../../lib/files/diffEngine';
 import { getFileMimeType, isBinaryPreviewFile, renderFileIcon } from '../../lib/files/fileIcons';
 import { CustomSelect } from '../ui/CustomSelect';
+import { useContextMenu } from '../ui/ContextMenuProvider';
 
 interface CanvasPanelProps {
   mode: WorkspaceMode;
@@ -33,7 +40,20 @@ interface CanvasPanelProps {
   onUpdateArtifact: (id: string, patch: Partial<CanvasArtifact>) => void;
   onDeleteArtifact: (id: string) => void;
   onSendArtifactToPrompt: (artifact: CanvasArtifact) => void;
+  onSendPromptToChat?: (prompt: string) => void;
   onClose: () => void;
+}
+
+const LIVE_URL_STORAGE_KEY = 'eay_canvas_live_url_v1';
+const QUICK_LOCAL_PORTS = [3000, 5173, 8080, 4321];
+
+function normalizeLiveUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return 'http://localhost:5173';
+  if (/^:\d+/.test(trimmed)) return `http://localhost${trimmed}`;
+  if (/^\d+$/.test(trimmed)) return `http://localhost:${trimmed}`;
+  if (!/^https?:\/\//i.test(trimmed)) return `http://${trimmed}`;
+  return trimmed;
 }
 
 function resolveCanvasPreviewKind(artifact: CanvasArtifact | null): FilePreviewKind {
@@ -67,13 +87,59 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
   onUpdateArtifact,
   onDeleteArtifact,
   onSendArtifactToPrompt,
+  onSendPromptToChat,
   onClose,
 }) => {
   const [viewMode, setViewMode] = useState<'code' | 'diff' | 'preview'>('code');
   const [wrap, setWrap] = useState(false);
   const [copied, setCopied] = useState(false);
   const [cursorPos, setCursorPos] = useState<EditorCursorPosition>({ line: 1, col: 1 });
+  const [liveUrlMode, setLiveUrlMode] = useState(false);
+  const [liveUrlInput, setLiveUrlInput] = useState(() => {
+    try {
+      return localStorage.getItem(LIVE_URL_STORAGE_KEY) || 'http://localhost:5173';
+    } catch {
+      return 'http://localhost:5173';
+    }
+  });
+  const [committedUrl, setCommittedUrl] = useState(() => normalizeLiveUrl(liveUrlInput));
+  const [iframeReloadKey, setIframeReloadKey] = useState(0);
+  const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
+  const [issueNote, setIssueNote] = useState('');
   const uploadInputRef = useRef<HTMLInputElement>(null);
+  const { openContextMenu } = useContextMenu();
+
+  const applyLiveUrl = (raw: string) => {
+    const normalized = normalizeLiveUrl(raw);
+    setLiveUrlInput(normalized);
+    setCommittedUrl(normalized);
+    setIframeReloadKey((k) => k + 1);
+    try {
+      localStorage.setItem(LIVE_URL_STORAGE_KEY, normalized);
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const handleSendLiveIssue = () => {
+    const note = issueNote.trim();
+    const prompt = note
+      ? `[Live Preview @ ${committedUrl} (${viewport})]\n${note}`
+      : `Inspect the live app running at ${committedUrl} (${viewport} viewport) and help me refine the UI.`;
+    if (onSendPromptToChat) {
+      onSendPromptToChat(prompt);
+    } else {
+      onSendArtifactToPrompt({
+        id: 'live-preview',
+        title: 'live-preview-note.md',
+        language: 'markdown',
+        kind: 'markdown',
+        content: prompt,
+        updatedAt: Date.now(),
+      });
+    }
+    setIssueNote('');
+  };
   const lastAutoSwitchedIdRef = useRef<string | null>(null);
 
   // Store initial content snapshot per artifact so we can always show real Changes (Diff)
@@ -277,8 +343,21 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
       {/* Top tab bar (pixel-aligned h-9 with WorkspaceTabBar) */}
       <div className="shrink-0 h-9 flex items-center justify-between gap-2 px-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
         <div className="flex items-center gap-1 overflow-x-auto min-w-0">
+          <button
+            type="button"
+            onClick={() => setLiveUrlMode((v) => !v)}
+            title="Live Localhost / Dev Server Preview"
+            className={`h-7 inline-flex items-center gap-1.5 px-2.5 text-[11.5px] rounded-[var(--radius-sm)] transition-colors shrink-0 cursor-pointer ${
+              liveUrlMode
+                ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium border border-[var(--accent)]/50'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+            }`}
+          >
+            <Globe className="w-3.5 h-3.5 text-[var(--accent-secondary)]" />
+            <span>Live URL</span>
+          </button>
           {artifacts.map((art) => {
-            const isSelected = active?.id === art.id;
+            const isSelected = !liveUrlMode && active?.id === art.id;
             const artBaseline = baselinesRef.current.get(art.id);
             const artModified =
               !isBinaryPreviewFile(art.title) &&
@@ -287,6 +366,37 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
             return (
               <div
                 key={art.id}
+                onContextMenu={(ev) => {
+                  openContextMenu(ev, {
+                    title: art.title,
+                    subtitle: `Canvas · ${art.kind}`,
+                    items: [
+                      {
+                        id: 'canvas-ask-ai',
+                        label: 'Attach to Chat (Ask AI)',
+                        icon: <SendHorizontal className="w-3.5 h-3.5 text-[var(--accent)]" />,
+                        onSelect: () => onSendArtifactToPrompt(art),
+                      },
+                      {
+                        id: 'canvas-copy',
+                        label: 'Copy Content',
+                        disabled: Boolean(art.dataUrl && !art.content),
+                        icon: <Copy className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+                        onSelect: () => {
+                          void navigator.clipboard?.writeText(art.content).catch(() => {});
+                        },
+                      },
+                      { type: 'separator', id: 'sep-canvas-del' },
+                      {
+                        id: 'canvas-delete',
+                        label: 'Delete Artifact',
+                        danger: true,
+                        icon: <Trash2 className="w-3.5 h-3.5" />,
+                        onSelect: () => onDeleteArtifact(art.id),
+                      },
+                    ],
+                  });
+                }}
                 className={`group h-7 flex items-center gap-1.5 px-2.5 text-[11.5px] rounded-[var(--radius-sm)] transition-colors shrink-0 ${
                   isSelected
                     ? 'bg-[var(--bg-canvas)] text-[var(--text-primary)] font-medium border border-[var(--border-subtle)] shadow-2xs'
@@ -295,7 +405,10 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
               >
                 <button
                   type="button"
-                  onClick={() => onSelectArtifact(art.id)}
+                  onClick={() => {
+                    setLiveUrlMode(false);
+                    onSelectArtifact(art.id);
+                  }}
                   className="flex items-center gap-1.5 max-w-[150px] truncate"
                 >
                   {renderFileIcon(art.title, 'w-3.5 h-3.5 shrink-0')}
@@ -345,8 +458,150 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
         </button>
       </div>
 
-      {/* Empty canvas state */}
-      {!active ? (
+      {/* Live Localhost / Dev Server Mode */}
+      {liveUrlMode ? (
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+          {/* Browser Address & Viewport Bar */}
+          <div className="shrink-0 px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-1.5">
+            <div className="flex items-center gap-1.5">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  applyLiveUrl(liveUrlInput);
+                }}
+                className="flex-1 flex items-center gap-1.5 min-w-0"
+              >
+                <input
+                  type="text"
+                  value={liveUrlInput}
+                  onChange={(e) => setLiveUrlInput(e.target.value)}
+                  placeholder="http://localhost:5173"
+                  aria-label="Live preview URL"
+                  className="flex-1 min-w-0 px-2.5 py-1 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+                />
+                <button
+                  type="submit"
+                  className="px-2.5 py-1 text-[11px] font-medium rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
+                >
+                  Go
+                </button>
+              </form>
+
+              <button
+                type="button"
+                onClick={() => setIframeReloadKey((k) => k + 1)}
+                title="Reload preview"
+                className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+              </button>
+
+              <div className="flex items-center gap-0.5 p-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
+                {(
+                  [
+                    { id: 'desktop', icon: Monitor, title: 'Desktop (100%)' },
+                    { id: 'tablet', icon: Tablet, title: 'Tablet (768px)' },
+                    { id: 'mobile', icon: Smartphone, title: 'Mobile (390px)' },
+                  ] as const
+                ).map(({ id, icon: Icon, title }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    title={title}
+                    onClick={() => setViewport(id)}
+                    className={`p-1 rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
+                      viewport === id
+                        ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                  </button>
+                ))}
+              </div>
+
+              <a
+                href={committedUrl}
+                target="_blank"
+                rel="noreferrer"
+                title="Open in external browser"
+                className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
+
+            <div className="flex items-center gap-1.5 text-[10.5px] font-mono text-[var(--text-muted)] overflow-x-auto">
+              <span className="shrink-0">Quick ports:</span>
+              {QUICK_LOCAL_PORTS.map((port) => {
+                const url = `http://localhost:${port}`;
+                const activePort = committedUrl === url;
+                return (
+                  <button
+                    key={port}
+                    type="button"
+                    onClick={() => applyLiveUrl(url)}
+                    className={`px-1.5 py-0.5 rounded border transition-colors cursor-pointer shrink-0 ${
+                      activePort
+                        ? 'border-[var(--accent)]/50 bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    :{port}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Responsive Iframe Stage */}
+          <div className="flex-1 min-h-0 bg-[var(--bg-code)] flex items-stretch justify-center overflow-auto p-2">
+            <div
+              className="h-full bg-white rounded-[var(--radius-sm)] overflow-hidden border border-[var(--border-subtle)] shadow-md transition-[width] duration-200"
+              style={{
+                width:
+                  viewport === 'mobile'
+                    ? '390px'
+                    : viewport === 'tablet'
+                    ? '768px'
+                    : '100%',
+                maxWidth: '100%',
+              }}
+            >
+              <iframe
+                key={`${committedUrl}-${iframeReloadKey}`}
+                src={committedUrl}
+                title={`Live preview ${committedUrl}`}
+                className="w-full h-full border-0 bg-white"
+              />
+            </div>
+          </div>
+
+          {/* Prompt Bridge Footer */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSendLiveIssue();
+            }}
+            className="shrink-0 p-2.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center gap-2"
+          >
+            <input
+              type="text"
+              value={issueNote}
+              onChange={(e) => setIssueNote(e.target.value)}
+              placeholder="Describe UI bug or change on this page to send to Chat…"
+              className="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+            />
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer shrink-0"
+            >
+              <SendHorizontal className="w-3.5 h-3.5" />
+              <span>Send to Agent</span>
+            </button>
+          </form>
+        </div>
+      ) : !active ? (
         <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
           <div className="w-10 h-10 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] flex items-center justify-center mb-3">
             {mode === 'research' || mode === 'writing' ? (
@@ -360,16 +615,16 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
               ? 'Research Scratchpad'
               : mode === 'writing'
               ? 'Editorial Scratchpad'
-              : 'AI Artifacts & Scratchpad'}
+              : 'AI Artifacts & Live Preview'}
           </h3>
           <p className="mt-1.5 text-xs text-[var(--text-muted)] max-w-xs leading-relaxed">
-            Pin HTML prototypes, SVGs, CSVs, Markdown drafts, or uploaded files beside chat. Edits here stay in this chat session and never overwrite project files.
+            Pin HTML prototypes, SVGs, CSVs, Markdown drafts, or preview a running localhost dev server right beside chat.
           </p>
-          <div className="mt-4 flex items-center gap-2">
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
             <button
               type="button"
               onClick={handleCreateDefault}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 transition-opacity whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
             >
               <FilePlus2 className="w-3.5 h-3.5" />
               <span>
@@ -382,8 +637,16 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
             </button>
             <button
               type="button"
+              onClick={() => setLiveUrlMode(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Globe className="w-3.5 h-3.5 text-[var(--accent-secondary)]" />
+              <span>Live Localhost</span>
+            </button>
+            <button
+              type="button"
               onClick={() => uploadInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors whitespace-nowrap cursor-pointer"
             >
               <Upload className="w-3.5 h-3.5" />
               <span>Open File</span>

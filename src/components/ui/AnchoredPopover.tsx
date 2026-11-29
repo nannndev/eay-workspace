@@ -108,7 +108,17 @@ export const AnchoredPopover: React.FC<AnchoredPopoverProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
-    const onViewportChange = () => updatePosition();
+    const onViewportChange = (ev?: Event) => {
+      if (
+        ev?.type === 'scroll' &&
+        ev.target instanceof Node &&
+        anchorRef.current &&
+        !ev.target.contains(anchorRef.current)
+      ) {
+        return;
+      }
+      updatePosition();
+    };
 
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);

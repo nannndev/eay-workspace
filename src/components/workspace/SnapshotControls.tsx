@@ -20,6 +20,8 @@ export interface SessionSnapshotProps {
   onLayoutChange?: (next: SnapshotLayout) => void;
   onScrubChange: (nextCount: number | null) => void;
   onRevertToSnapshot: (targetCount: number, prefillPrompt?: string) => void;
+  canRevertFilesForCount?: (targetCount: number) => boolean;
+  onRevertFilesAndChat?: (targetCount: number) => void;
   onBranchFromSnapshot?: (targetCount: number) => void;
   onUndoRevert: () => void;
   onDismissUndo: () => void;

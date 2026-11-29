@@ -119,9 +119,20 @@ export interface GatewayProjectFootprint {
   path: string;
   has_rules: boolean;
   rules_bytes: number;
+  has_memory?: boolean;
+  memory_bytes?: number;
   sessions_count: number;
   sessions: DiskSessionSummary[];
   gitignore_configured: boolean;
+}
+
+export interface ProjectFileCheckpoint {
+  id: string;
+  commit_sha: string;
+  label: string;
+  session_id?: string | null;
+  message_id?: string | null;
+  created_at: number;
 }
 
 export interface GatewayProject {
@@ -482,6 +493,8 @@ export interface WorkspaceMessage {
   };
   attachments?: MessageAttachment[];
   toolEvents?: GatewayEvent[];
+  /** Hidden Git file snapshot (`refs/eay/checkpoints/<id>`) captured right before this turn ran. */
+  checkpointId?: string;
   error?: string;
   isSimulated?: boolean;
 }

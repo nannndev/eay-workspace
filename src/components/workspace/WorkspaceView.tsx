@@ -293,8 +293,18 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
     prevScopeKeyRef.current = layoutScopeKey;
     prevExternalSessionIdRef.current = session.id;
     const validIds = new Set(sessionsById.keys());
+    const hydrated = hydrateLayoutForScope(
+      layoutScopeKey,
+      session.id,
+      validIds,
+      Boolean(workspaceFiles)
+    );
+    const targetTabId = sessionTabId(session.id);
+    const existingPane = findPaneWithTab(hydrated.root, targetTabId);
     setLayoutState(
-      hydrateLayoutForScope(layoutScopeKey, session.id, validIds, Boolean(workspaceFiles))
+      existingPane
+        ? selectTabInPane(hydrated, existingPane.id, targetTabId)
+        : openTabInPane(hydrated, hydrated.focusedPaneId, createSessionTab(session.id))
     );
   }, [layoutScopeKey, session.id, sessionsById, workspaceFiles]);
 
@@ -472,33 +482,47 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
 
   const handleFocusPane = useCallback(
     (paneId: string) => {
+      let nextSessionId: string | null = null;
       setLayoutState((prev) => {
         const next = focusPane(prev, paneId);
         const target = findLeafPane(next.root, paneId);
         const activeTab = target?.tabs.find((t) => t.id === target.activeTabId);
         if (activeTab?.kind === 'session') {
-          syncSelectedSessionToApp(activeTab.sessionId);
+          nextSessionId = activeTab.sessionId;
         }
         return next;
       });
+      if (nextSessionId) {
+        const sid = nextSessionId;
+        queueMicrotask(() => syncSelectedSessionToApp(sid));
+      }
     },
     [syncSelectedSessionToApp]
   );
 
   const handleSelectTab = useCallback(
     (paneId: string, tabId: string) => {
+      let nextSessionId: string | null = null;
+      let nextFilePath: string | null = null;
       setLayoutState((prev) => {
         const next = selectTabInPane(prev, paneId, tabId);
         const target = findLeafPane(next.root, paneId);
         const tab = target?.tabs.find((t) => t.id === tabId);
         if (tab?.kind === 'session') {
-          syncSelectedSessionToApp(tab.sessionId);
+          nextSessionId = tab.sessionId;
         } else if (tab?.kind === 'file') {
-          prevActiveWorkspaceTabRef.current = tab.filePath;
-          workspaceFiles?.selectWorkspaceTab(tab.filePath);
+          nextFilePath = tab.filePath;
         }
         return next;
       });
+      if (nextSessionId) {
+        const sid = nextSessionId;
+        queueMicrotask(() => syncSelectedSessionToApp(sid));
+      } else if (nextFilePath) {
+        const fp = nextFilePath;
+        prevActiveWorkspaceTabRef.current = fp;
+        queueMicrotask(() => workspaceFiles?.selectWorkspaceTab(fp));
+      }
     },
     [syncSelectedSessionToApp, workspaceFiles]
   );
@@ -506,6 +530,8 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
   const handleCloseTab = useCallback(
     (paneId: string, tabId: string) => {
       let closedFilePath: string | null = null;
+      let shouldCloseWorkspaceFile = false;
+      let nextSessionId: string | null = null;
       setLayoutState((prev) => {
         const pane = findLeafPane(prev.root, paneId);
         const closing = pane?.tabs.find((t) => t.id === tabId);
@@ -516,17 +542,25 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
         if (closedFilePath) {
           const remainingFiles = collectOpenFilePaths(next.root);
           if (!remainingFiles.has(closedFilePath)) {
-            workspaceFiles?.closeFileTab(closedFilePath);
+            shouldCloseWorkspaceFile = true;
           }
         }
 
         const nextFocused = getFocusedPane(next);
         const activeTab = nextFocused.tabs.find((t) => t.id === nextFocused.activeTabId);
         if (activeTab?.kind === 'session') {
-          syncSelectedSessionToApp(activeTab.sessionId);
+          nextSessionId = activeTab.sessionId;
         }
         return next;
       });
+      if (shouldCloseWorkspaceFile && closedFilePath) {
+        const fp = closedFilePath;
+        queueMicrotask(() => workspaceFiles?.closeFileTab(fp));
+      }
+      if (nextSessionId) {
+        const sid = nextSessionId;
+        queueMicrotask(() => syncSelectedSessionToApp(sid));
+      }
     },
     [workspaceFiles, syncSelectedSessionToApp]
   );
@@ -1320,6 +1354,10 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
                     })
                   }
                   onSendArtifactToPrompt={handleSendArtifactToPrompt}
+                  onSendPromptToChat={(prompt) => {
+                    focusChatTabForPrompt();
+                    setLocalPendingPrompt({ id: Date.now(), prompt });
+                  }}
                   onClose={() => onToggleCanvas(false)}
                 />
               </Suspense>

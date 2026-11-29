@@ -29,6 +29,8 @@ import { ExplorerSearchTab } from './ExplorerSearchTab';
 import { ExplorerChangesTab } from './ExplorerChangesTab';
 import { ExplorerContextMenu, ExplorerFsActionForm } from './ExplorerContextMenu';
 import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
+import { markContextMenuHandled, useContextMenu } from '../ui/ContextMenuProvider';
+import { emitToast } from '../ui/ToastProvider';
 
 const QUICK_LOOK_OPEN_DELAY_MS = 480;
 const QUICK_LOOK_SWITCH_DELAY_MS = 180;
@@ -71,6 +73,8 @@ export const ProjectFilesTree: React.FC<Props> = ({
   const folderInputRef = useRef<HTMLInputElement>(null);
   const copyTimerRef = useRef<number | null>(null);
   const contextMenuRef = useRef<HTMLDivElement>(null);
+  const contextAnchorRef = useRef<Node | null>(null);
+  const { closeContextMenu: closeGlobalContextMenu } = useContextMenu();
   const quickLookOpenTimerRef = useRef<number | null>(null);
   const quickLookCloseTimerRef = useRef<number | null>(null);
   const quickLookReqIdRef = useRef(0);
@@ -288,17 +292,30 @@ export const ProjectFilesTree: React.FC<Props> = ({
         setContextMenu(null);
       }
     };
-    const handleDismiss = () => setContextMenu(null);
+    const handleResize = () => setContextMenu(null);
+    const handleScroll = (ev: Event) => {
+      const scrollTarget = ev.target;
+      if (contextMenuRef.current && scrollTarget instanceof Node && contextMenuRef.current.contains(scrollTarget)) {
+        return;
+      }
+      if (
+        scrollTarget instanceof Node &&
+        contextAnchorRef.current &&
+        scrollTarget.contains(contextAnchorRef.current)
+      ) {
+        setContextMenu(null);
+      }
+    };
 
     document.addEventListener('mousedown', handleMouseDown);
     document.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('resize', handleDismiss);
-    window.addEventListener('scroll', handleDismiss, true);
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('scroll', handleScroll, true);
     return () => {
       document.removeEventListener('mousedown', handleMouseDown);
       document.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('resize', handleDismiss);
-      window.removeEventListener('scroll', handleDismiss, true);
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('scroll', handleScroll, true);
     };
   }, [contextMenu]);
 
@@ -322,9 +339,12 @@ export const ProjectFilesTree: React.FC<Props> = ({
   ) => {
     ev.preventDefault();
     ev.stopPropagation();
+    markContextMenuHandled(ev);
+    closeGlobalContextMenu();
     dismissQuickLook();
-    const menuWidth = 208;
-    const menuHeight = item.isDir ? 104 : item.hasChange ? 204 : 172;
+    contextAnchorRef.current = ev.currentTarget as Node;
+    const menuWidth = 224;
+    const menuHeight = 220;
     const x = Math.max(8, Math.min(ev.clientX, window.innerWidth - menuWidth - 8));
     const y = Math.max(8, Math.min(ev.clientY, window.innerHeight - menuHeight - 8));
     setContextMenu({ x, y, ...item });
@@ -339,25 +359,65 @@ export const ProjectFilesTree: React.FC<Props> = ({
   };
 
   const handleSubmitFsAction = async () => {
-    if (!fsAction) return;
+    if (!fsAction || fsBusy) return;
+    if (fsAction.kind === 'delete') {
+      if (!deleteEntry || !fsAction.basePath) return;
+      setFsBusy(true);
+      try {
+        const ok = await deleteEntry(fsAction.basePath, Boolean(fsAction.isDir));
+        if (ok) {
+          emitToast(
+            `Deleted ${fsAction.isDir ? 'folder' : 'file'} ${fsAction.basePath}`,
+            'success'
+          );
+          setFsAction(null);
+        } else {
+          emitToast(`Failed to delete ${fsAction.basePath}`, 'error');
+        }
+      } finally {
+        setFsBusy(false);
+      }
+      return;
+    }
+
     const val = fsAction.value.trim();
-    if (!val || fsBusy) return;
+    if (!val) return;
     setFsBusy(true);
     try {
       if (fsAction.kind === 'new_file' && createFile) {
-        const target = fsAction.basePath ? `${fsAction.basePath}/${val}` : val;
+        const target = fsAction.basePath ? `${fsAction.basePath}/${val.replace(/^\/+/, '')}` : val;
         const ok = await createFile(target);
         if (ok) {
+          if (fsAction.basePath) expandDir?.(fsAction.basePath);
           setFsAction(null);
+          emitToast(`Created file ${target}`, 'success');
           void openFile(target, { preferDiff: false, activateTab: true });
+        } else {
+          emitToast(`Failed to create ${target}`, 'error');
         }
       } else if (fsAction.kind === 'new_folder' && createFolder) {
-        const target = fsAction.basePath ? `${fsAction.basePath}/${val}` : val;
+        const target = fsAction.basePath ? `${fsAction.basePath}/${val.replace(/^\/+/, '')}` : val;
         const ok = await createFolder(target);
-        if (ok) setFsAction(null);
+        if (ok) {
+          if (fsAction.basePath) expandDir?.(fsAction.basePath);
+          expandDir?.(target);
+          setFsAction(null);
+          emitToast(`Created folder ${target}`, 'success');
+        } else {
+          emitToast(`Failed to create folder ${target}`, 'error');
+        }
       } else if (fsAction.kind === 'rename' && renameEntry) {
+        if (val === fsAction.basePath) {
+          setFsAction(null);
+          return;
+        }
         const ok = await renameEntry(fsAction.basePath, val);
-        if (ok) setFsAction(null);
+        if (ok) {
+          setFsAction(null);
+          emitToast(`Renamed to ${val}`, 'success');
+        } else {
+          emitToast(`Failed to rename ${fsAction.basePath}`, 'error');
+        }
       }
     } finally {
       setFsBusy(false);
@@ -749,6 +809,17 @@ export const ProjectFilesTree: React.FC<Props> = ({
             setInlinePreviewExpanded(true);
             void openFile(path, { preferDiff: false, activateTab: false });
           }}
+          onToggleDir={toggleDir}
+          onSendToChat={
+            onSendToChat
+              ? (path, isDir) =>
+                  onSendToChat({
+                    prompt: isDir ? `@${path}/ ` : `@${path} `,
+                    title: path,
+                  })
+              : undefined
+          }
+          onRefresh={handleRefreshAll}
           onStartFsAction={(action) => {
             if (action.kind === 'new_file' || action.kind === 'new_folder') {
               setSidebarTab('files');
@@ -756,9 +827,12 @@ export const ProjectFilesTree: React.FC<Props> = ({
             setFsAction(action);
           }}
           onDelete={(target, isDir) => {
-            if (deleteEntry && window.confirm(`Delete "${target}"?`)) {
-              void deleteEntry(target, isDir);
-            }
+            setFsAction({
+              kind: 'delete',
+              basePath: target,
+              value: target,
+              isDir,
+            });
           }}
           onClose={() => setContextMenu(null)}
         />

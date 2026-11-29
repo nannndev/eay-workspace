@@ -24,9 +24,10 @@ export interface ExplorerContextMenuState {
 }
 
 export interface ExplorerFsActionState {
-  kind: 'new_file' | 'new_folder' | 'rename';
+  kind: 'new_file' | 'new_folder' | 'rename' | 'delete';
   basePath: string;
   value: string;
+  isDir?: boolean;
 }
 
 const GIT_STATUS_VISUALS: Record<ProjectChangeStatus, GitStatusVisual> = {

@@ -4,7 +4,7 @@ import {
   WorkspaceSession,
 } from '../../types/gateway';
 
-export type ActivityRangeWeeks = 4 | 12 | 24;
+export type ActivityRangeWeeks = 4 | 12 | 24 | 52;
 export type ActivityScope = 'project' | 'all';
 export type ActivityIntensity = 0 | 1 | 2 | 3 | 4;
 

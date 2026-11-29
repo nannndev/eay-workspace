@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
-import { FileCode, GitCompare, Plus, Slash, Sparkles, Trash2, X } from 'lucide-react';
+import { CheckSquare, FileCode, GitCompare, Plus, Slash, Sparkles, Trash2, X } from 'lucide-react';
 import { PromptTemplate } from '../../lib/workspace/promptLibrary';
 
 export interface MentionItem {
   id: string;
-  kind: 'file' | 'git-diff' | 'skill';
+  kind: 'file' | 'git-diff' | 'skill' | 'task';
   label: string;
   sublabel?: string;
   path?: string;
   skillName?: string;
+  taskId?: string;
+  taskKey?: string;
 }
 
 interface MentionPopoverProps {
@@ -32,7 +34,7 @@ export const MentionPopover: React.FC<MentionPopoverProps> = ({
       className="absolute bottom-full left-3 right-3 mb-1.5 z-40 rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-xl overflow-hidden"
     >
       <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[10.5px] font-mono text-[var(--text-muted)]">
-        <span>@ Mention Skill or Attach Project File</span>
+        <span>@ Mention Task, Skill, or Attach Project File</span>
         <button
           type="button"
           onClick={onClose}
@@ -63,6 +65,8 @@ export const MentionPopover: React.FC<MentionPopoverProps> = ({
               <div className="flex items-center gap-2 min-w-0">
                 {item.kind === 'git-diff' ? (
                   <GitCompare className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                ) : item.kind === 'task' ? (
+                  <CheckSquare className="w-3.5 h-3.5 text-[var(--accent-secondary)] shrink-0" />
                 ) : item.kind === 'skill' ? (
                   <Sparkles className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
                 ) : (

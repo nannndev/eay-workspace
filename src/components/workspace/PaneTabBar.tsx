@@ -13,6 +13,7 @@ import {
   Code2,
   Columns2,
   Compass,
+  Copy,
   GitBranch,
   GripVertical,
   LayoutGrid,
@@ -43,6 +44,7 @@ import {
 import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
 import { useContainerWidth } from '../../hooks/ui/useContainerWidth';
 import { AnchoredPopover } from '../ui/AnchoredPopover';
+import { useContextMenu } from '../ui/ContextMenuProvider';
 
 export const SESSION_MODE_META: Record<
   WorkspaceMode,
@@ -109,6 +111,7 @@ interface SortablePaneTabProps {
   swapModifierActive?: boolean;
   onSelect: () => void;
   onClose: () => void;
+  onContextMenu?: (e: React.MouseEvent) => void;
   onDropTreeFileInPane: PaneTabBarProps['onDropTreeFileInPane'];
   onDropSidebarSessionInPane: PaneTabBarProps['onDropSidebarSessionInPane'];
 }
@@ -127,6 +130,7 @@ const SortablePaneTab: React.FC<SortablePaneTabProps> = ({
   swapModifierActive = false,
   onSelect,
   onClose,
+  onContextMenu,
   onDropTreeFileInPane,
   onDropSidebarSessionInPane,
 }) => {
@@ -252,6 +256,7 @@ const SortablePaneTab: React.FC<SortablePaneTabProps> = ({
       data-drop-edge={activeEdge || undefined}
       data-swap-target={isCrossPaneSwapTarget ? 'true' : undefined}
       title={tooltip}
+      onContextMenu={onContextMenu}
       onAuxClick={(e) => {
         if (e.button === 1 && canClose) {
           e.preventDefault();
@@ -477,6 +482,7 @@ export const PaneTabBar: React.FC<PaneTabBarProps> = ({
   const openWorkspaceFiles = workspaceFiles?.openFiles || [];
   const hasPickerItems = projectSessions.length > 0 || openWorkspaceFiles.length > 0;
   const sortableItemIds = pane.tabs.map((t) => makePaneTabDndId(pane.id, t.id));
+  const { openContextMenu } = useContextMenu();
 
   const renderPickerContent = (closeMenu: () => void) => (
     <div className="py-1">
@@ -613,6 +619,72 @@ export const PaneTabBar: React.FC<PaneTabBarProps> = ({
                 swapModifierActive={swapModifierActive}
                 onSelect={() => onSelectTab(pane.id, tab.id)}
                 onClose={() => onCloseTab(pane.id, tab.id)}
+                onContextMenu={(ev) => {
+                  const tabTitle =
+                    tab.kind === 'session'
+                      ? sess?.title || 'Chat'
+                      : tab.filePath.split('/').pop() || tab.filePath;
+                  openContextMenu(ev, {
+                    title: tabTitle,
+                    subtitle: tab.kind === 'file' ? tab.filePath : 'Chat Session Tab',
+                    items: [
+                      {
+                        id: 'tab-split-right',
+                        label: 'Split Pane Right',
+                        icon: <Columns2 className="w-3.5 h-3.5 text-[var(--accent)]" />,
+                        onSelect: () => {
+                          onSelectTab(pane.id, tab.id);
+                          onSplitPaneRight(pane.id);
+                        },
+                      },
+                      {
+                        id: 'tab-split-down',
+                        label: 'Split Pane Down',
+                        icon: <Rows2 className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+                        onSelect: () => {
+                          onSelectTab(pane.id, tab.id);
+                          onSplitPaneDown(pane.id);
+                        },
+                      },
+                      {
+                        id: 'tab-copy',
+                        label: tab.kind === 'file' ? 'Copy File Path' : 'Copy Chat Title',
+                        icon: <Copy className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+                        onSelect: () => {
+                          const txt = tab.kind === 'file' ? tab.filePath : tabTitle;
+                          void navigator.clipboard?.writeText(txt).catch(() => {});
+                        },
+                      },
+                      { type: 'separator', id: 'sep-tab-close' },
+                      ...(pane.tabs.length > 1
+                        ? [
+                            {
+                              id: 'tab-close-others',
+                              label: 'Close Other Tabs',
+                              icon: <X className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+                              onSelect: () => {
+                                onSelectTab(pane.id, tab.id);
+                                pane.tabs
+                                  .filter((other) => other.id !== tab.id)
+                                  .forEach((other) => onCloseTab(pane.id, other.id));
+                              },
+                            },
+                          ]
+                        : []),
+                      ...(canClose
+                        ? [
+                            {
+                              id: 'tab-close',
+                              label: 'Close Tab',
+                              danger: true,
+                              icon: <X className="w-3.5 h-3.5" />,
+                              onSelect: () => onCloseTab(pane.id, tab.id),
+                            },
+                          ]
+                        : []),
+                    ],
+                  });
+                }}
                 onDropTreeFileInPane={onDropTreeFileInPane}
                 onDropSidebarSessionInPane={onDropSidebarSessionInPane}
               />

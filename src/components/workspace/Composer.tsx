@@ -15,6 +15,7 @@ import {
   BookMarked,
   FileText,
   Globe,
+  ListOrdered,
   Telescope,
   Paperclip,
   Plus,
@@ -24,6 +25,7 @@ import {
   Swords,
   Terminal,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   ExecutionMode,
@@ -35,6 +37,8 @@ import {
 import { CustomSelect } from '../ui/CustomSelect';
 import { buildBattlePromptUrl } from '../../lib/workspace/battleLink';
 import { ProjectWorkspaceFilesController } from '../../hooks/files/useProjectWorkspaceFiles';
+import { buildTaskMarkdown, useProjectTasks } from '../../hooks/tasks/useProjectTasks';
+import { TASK_STATUS_META } from '../../types/tasks';
 import { getProjectFileIndex, getProjectFiles } from '../../lib/gateway';
 import {
   PromptTemplate,
@@ -59,6 +63,7 @@ import {
   EXECUTION_MODE_OPTIONS,
   getNextExecutionMode,
 } from '../../lib/workspace/executionModes';
+import { BusySendMode } from '../../lib/workspace/workspaceStore';
 import { PaneWidthTier } from '../../hooks/ui/useContainerWidth';
 import { AnchoredPopover } from '../ui/AnchoredPopover';
 
@@ -81,6 +86,9 @@ interface ComposerProps {
   setAttachments: React.Dispatch<React.SetStateAction<MessageAttachment[]>>;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
   isStreaming: boolean;
+  busySendMode?: BusySendMode;
+  onToggleBusySendMode?: () => void;
+  queuedCount?: number;
   isScrubbing: boolean;
   scrubCount: number | null;
   setScrubCount: (n: number | null) => void;
@@ -107,6 +115,9 @@ export const Composer: React.FC<ComposerProps> = ({
   setAttachments,
   textareaRef,
   isStreaming,
+  busySendMode = 'queue',
+  onToggleBusySendMode,
+  queuedCount = 0,
   isScrubbing,
   scrubCount,
   setScrubCount,
@@ -203,11 +214,41 @@ export const Composer: React.FC<ComposerProps> = ({
   }, [input]);
 
   const enabledSkills = useMemo(() => skills.filter((s) => s.enabled), [skills]);
+  const { tasks: projectTasks } = useProjectTasks(session.projectId);
 
   const mentionItems = useMemo<MentionItem[]>(() => {
     if (!mentionMatch || dismissedTrigger === input) return [];
     const q = mentionMatch.query;
     const out: MentionItem[] = [];
+
+    // 0. Project Tasks (@EAY-1, @task, or title match)
+    if (projectTasks.length > 0) {
+      const taskMatches = projectTasks
+        .filter((t) => {
+          if (!q || q === 'task' || q === 'tasks') return t.status !== 'cancelled';
+          return (
+            t.key.toLowerCase().includes(q) ||
+            t.title.toLowerCase().includes(q) ||
+            t.status.toLowerCase().includes(q) ||
+            t.labels.some((l) => l.toLowerCase().includes(q))
+          );
+        })
+        .sort((a, b) => {
+          const aKey = a.key.toLowerCase().startsWith(q) ? 1 : 0;
+          const bKey = b.key.toLowerCase().startsWith(q) ? 1 : 0;
+          return bKey - aKey || a.seq_num - b.seq_num;
+        });
+      for (const t of taskMatches.slice(0, q ? 8 : 5)) {
+        out.push({
+          id: `task_${t.id}`,
+          kind: 'task',
+          label: `@${t.key}`,
+          sublabel: `${TASK_STATUS_META[t.status]?.label || t.status} · ${t.title.slice(0, 48)}`,
+          taskId: t.id,
+          taskKey: t.key,
+        });
+      }
+    }
 
     // 1. Enabled Gateway Skills (@skill-name)
     const skillMatches = enabledSkills
@@ -347,6 +388,27 @@ export const Composer: React.FC<ComposerProps> = ({
 
   const handleSelectMention = async (item: MentionItem) => {
     setPopoverIndex(0);
+    if (item.kind === 'task' && item.taskId && item.taskKey) {
+      const task = projectTasks.find((t) => t.id === item.taskId);
+      setInput((prev) => prev.replace(/(^|\s)@[^\s@]*$/, `$1@${item.taskKey} `));
+      if (task) {
+        const md = buildTaskMarkdown(task);
+        const attName = `task-${task.key}.md`;
+        setAttachments((prev) => [
+          ...prev.filter((a) => a.name !== attName),
+          {
+            id: `att_task_${task.id}`,
+            name: attName,
+            mimeType: 'text/markdown',
+            kind: 'text',
+            textContent: md,
+            size: md.length,
+          },
+        ]);
+      }
+      requestAnimationFrame(() => textareaRef.current?.focus());
+      return;
+    }
     if (item.kind === 'skill' && item.skillName) {
       const skName = item.skillName;
       setInput((prev) => prev.replace(/(^|\s)@[^\s@]*$/, `$1@${skName} `));
@@ -1164,8 +1226,62 @@ export const Composer: React.FC<ComposerProps> = ({
                   )}
                 </div>
 
-                {/* Send / Stop button */}
-                <div className="shrink-0">
+                {/* Send / Queue / Interrupt / Stop controls */}
+                <div className="shrink-0 flex items-center gap-1.5">
+                  {isStreaming && onToggleBusySendMode && (
+                    <button
+                      type="button"
+                      onClick={onToggleBusySendMode}
+                      title={
+                        busySendMode === 'queue'
+                          ? 'While running: Queue messages (click to switch to Interrupt & Override)'
+                          : 'While running: Interrupt & Override immediately (click to switch to Queue)'
+                      }
+                      className={`inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-mono rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
+                        busySendMode === 'interrupt'
+                          ? 'bg-amber-500/15 border-amber-500/40 text-amber-300 hover:bg-amber-500/25'
+                          : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {busySendMode === 'interrupt' ? (
+                        <Zap className="w-3 h-3" />
+                      ) : (
+                        <ListOrdered className="w-3 h-3" />
+                      )}
+                      {!isCompactPane && (
+                        <span>
+                          {busySendMode === 'interrupt'
+                            ? 'Override'
+                            : queuedCount > 0
+                            ? `Queue (${queuedCount})`
+                            : 'Queue'}
+                        </span>
+                      )}
+                    </button>
+                  )}
+
+                  {isStreaming && (input.trim() || attachments.length > 0) && (
+                    <button
+                      type="button"
+                      onClick={onSend}
+                      title={
+                        busySendMode === 'interrupt'
+                          ? 'Stop current run and send immediately (Enter)'
+                          : 'Add message to queue (Enter)'
+                      }
+                      aria-label={
+                        busySendMode === 'interrupt'
+                          ? 'Interrupt and send message'
+                          : 'Queue message'
+                      }
+                      className={`inline-flex items-center justify-center ${
+                        isCompactPane ? 'w-7 h-7' : 'w-8 h-8'
+                      } rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 transition-opacity cursor-pointer`}
+                    >
+                      <ArrowUp className="w-4 h-4" />
+                    </button>
+                  )}
+
                   {isStreaming ? (
                     <button
                       type="button"

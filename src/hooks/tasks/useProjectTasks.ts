@@ -4,6 +4,7 @@ import {
   addTaskComment,
   addTaskDependency,
   approveProjectTask,
+  cancelProjectTask,
   createProjectTask,
   createProjectTasksBatch,
   deleteProjectTask,
@@ -149,6 +150,11 @@ export function useProjectTasks(projectId: string | null | undefined) {
     onSuccess: invalidate,
   });
 
+  const cancelMutation = useMutation({
+    mutationFn: (taskId: string) => cancelProjectTask(config, projectId!, taskId),
+    onSuccess: invalidate,
+  });
+
   const approveMutation = useMutation({
     mutationFn: ({
       taskId,
@@ -207,6 +213,7 @@ export function useProjectTasks(projectId: string | null | undefined) {
       addCommentMutation.mutateAsync({ taskId, body }),
     runTask: (taskId: string, opts?: { prompt_override?: string; model_override?: string }) =>
       runMutation.mutateAsync({ taskId, ...opts }),
+    cancelTask: cancelMutation.mutateAsync,
     approveTask: (taskId: string, opts?: { commit_message?: string; comment?: string }) =>
       approveMutation.mutateAsync({ taskId, ...opts }),
     requestChanges: (taskId: string, feedback: string) =>
@@ -219,6 +226,7 @@ export function useProjectTasks(projectId: string | null | undefined) {
       batchCreateMutation.isPending ||
       deleteMutation.isPending ||
       runMutation.isPending ||
+      cancelMutation.isPending ||
       approveMutation.isPending ||
       requestChangesMutation.isPending,
     isSyncingGitHub: syncGitHubMutation.isPending,

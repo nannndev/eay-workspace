@@ -263,6 +263,72 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
           if (group.project) onDragStartProject(group.project.id);
         }}
         onDragEnd={onDragEndProject}
+        onContextMenu={(ev) => {
+          openContextMenu(ev, {
+            title: group.name,
+            subtitle: group.project?.root || `${count} session${count === 1 ? '' : 's'}`,
+            headerIcon: <ProjectIcon project={group.project} isOpen={open} className="w-3.5 h-3.5" />,
+            items: [
+              ...(source === 'local'
+                ? [
+                    {
+                      id: 'proj-new-chat',
+                      label: 'New Chat in Project',
+                      icon: <Plus className="w-3.5 h-3.5 text-[var(--accent)]" />,
+                      onSelect: () => onNewSession(group.id),
+                    },
+                  ]
+                : []),
+              ...(group.project && onOpenProjectTasks
+                ? [
+                    {
+                      id: 'proj-tasks',
+                      label: 'Open Tasks Board',
+                      icon: <KanbanSquare className="w-3.5 h-3.5 text-[var(--accent-secondary)]" />,
+                      onSelect: () => onOpenProjectTasks(group.project!.id),
+                    },
+                  ]
+                : []),
+              ...(group.project
+                ? [
+                    {
+                      id: 'proj-settings',
+                      label: 'Project Settings & Instructions',
+                      icon: <Settings className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+                      onSelect: () => onOpenProjectModal(group.project),
+                    },
+                  ]
+                : []),
+              ...(group.project?.root
+                ? [
+                    {
+                      id: 'proj-copy-root',
+                      label: 'Copy Root Folder Path',
+                      icon: <Copy className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+                      onSelect: () => {
+                        void navigator.clipboard?.writeText(group.project!.root!).catch(() => {});
+                      },
+                    },
+                  ]
+                : []),
+              ...(group.project
+                ? [
+                    { type: 'separator' as const, id: 'sep-proj-vis' },
+                    {
+                      id: 'proj-toggle-hide',
+                      label: group.isHidden ? 'Unhide Project' : 'Hide Project from Sidebar',
+                      icon: group.isHidden ? (
+                        <Eye className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                      ) : (
+                        <EyeOff className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                      ),
+                      onSelect: () => onToggleHideProject(group.project!.id),
+                    },
+                  ]
+                : []),
+            ],
+          });
+        }}
         className={`group relative flex items-center gap-1 px-1.5 py-1.5 rounded-[var(--radius-sm)] transition-colors ${
           isActiveGroup
             ? 'text-[var(--text-primary)] bg-[var(--bg-hover)]/55'

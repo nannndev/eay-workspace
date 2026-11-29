@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowUpDown,
@@ -127,6 +127,7 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
   const { data: combos = {} } = useCombos();
 
   const { projectId: routeProjectId } = useParams<{ projectId?: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [pickedProjectId, setPickedProjectId] = useState<string | null>(
     propProject?.id || routeProjectId || activeProjectId || null
   );
@@ -160,6 +161,7 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
     removeDependency,
     addComment,
     runTask,
+    cancelTask,
     approveTask,
     requestChanges,
     generateTasks,
@@ -219,7 +221,26 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
 
   const [viewMode, setViewMode] = useState<TaskViewMode>(readStoredView);
   const [sortBy, setSortBy] = useState<TaskSortBy>(readStoredSort);
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(
+    () => searchParams.get('task') || null
+  );
+
+  // Sync deep-link ?task=<taskId> (e.g. jumping directly from a Chat session to its task)
+  const deepLinkedTaskId = searchParams.get('task');
+  useEffect(() => {
+    if (deepLinkedTaskId) {
+      setSelectedTaskId(deepLinkedTaskId);
+    }
+  }, [deepLinkedTaskId]);
+
+  const closeTaskDrawer = useCallback(() => {
+    setSelectedTaskId(null);
+    if (searchParams.has('task')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('task');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
   const [newTaskOpen, setNewTaskOpen] = useState(false);
   const [aiGenOpen, setAiGenOpen] = useState(false);
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
@@ -1234,7 +1255,7 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
           nextTaskId={drawerNav.next}
           positionLabel={drawerNav.label}
           onSelectTask={setSelectedTaskId}
-          onClose={() => setSelectedTaskId(null)}
+          onClose={closeTaskDrawer}
           onUpdate={async (patch) => {
             await updateTask(drawerTask.id, patch);
           }}
@@ -1255,6 +1276,10 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
           }}
           onRun={async () => {
             await handleRunTask(drawerTask);
+          }}
+          onCancel={async () => {
+            await cancelTask(drawerTask.id);
+            toast(`Stopped run for ${drawerTask.key}.`, 'info');
           }}
           onApprove={async (opts) => {
             const res = await approveTask(drawerTask.id, opts);

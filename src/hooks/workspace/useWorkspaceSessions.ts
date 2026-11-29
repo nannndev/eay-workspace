@@ -35,9 +35,23 @@ export function useWorkspaceSessions(activeSessionId: string | undefined, config
   // or `/agents`) does not snap `activeSession` back to `sessions[0]`.
   const lastValidSessionIdRef = useRef<string | undefined>(activeSessionId);
 
+  // Debounced write to localStorage so high-frequency streaming chunks never block the main thread
+  // with synchronous JSON.stringify of all sessions on every token.
   useEffect(() => {
-    saveSessions(sessions);
+    const timer = window.setTimeout(() => {
+      saveSessions(sessionsRef.current);
+    }, 1000);
+    return () => window.clearTimeout(timer);
   }, [sessions]);
+
+  useEffect(() => {
+    const flush = () => saveSessions(sessionsRef.current);
+    window.addEventListener('beforeunload', flush);
+    return () => {
+      window.removeEventListener('beforeunload', flush);
+      flush();
+    };
+  }, []);
 
   // ---- Gateway DB sync ----
   const configRef = useRef(config);
@@ -279,6 +293,31 @@ export function useWorkspaceSessions(activeSessionId: string | undefined, config
     []
   );
 
+  const refreshFromGateway = useCallback(async () => {
+    const cfg = configRef.current;
+    if (!cfg || !connected) return;
+    try {
+      const remote = await listWorkspaceSessions(cfg);
+      if (!remote.length) return;
+      setSessions((prev) => {
+        const byId = new Map(prev.map((s) => [s.id, s]));
+        let changed = false;
+        for (const r of remote) {
+          const existing = byId.get(r.id);
+          if (!existing || (r.updatedAt || 0) > (existing.updatedAt || 0)) {
+            byId.set(r.id, r);
+            markSynced(r.id, r);
+            changed = true;
+          }
+        }
+        if (!changed) return prev;
+        return Array.from(byId.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      });
+    } catch {
+      // Ignore transient network errors
+    }
+  }, [connected, markSynced]);
+
   return {
     sessions,
     activeSession,
@@ -290,6 +329,7 @@ export function useWorkspaceSessions(activeSessionId: string | undefined, config
     renameSession,
     deleteSession,
     importGatewaySession,
+    refreshFromGateway,
     /** True once sessions were loaded from the gateway DB. */
     syncedWithGateway: hydrated,
     syncError,

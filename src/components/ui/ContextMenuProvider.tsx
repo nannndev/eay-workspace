@@ -61,7 +61,7 @@ const ContextMenuContext = createContext<ContextMenuContextValue | null>(null);
 
 const HANDLED_EVENT_FLAG = '__eayCustomContextMenuHandled';
 
-function markEventHandled(ev: React.MouseEvent | MouseEvent) {
+export function markContextMenuHandled(ev: React.MouseEvent | MouseEvent) {
   const nativeEv = ('nativeEvent' in ev ? ev.nativeEvent : ev) as MouseEvent & {
     [HANDLED_EVENT_FLAG]?: boolean;
   };
@@ -219,11 +219,13 @@ export const ContextMenuProvider: React.FC<ContextMenuProviderProps> = ({
   }>({ left: 0, top: 0, originX: 'left', originY: 'top' });
   const [focusedIndex, setFocusedIndex] = useState<number>(-1);
   const menuRef = useRef<HTMLDivElement>(null);
+  const anchorNodeRef = useRef<Node | null>(null);
   const seqRef = useRef(0);
   const defaultPayloadRef = useRef(getDefaultPayload);
   defaultPayloadRef.current = getDefaultPayload;
 
   const closeContextMenu = useCallback(() => {
+    anchorNodeRef.current = null;
     setMenu(null);
     setFocusedIndex(-1);
   }, []);
@@ -232,7 +234,8 @@ export const ContextMenuProvider: React.FC<ContextMenuProviderProps> = ({
     (ev: React.MouseEvent | MouseEvent, payload: ContextMenuPayload) => {
       ev.preventDefault();
       ev.stopPropagation();
-      markEventHandled(ev);
+      markContextMenuHandled(ev);
+      anchorNodeRef.current = ev.target instanceof Node ? ev.target : null;
 
       const cleaned = cleanSeparators(payload.items);
       if (cleaned.length === 0) {
@@ -383,10 +386,23 @@ export const ContextMenuProvider: React.FC<ContextMenuProviderProps> = ({
     };
 
     const handleScroll = (ev: Event) => {
-      if (menuRef.current && ev.target instanceof Node && menuRef.current.contains(ev.target)) {
+      const scrollTarget = ev.target;
+      if (menuRef.current && scrollTarget instanceof Node && menuRef.current.contains(scrollTarget)) {
         return;
       }
-      closeContextMenu();
+      // Only dismiss if the document itself or an ancestor scroll container of the right-clicked target scrolled.
+      // Unrelated auto-scrolling regions (e.g. footer quota ticker or streaming chat in another pane) must not kill open menus.
+      const isDocScroll =
+        scrollTarget === document ||
+        scrollTarget === document.documentElement ||
+        scrollTarget === document.body;
+      const isAnchorAncestorScroll =
+        scrollTarget instanceof Node &&
+        anchorNodeRef.current !== null &&
+        scrollTarget.contains(anchorNodeRef.current);
+      if (isDocScroll || isAnchorAncestorScroll) {
+        closeContextMenu();
+      }
     };
 
     const handleResize = () => closeContextMenu();

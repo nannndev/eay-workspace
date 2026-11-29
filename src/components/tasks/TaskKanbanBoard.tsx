@@ -26,6 +26,7 @@ import {
 } from '../../types/tasks';
 import { sortProjectTasks } from '../../hooks/tasks/useProjectTasks';
 import { AnchoredPopover } from '../ui/AnchoredPopover';
+import { useContextMenu } from '../ui/ContextMenuProvider';
 import {
   AssigneeChip,
   TaskChecklistBar,
@@ -82,6 +83,7 @@ export const TaskKanbanBoard: React.FC<TaskKanbanBoardProps> = ({
   const [menuTask, setMenuTask] = useState<ProjectTaskRecord | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const menuAnchorRef = useRef<HTMLElement | null>(null);
+  const { openContextMenu } = useContextMenu();
 
   const groupedByStatus = useMemo(() => {
     const map = new Map<TaskStatus, ProjectTaskRecord[]>();
@@ -392,6 +394,68 @@ export const TaskKanbanBoard: React.FC<TaskKanbanBoardProps> = ({
                           setDragOverCardId(null);
                         }}
                         onClick={() => onSelectTask(task.id)}
+                        onContextMenu={(ev) => {
+                          openContextMenu(ev, {
+                            title: `${task.key} — ${task.title}`,
+                            subtitle: TASK_STATUS_META[task.status].label,
+                            items: [
+                              {
+                                id: 'task-open',
+                                label: 'Open Ticket Details',
+                                onSelect: () => onSelectTask(task.id),
+                              },
+                              ...(!isRunning
+                                ? [
+                                    {
+                                      id: 'task-run',
+                                      label: 'Run Agent on Ticket',
+                                      icon: <Play className="w-3.5 h-3.5 text-[var(--accent-secondary)]" />,
+                                      onSelect: () => onRunTask(task),
+                                    },
+                                  ]
+                                : []),
+                              { type: 'separator', id: 'sep-task-move' },
+                              ...KANBAN_STATUSES.filter((st) => st !== task.status).map((st) => ({
+                                id: `task-move-${st}`,
+                                label: `Move to ${TASK_STATUS_META[st].label}`,
+                                icon: <TaskStatusGlyph status={st} size={13} />,
+                                onSelect: () => onMoveTask(task.id, st),
+                              })),
+                              { type: 'separator', id: 'sep-task-ops' },
+                              ...(onCopyKey
+                                ? [
+                                    {
+                                      id: 'task-copy-key',
+                                      label: `Copy Key (${task.key})`,
+                                      icon: <Copy className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+                                      onSelect: () => onCopyKey(task),
+                                    },
+                                  ]
+                                : []),
+                              ...(onDuplicateTask
+                                ? [
+                                    {
+                                      id: 'task-dup',
+                                      label: 'Duplicate Ticket',
+                                      icon: <Files className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+                                      onSelect: () => void onDuplicateTask(task),
+                                    },
+                                  ]
+                                : []),
+                              ...(onDeleteTask
+                                ? [
+                                    {
+                                      id: 'task-del',
+                                      label: 'Delete Ticket',
+                                      danger: true,
+                                      icon: <Trash2 className="w-3.5 h-3.5" />,
+                                      onSelect: () => void onDeleteTask(task),
+                                    },
+                                  ]
+                                : []),
+                            ],
+                          });
+                        }}
                         role="button"
                         tabIndex={0}
                         onKeyDown={(e) => {
