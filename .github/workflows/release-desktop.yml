@@ -121,6 +121,24 @@ jobs:
           npx tauri build --target ${{ matrix.target }} --bundles app
           node scripts/sign-macos.cjs
 
+      # sign-macos.cjs re-signs and staples the .app after `tauri build` produced its updater
+      # tarball, so rebuild the tarball from the final .app and sign it again for the updater.
+      - name: Package signed macOS update bundle
+        if: matrix.os == 'macos'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          ARCH=$([ "${{ matrix.target }}" = "aarch64-apple-darwin" ] && echo aarch64 || echo x64)
+          OUT="src-tauri/target/${{ matrix.target }}/release/bundle/updater"
+          mkdir -p "$OUT"
+          TARBALL="$OUT/EAY Workspace_${VERSION}_${ARCH}.app.tar.gz"
+          tar -czf "$TARBALL" -C "src-tauri/target/${{ matrix.target }}/release/bundle/macos" "EAY Workspace.app"
+          npx tauri signer sign "$TARBALL"
+          ls -lh "$OUT"
+
       - name: Build Windows / Linux bundle
         if: matrix.os != 'macos'
         env:
@@ -138,9 +156,32 @@ jobs:
           generate_release_notes: false
           files: |
             src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
-            src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.tar.gz
-            src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.tar.gz.sig
+            src-tauri/target/${{ matrix.target }}/release/bundle/updater/*.app.tar.gz
+            src-tauri/target/${{ matrix.target }}/release/bundle/updater/*.app.tar.gz.sig
             src-tauri/target/${{ matrix.target }}/release/bundle/msi/*.msi
             src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe
+            src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe.sig
             src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
+            src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage.sig
             src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
+
+  # The in-app updater reads releases/latest/download/latest.json; build it once all
+  # platforms have uploaded their signed update bundles.
+  publish-updater-manifest:
+    needs: [release-desktop]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate and upload latest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" --json tagName,body,assets > release.json
+          mkdir -p sigs
+          gh release download "$TAG" --pattern '*.sig' --dir sigs
+          node scripts/latest-json.cjs release.json sigs > latest.json
+          cat latest.json
+          gh release upload "$TAG" latest.json --clobber
