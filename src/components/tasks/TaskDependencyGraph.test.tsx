@@ -102,8 +102,8 @@ describe('TaskDependencyGraph (D3 directed graph)', () => {
     expect(onSelectTask).toHaveBeenCalledWith('t1');
   });
 
-  it('supports switching between DAG and D3 Force layout modes and spotlighting critical path', () => {
-    render(
+  it('opens the layout preset dropdown and switches across Tree, Radial, Circle, and Organic force presets', () => {
+    const { container } = render(
       <TaskDependencyGraph
         tasks={sampleTasks}
         selectedTaskId={null}
@@ -111,10 +111,34 @@ describe('TaskDependencyGraph (D3 directed graph)', () => {
       />
     );
 
-    const forceBtn = screen.getByRole('button', { name: /force/i });
-    fireEvent.click(forceBtn);
-    expect(screen.getByText(/drag nodes to arrange/i)).toBeTruthy();
+    // Open layout preset menu from Wave DAG default
+    const trigger = screen.getByRole('button', { name: /graph layout: wave dag/i });
+    fireEvent.click(trigger);
+    expect(screen.getByRole('menu', { name: /graph layout presets/i })).toBeTruthy();
 
+    // Switch to Tree force preset
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /tree/i }));
+    expect(screen.getByText(/tree force · drag nodes to arrange/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /reset force layout/i })).toBeTruthy();
+
+    // Switch to Radial force preset and verify concentric ring guides render
+    fireEvent.click(screen.getByRole('button', { name: /graph layout: tree/i }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /radial/i }));
+    expect(screen.getByText(/radial force · drag nodes to arrange/i)).toBeTruthy();
+    expect(container.querySelector('[data-layout-guides="radial"]')).toBeTruthy();
+
+    // Switch to Circle force preset and verify perimeter ring guide renders
+    fireEvent.click(screen.getByRole('button', { name: /graph layout: radial/i }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /circle/i }));
+    expect(screen.getByText(/circle force · drag nodes to arrange/i)).toBeTruthy();
+    expect(container.querySelector('[data-layout-guides="circle"]')).toBeTruthy();
+
+    // Switch to Organic force preset
+    fireEvent.click(screen.getByRole('button', { name: /graph layout: circle/i }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /organic/i }));
+    expect(screen.getByText(/organic force · drag nodes to arrange/i)).toBeTruthy();
+
+    // Critical path spotlight still works seamlessly in force presets
     const criticalBtn = screen.getByRole('button', { name: /critical path/i });
     fireEvent.click(criticalBtn);
     expect(criticalBtn).toBeTruthy();
@@ -139,3 +163,4 @@ describe('TaskDependencyGraph (D3 directed graph)', () => {
     expect(onAddDependency).toHaveBeenCalledWith('t3', 't1');
   });
 });
+

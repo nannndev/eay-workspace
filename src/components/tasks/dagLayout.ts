@@ -350,3 +350,229 @@ export function collectTaskLineage(
 
   return { focusId, upstream, downstream };
 }
+
+export type GraphLayoutPreset =
+  | 'dag'
+  | 'force-tree'
+  | 'force-radial'
+  | 'force-circle'
+  | 'force-organic';
+
+export type ForceLayoutPreset = Exclude<GraphLayoutPreset, 'dag'>;
+
+export function isForceLayoutPreset(preset: GraphLayoutPreset): preset is ForceLayoutPreset {
+  return preset !== 'dag';
+}
+
+export interface PresetNodeTarget {
+  x: number;
+  y: number;
+  ringRadius?: number;
+}
+
+export interface ForcePresetTargetLayout {
+  targets: Map<string, PresetNodeTarget>;
+  centerX: number;
+  centerY: number;
+  rings: Array<{ layer: number; radius: number }>;
+  circleRadius?: number;
+}
+
+/**
+ * Computes deterministic target coordinates for each D3 force-directed layout preset
+ * (`force-tree`, `force-radial`, `force-circle`, `force-organic`) scaled dynamically
+ * to the project's task count and dependency depth.
+ */
+export function computeForcePresetTargets(
+  dagLayout: DagLayoutResult,
+  preset: ForceLayoutPreset
+): ForcePresetTargetLayout {
+  const targets = new Map<string, PresetNodeTarget>();
+  const nodes = dagLayout.nodes;
+
+  if (nodes.length === 0) {
+    return { targets, centerX: 460, centerY: 260, rings: [] };
+  }
+
+  // Group nodes by topological layer for structured presets
+  const byLayer = new Map<number, DagNodeLayout[]>();
+  for (const n of nodes) {
+    const arr = byLayer.get(n.layer) || [];
+    arr.push(n);
+    byLayer.set(n.layer, arr);
+  }
+  const sortedLayers = Array.from(byLayer.keys()).sort((a, b) => a - b);
+
+  if (preset === 'force-tree') {
+    // Sort nodes within each layer by the average Y of their upstream blockers (barycenter)
+    // to minimize edge crossings in tree layouts.
+    const placedY = new Map<string, number>();
+    const colGap = DAG_NODE_WIDTH + 108;
+    const rowGap = DAG_NODE_HEIGHT + 34;
+
+    let maxColHeight = 0;
+    const orderedPerLayer = new Map<number, DagNodeLayout[]>();
+
+    for (const layer of sortedLayers) {
+      const list = [...(byLayer.get(layer) || [])];
+      if (layer > 0) {
+        list.sort((a, b) => {
+          const avg = (n: DagNodeLayout) => {
+            const ys = n.task.blocked_by
+              .map((id) => placedY.get(id))
+              .filter((v): v is number => v !== undefined);
+            if (ys.length === 0) return n.row * rowGap;
+            return ys.reduce((acc, v) => acc + v, 0) / ys.length;
+          };
+          return avg(a) - avg(b) || a.task.seq_num - b.task.seq_num;
+        });
+      } else {
+        list.sort((a, b) => a.task.seq_num - b.task.seq_num);
+      }
+      orderedPerLayer.set(layer, list);
+      maxColHeight = Math.max(maxColHeight, list.length * rowGap);
+      list.forEach((n, idx) => placedY.set(n.task.id, idx * rowGap));
+    }
+
+    const baseX = DAG_PAD + DAG_NODE_WIDTH / 2;
+    const centerY = DAG_PAD + Math.max(220, maxColHeight / 2);
+
+    for (const layer of sortedLayers) {
+      const list = orderedPerLayer.get(layer) || [];
+      const colHeight = (list.length - 1) * rowGap;
+      const startY = centerY - colHeight / 2;
+      list.forEach((n, idx) => {
+        targets.set(n.task.id, {
+          x: baseX + layer * colGap,
+          y: startY + idx * rowGap,
+        });
+      });
+    }
+
+    const maxLayer = sortedLayers[sortedLayers.length - 1] ?? 0;
+    const centerX = baseX + (maxLayer * colGap) / 2;
+    return { targets, centerX, centerY, rings: [] };
+  }
+
+  if (preset === 'force-radial') {
+    const centerX = 640;
+    const centerY = 420;
+    const rings: Array<{ layer: number; radius: number }> = [];
+
+    // Dynamically expand concentric radii so nodes on busy layers have breathing room
+    const minCardArc = DAG_NODE_WIDTH * 0.92;
+    const minRingStep = 235;
+    let prevRadius = 0;
+
+    for (const layer of sortedLayers) {
+      const list = [...(byLayer.get(layer) || [])].sort(
+        (a, b) => a.task.seq_num - b.task.seq_num
+      );
+
+      let radius = 0;
+      if (layer === 0 && list.length === 1) {
+        radius = 0;
+      } else {
+        const minForCircumference = (list.length * minCardArc) / (2 * Math.PI);
+        const baseForLayer = layer === 0 ? 190 : prevRadius + minRingStep;
+        radius = Math.round(Math.max(baseForLayer, minForCircumference));
+      }
+      prevRadius = radius;
+      if (radius > 0) {
+        rings.push({ layer, radius });
+      }
+
+      if (radius === 0) {
+        targets.set(list[0].task.id, { x: centerX, y: centerY, ringRadius: 0 });
+      } else {
+        // Stagger odd layers slightly so nodes don't sit directly behind parent spokes
+        const angleOffset = -Math.PI / 2 + (layer % 2 === 1 ? Math.PI / Math.max(4, list.length) : 0);
+        list.forEach((n, idx) => {
+          const angle = angleOffset + (2 * Math.PI * idx) / list.length;
+          targets.set(n.task.id, {
+            x: centerX + Math.cos(angle) * radius,
+            y: centerY + Math.sin(angle) * radius,
+            ringRadius: radius,
+          });
+        });
+      }
+    }
+
+    return { targets, centerX, centerY, rings };
+  }
+
+  if (preset === 'force-circle') {
+    const centerX = 640;
+    const centerY = 420;
+    // Order topologically by wave then seq_num so dependency arcs sweep smoothly around the ring
+    const ordered = [...nodes].sort(
+      (a, b) => a.layer - b.layer || a.task.seq_num - b.task.seq_num
+    );
+    const arcPerCard = DAG_NODE_WIDTH * 0.88;
+    const circleRadius = Math.round(
+      Math.max(230, (ordered.length * arcPerCard) / (2 * Math.PI))
+    );
+
+    ordered.forEach((n, idx) => {
+      const angle = -Math.PI / 2 + (2 * Math.PI * idx) / ordered.length;
+      targets.set(n.task.id, {
+        x: centerX + Math.cos(angle) * circleRadius,
+        y: centerY + Math.sin(angle) * circleRadius,
+        ringRadius: circleRadius,
+      });
+    });
+
+    return { targets, centerX, centerY, rings: [], circleRadius };
+  }
+
+  // 'force-organic': golden-angle spiral seed so forceManyBody + forceLink settle cleanly without tangling
+  const centerX = 640;
+  const centerY = 420;
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  const ordered = [...nodes].sort(
+    (a, b) => a.layer - b.layer || a.task.seq_num - b.task.seq_num
+  );
+
+  ordered.forEach((n, idx) => {
+    const r = 135 * Math.sqrt(idx + 1);
+    const theta = idx * goldenAngle;
+    targets.set(n.task.id, {
+      x: centerX + Math.cos(theta) * r,
+      y: centerY + Math.sin(theta) * r,
+    });
+  });
+
+  return { targets, centerX, centerY, rings: [] };
+}
+
+/**
+ * Intersects a ray starting at the center of a node card toward (targetX, targetY)
+ * with the card's outer rectangle boundary (plus optional padding for arrowheads).
+ */
+export function computeRectBoundaryAnchor(
+  rect: { x: number; y: number; width: number; height: number },
+  targetX: number,
+  targetY: number,
+  padding = 3
+): { x: number; y: number } {
+  const cx = rect.x + rect.width / 2;
+  const cy = rect.y + rect.height / 2;
+  const dx = targetX - cx;
+  const dy = targetY - cy;
+
+  if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) {
+    return { x: cx + rect.width / 2 + padding, y: cy };
+  }
+
+  const hw = rect.width / 2 + padding;
+  const hh = rect.height / 2 + padding;
+  const scaleX = Math.abs(dx) > 0.001 ? hw / Math.abs(dx) : Infinity;
+  const scaleY = Math.abs(dy) > 0.001 ? hh / Math.abs(dy) : Infinity;
+  const t = Math.min(scaleX, scaleY);
+
+  return {
+    x: cx + dx * t,
+    y: cy + dy * t,
+  };
+}
+

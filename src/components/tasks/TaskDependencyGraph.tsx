@@ -1,13 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as d3 from 'd3';
 import {
+  Check,
   CheckCircle2,
+  ChevronDown,
+  CircleDot,
   Flame,
+  GitBranch,
   GitFork,
   Link2,
   Lock,
   Maximize2,
+  Network,
+  Orbit,
   Play,
+  RotateCcw,
   Sparkles,
   Unlink,
   Workflow,
@@ -21,15 +28,78 @@ import {
   DAG_NODE_HEIGHT,
   DAG_NODE_WIDTH,
   DAG_PAD,
+  ForcePresetTargetLayout,
+  GraphLayoutPreset,
   TaskReadinessKind,
   collectTaskLineage,
   computeCriticalPath,
   computeDagLayout,
+  computeForcePresetTargets,
   computeReadinessSummary,
+  computeRectBoundaryAnchor,
+  isForceLayoutPreset,
 } from './dagLayout';
 import { AssigneeChip, TaskChecklistBar, TaskPriorityBars, TaskStatusGlyph } from './TaskPrimitives';
 
-export type GraphLayoutMode = 'dag' | 'force';
+export type GraphLayoutMode = GraphLayoutPreset;
+
+interface LayoutPresetOption {
+  id: GraphLayoutPreset;
+  label: string;
+  shortLabel: string;
+  group: 'deterministic' | 'force';
+  description: string;
+  scaleHint: string;
+  icon: React.FC<{ className?: string }>;
+}
+
+const LAYOUT_PRESETS: readonly LayoutPresetOption[] = [
+  {
+    id: 'dag',
+    label: 'Wave DAG',
+    shortLabel: 'Wave DAG',
+    group: 'deterministic',
+    description: 'Fixed topological columns',
+    scaleHint: 'Small–medium pipelines',
+    icon: Workflow,
+  },
+  {
+    id: 'force-tree',
+    label: 'Tree',
+    shortLabel: 'Tree',
+    group: 'force',
+    description: 'Depth-guided force hierarchy',
+    scaleHint: 'Multi-wave projects',
+    icon: GitBranch,
+  },
+  {
+    id: 'force-radial',
+    label: 'Radial',
+    shortLabel: 'Radial',
+    group: 'force',
+    description: 'Concentric dependency rings',
+    scaleHint: 'Branching medium–large',
+    icon: Orbit,
+  },
+  {
+    id: 'force-circle',
+    label: 'Circle',
+    shortLabel: 'Circle',
+    group: 'force',
+    description: 'Ordered perimeter ring',
+    scaleHint: 'Large dense graphs',
+    icon: CircleDot,
+  },
+  {
+    id: 'force-organic',
+    label: 'Organic',
+    shortLabel: 'Organic',
+    group: 'force',
+    description: 'Free force-directed clusters',
+    scaleHint: 'Cluster exploration',
+    icon: Network,
+  },
+] as const;
 
 interface TaskDependencyGraphProps {
   tasks: ProjectTaskRecord[];
@@ -56,6 +126,7 @@ interface ForceSimNode extends d3.SimulationNodeDatum {
   layer: number;
   targetX: number;
   targetY: number;
+  ringRadius?: number;
   x: number;
   y: number;
 }
@@ -139,7 +210,11 @@ export const TaskDependencyGraph: React.FC<TaskDependencyGraphProps> = ({
   const zoomBehaviorRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
   const simulationRef = useRef<d3.Simulation<ForceSimNode, ForceSimLink> | null>(null);
 
+  const layoutMenuRef = useRef<HTMLDivElement | null>(null);
+
   const [layoutMode, setLayoutMode] = useState<GraphLayoutMode>('dag');
+  const [layoutMenuOpen, setLayoutMenuOpen] = useState(false);
+  const [simResetSeed, setSimResetSeed] = useState(0);
   const [zoomScale, setZoomScale] = useState(1);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [readinessFocus, setReadinessFocus] = useState<TaskReadinessKind | 'all'>('all');
@@ -158,11 +233,36 @@ export const TaskDependencyGraph: React.FC<TaskDependencyGraphProps> = ({
   const criticalPath = useMemo(() => computeCriticalPath(tasks), [tasks]);
   const taskById = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
 
-  // Escape cancels link-creation mode or clears edge selection
+  const isForceMode = isForceLayoutPreset(layoutMode);
+  const activePresetMeta = useMemo(
+    () => LAYOUT_PRESETS.find((p) => p.id === layoutMode) || LAYOUT_PRESETS[0],
+    [layoutMode]
+  );
+
+  const presetTargets: ForcePresetTargetLayout | null = useMemo(() => {
+    if (!isForceLayoutPreset(layoutMode)) return null;
+    return computeForcePresetTargets(dagLayout, layoutMode);
+  }, [dagLayout, layoutMode]);
+
+  // Close layout menu on outside pointer click
+  useEffect(() => {
+    if (!layoutMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (layoutMenuRef.current && !layoutMenuRef.current.contains(e.target as Node)) {
+        setLayoutMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [layoutMenuOpen]);
+
+  // Escape closes layout menu, cancels link-creation mode, or clears edge selection
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (linkSourceId) {
+        if (layoutMenuOpen) {
+          setLayoutMenuOpen(false);
+        } else if (linkSourceId) {
           setLinkSourceId(null);
         } else if (selectedEdgeId) {
           setSelectedEdgeId(null);
@@ -171,24 +271,30 @@ export const TaskDependencyGraph: React.FC<TaskDependencyGraphProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [linkSourceId, selectedEdgeId]);
+  }, [layoutMenuOpen, linkSourceId, selectedEdgeId]);
 
-  // Run D3 Force Simulation when in 'force' mode
+  // Run D3 Force Simulation tailored to the selected force-directed layout preset
   useEffect(() => {
-    if (layoutMode !== 'force') {
+    if (!isForceLayoutPreset(layoutMode) || !presetTargets) {
       simulationRef.current?.stop();
       simulationRef.current = null;
       return;
     }
 
-    const simNodes: ForceSimNode[] = dagLayout.nodes.map((n) => ({
-      id: n.task.id,
-      layer: n.layer,
-      targetX: n.x + n.width / 2,
-      targetY: n.y + n.height / 2,
-      x: n.x + n.width / 2,
-      y: n.y + n.height / 2,
-    }));
+    const simNodes: ForceSimNode[] = dagLayout.nodes.map((n) => {
+      const target = presetTargets.targets.get(n.task.id);
+      const tx = target ? target.x : n.x + n.width / 2;
+      const ty = target ? target.y : n.y + n.height / 2;
+      return {
+        id: n.task.id,
+        layer: n.layer,
+        targetX: tx,
+        targetY: ty,
+        ringRadius: target?.ringRadius,
+        x: tx,
+        y: ty,
+      };
+    });
 
     const simLinks: ForceSimLink[] = dagLayout.edges.map((e) => ({
       id: e.id,
@@ -197,33 +303,88 @@ export const TaskDependencyGraph: React.FC<TaskDependencyGraphProps> = ({
       resolved: e.resolved,
     }));
 
-    const simulation = d3
-      .forceSimulation<ForceSimNode>(simNodes)
-      .force(
-        'link',
-        d3
-          .forceLink<ForceSimNode, ForceSimLink>(simLinks)
-          .id((d) => d.id)
-          .distance(DAG_NODE_WIDTH + 90)
-          .strength(0.55)
-      )
-      .force('charge', d3.forceManyBody<ForceSimNode>().strength(-780))
-      .force(
-        'collide',
-        d3.forceCollide<ForceSimNode>().radius(Math.hypot(DAG_NODE_WIDTH, DAG_NODE_HEIGHT) * 0.54)
-      )
-      .force(
-        'x',
-        d3.forceX<ForceSimNode>((d) => d.targetX).strength(0.45)
-      )
-      .force(
-        'y',
-        d3.forceY<ForceSimNode>((d) => d.targetY).strength(0.18)
-      )
-      .alphaDecay(0.05);
+    const collideRadius = Math.hypot(DAG_NODE_WIDTH, DAG_NODE_HEIGHT) * 0.53;
+    const simulation = d3.forceSimulation<ForceSimNode>(simNodes).alphaDecay(0.05);
 
-    // Pre-tick slightly so initial paint is already settled and balanced
-    for (let i = 0; i < 45; i += 1) {
+    if (layoutMode === 'force-tree') {
+      simulation
+        .force(
+          'link',
+          d3
+            .forceLink<ForceSimNode, ForceSimLink>(simLinks)
+            .id((d) => d.id)
+            .distance(DAG_NODE_WIDTH + 96)
+            .strength(0.5)
+        )
+        .force('charge', d3.forceManyBody<ForceSimNode>().strength(-620))
+        .force('collide', d3.forceCollide<ForceSimNode>().radius(collideRadius))
+        .force('x', d3.forceX<ForceSimNode>((d) => d.targetX).strength(0.76))
+        .force('y', d3.forceY<ForceSimNode>((d) => d.targetY).strength(0.34));
+    } else if (layoutMode === 'force-radial') {
+      simulation
+        .force(
+          'link',
+          d3
+            .forceLink<ForceSimNode, ForceSimLink>(simLinks)
+            .id((d) => d.id)
+            .distance(220)
+            .strength(0.32)
+        )
+        .force('charge', d3.forceManyBody<ForceSimNode>().strength(-480))
+        .force('collide', d3.forceCollide<ForceSimNode>().radius(collideRadius * 0.96))
+        .force(
+          'radial',
+          d3
+            .forceRadial<ForceSimNode>(
+              (d) => d.ringRadius ?? 0,
+              presetTargets.centerX,
+              presetTargets.centerY
+            )
+            .strength(0.86)
+        )
+        .force('x', d3.forceX<ForceSimNode>((d) => d.targetX).strength(0.24))
+        .force('y', d3.forceY<ForceSimNode>((d) => d.targetY).strength(0.24));
+    } else if (layoutMode === 'force-circle') {
+      const radius = presetTargets.circleRadius ?? 260;
+      simulation
+        .force(
+          'link',
+          d3
+            .forceLink<ForceSimNode, ForceSimLink>(simLinks)
+            .id((d) => d.id)
+            .distance(Math.max(220, radius * 0.85))
+            .strength(0.16)
+        )
+        .force('charge', d3.forceManyBody<ForceSimNode>().strength(-260))
+        .force('collide', d3.forceCollide<ForceSimNode>().radius(collideRadius * 0.94))
+        .force(
+          'radial',
+          d3
+            .forceRadial<ForceSimNode>(radius, presetTargets.centerX, presetTargets.centerY)
+            .strength(0.92)
+        )
+        .force('x', d3.forceX<ForceSimNode>((d) => d.targetX).strength(0.55))
+        .force('y', d3.forceY<ForceSimNode>((d) => d.targetY).strength(0.55));
+    } else {
+      // 'force-organic': natural physics clusters with gentle gravity toward center
+      simulation
+        .force(
+          'link',
+          d3
+            .forceLink<ForceSimNode, ForceSimLink>(simLinks)
+            .id((d) => d.id)
+            .distance(DAG_NODE_WIDTH + 92)
+            .strength(0.62)
+        )
+        .force('charge', d3.forceManyBody<ForceSimNode>().strength(-1050))
+        .force('collide', d3.forceCollide<ForceSimNode>().radius(collideRadius))
+        .force('center', d3.forceCenter(presetTargets.centerX, presetTargets.centerY))
+        .force('x', d3.forceX<ForceSimNode>(presetTargets.centerX).strength(0.06))
+        .force('y', d3.forceY<ForceSimNode>(presetTargets.centerY).strength(0.06));
+    }
+
+    // Pre-tick so initial render lands cleanly settled in the preset shape
+    for (let i = 0; i < 65; i += 1) {
       simulation.tick();
     }
 
@@ -246,12 +407,12 @@ export const TaskDependencyGraph: React.FC<TaskDependencyGraphProps> = ({
       simulation.stop();
       simulationRef.current = null;
     };
-  }, [layoutMode, dagLayout]);
+  }, [layoutMode, dagLayout, presetTargets, simResetSeed]);
 
-  // Unified node coordinates depending on active D3 layout engine
+  // Unified node coordinates depending on active D3 layout preset
   const nodes: GraphNodePos[] = useMemo(() => {
     return dagLayout.nodes.map((n) => {
-      const fp = layoutMode === 'force' ? forcePositions.get(n.task.id) : undefined;
+      const fp = isForceMode ? forcePositions.get(n.task.id) : undefined;
       return {
         id: n.task.id,
         task: n.task,
@@ -263,9 +424,10 @@ export const TaskDependencyGraph: React.FC<TaskDependencyGraphProps> = ({
         readiness: n.readiness,
       };
     });
-  }, [dagLayout.nodes, layoutMode, forcePositions]);
+  }, [dagLayout.nodes, isForceMode, forcePositions]);
 
   const nodeById = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
+  const usesHorizontalFlow = layoutMode === 'dag' || layoutMode === 'force-tree';
 
   const edges = useMemo(() => {
     return dagLayout.edges
@@ -273,16 +435,40 @@ export const TaskDependencyGraph: React.FC<TaskDependencyGraphProps> = ({
         const src = nodeById.get(e.fromId);
         const dst = nodeById.get(e.toId);
         if (!src || !dst) return null;
-        return {
-          ...e,
-          fromX: src.x + src.width,
-          fromY: src.y + src.height / 2,
-          toX: dst.x,
-          toY: dst.y + dst.height / 2,
-        };
+
+        if (usesHorizontalFlow) {
+          const fromX = src.x + src.width;
+          const fromY = src.y + src.height / 2;
+          const toX = dst.x;
+          const toY = dst.y + dst.height / 2;
+          const pathD =
+            d3HorizontalLink({
+              source: [fromX, fromY],
+              target: [toX, toY],
+            }) || '';
+          return { ...e, fromX, fromY, toX, toY, pathD };
+        }
+
+        // Non-linear layouts (Radial, Circle, Organic): intersect card boundary toward target
+        const srcCx = src.x + src.width / 2;
+        const srcCy = src.y + src.height / 2;
+        const dstCx = dst.x + dst.width / 2;
+        const dstCy = dst.y + dst.height / 2;
+        const start = computeRectBoundaryAnchor(src, dstCx, dstCy, 2);
+        const end = computeRectBoundaryAnchor(dst, srcCx, srcCy, 4);
+
+        const dx = end.x - start.x;
+        const dy = end.y - start.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const curveOffset = Math.min(48, dist * 0.14);
+        const mx = (start.x + end.x) / 2 - (dy / dist) * curveOffset;
+        const my = (start.y + end.y) / 2 + (dx / dist) * curveOffset;
+        const pathD = `M ${start.x.toFixed(1)} ${start.y.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${end.x.toFixed(1)} ${end.y.toFixed(1)}`;
+
+        return { ...e, fromX: start.x, fromY: start.y, toX: end.x, toY: end.y, pathD };
       })
       .filter((e): e is NonNullable<typeof e> => e !== null);
-  }, [dagLayout.edges, nodeById]);
+  }, [dagLayout.edges, nodeById, usesHorizontalFlow]);
 
   // Initialize D3 Zoom & Pan on the SVG canvas
   const fitToView = useCallback(
@@ -364,8 +550,8 @@ export const TaskDependencyGraph: React.FC<TaskDependencyGraphProps> = ({
     };
   }, [tasks.length]);
 
-  // Fit graph automatically when project tasks count or layout mode changes
-  const graphSignature = `${layoutMode}:${tasks.map((t) => t.id).join(',')}`;
+  // Fit graph automatically when project tasks count, preset, or reset seed changes
+  const graphSignature = `${layoutMode}:${simResetSeed}:${tasks.map((t) => t.id).join(',')}`;
   useEffect(() => {
     if (tasks.length === 0) return;
     const raf = window.requestAnimationFrame(() => fitToView(false));
@@ -380,9 +566,9 @@ export const TaskDependencyGraph: React.FC<TaskDependencyGraphProps> = ({
     d3.select(svgEl).transition().duration(180).call(zoomBehavior.scaleBy, factor);
   };
 
-  // Drag node handler for Force Physics layout mode
+  // Drag node handler for any Force-Directed layout preset
   const startForceNodeDrag = (e: React.PointerEvent, nodeId: string) => {
-    if (layoutMode !== 'force') return;
+    if (!isForceMode) return;
     const sim = simulationRef.current;
     const svgEl = svgRef.current;
     if (!sim || !svgEl) return;
@@ -493,38 +679,139 @@ export const TaskDependencyGraph: React.FC<TaskDependencyGraphProps> = ({
       <div className="absolute top-3 left-4 right-4 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         {/* Left: Layout Switcher + Readiness Filter Buckets */}
         <div className="pointer-events-auto inline-flex flex-wrap items-center gap-2 px-2.5 py-1.5 rounded-[10px] bg-[var(--bg-elevated)]/95 border border-[var(--border-subtle)] backdrop-blur-md shadow-sm text-[11.5px]">
-          {/* D3 Layout Mode Toggle */}
-          <div
-            className="inline-flex items-center p-0.5 rounded-[7px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]"
-            role="group"
-            aria-label="Graph layout mode"
-          >
+          {/* D3 Layout Preset Dropdown Menu */}
+          <div className="relative inline-flex items-center gap-1" ref={layoutMenuRef}>
             <button
               type="button"
-              onClick={() => setLayoutMode('dag')}
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] text-[11px] font-medium transition-colors ${
-                layoutMode === 'dag'
-                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+              onClick={() => setLayoutMenuOpen((open) => !open)}
+              aria-haspopup="menu"
+              aria-expanded={layoutMenuOpen}
+              aria-label={`Graph layout: ${activePresetMeta.label}`}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] text-[11.5px] font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                layoutMenuOpen
+                  ? 'border-[var(--accent-secondary)] bg-[var(--bg-canvas)] text-[var(--text-primary)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
               }`}
-              title="Deterministic topological wave DAG"
+              title="Choose deterministic or force-directed layout preset"
             >
-              <Workflow className="w-3 h-3" />
-              DAG
+              <activePresetMeta.icon className="w-3.5 h-3.5 text-[var(--accent-secondary)] shrink-0" />
+              <span>{activePresetMeta.shortLabel}</span>
+              <ChevronDown
+                className={`w-3 h-3 text-[var(--text-muted)] transition-transform duration-150 ${
+                  layoutMenuOpen ? 'rotate-180' : ''
+                }`}
+              />
             </button>
-            <button
-              type="button"
-              onClick={() => setLayoutMode('force')}
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] text-[11px] font-medium transition-colors ${
-                layoutMode === 'force'
-                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
-              }`}
-              title="Interactive D3 force-directed physics graph (drag nodes)"
-            >
-              <GitFork className="w-3 h-3" />
-              Force
-            </button>
+
+            {isForceMode && (
+              <button
+                type="button"
+                onClick={() => setSimResetSeed((s) => s + 1)}
+                className="p-1 rounded-[6px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                aria-label="Reset force layout"
+                title="Re-settle force layout"
+              >
+                <RotateCcw className="w-3 h-3" />
+              </button>
+            )}
+
+            {layoutMenuOpen && (
+              <div
+                role="menu"
+                aria-label="Graph layout presets"
+                className="absolute left-0 top-full mt-1.5 z-40 w-[264px] rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-xl py-1.5"
+              >
+                <div className="px-3 py-1 text-[10.5px] font-medium text-[var(--text-muted)]">
+                  Deterministic
+                </div>
+                {LAYOUT_PRESETS.filter((p) => p.group === 'deterministic').map((preset) => {
+                  const Icon = preset.icon;
+                  const selected = layoutMode === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={selected}
+                      onClick={() => {
+                        setLayoutMode(preset.id);
+                        setLayoutMenuOpen(false);
+                      }}
+                      className={`w-full flex items-start gap-2.5 px-3 py-2 text-left transition-colors cursor-pointer ${
+                        selected
+                          ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <Icon
+                        className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${
+                          selected ? 'text-[var(--accent-secondary)]' : 'text-[var(--text-muted)]'
+                        }`}
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[12px] font-medium text-[var(--text-primary)]">
+                            {preset.label}
+                          </span>
+                          {selected && (
+                            <Check className="w-3.5 h-3.5 text-[var(--accent-secondary)] shrink-0" />
+                          )}
+                        </div>
+                        <div className="text-[11px] text-[var(--text-muted)] leading-snug mt-0.5">
+                          {preset.description} · {preset.scaleHint}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+
+                <div className="my-1 border-t border-[var(--border-subtle)]" />
+
+                <div className="px-3 py-1 text-[10.5px] font-medium text-[var(--text-muted)]">
+                  Force-Directed Presets
+                </div>
+                {LAYOUT_PRESETS.filter((p) => p.group === 'force').map((preset) => {
+                  const Icon = preset.icon;
+                  const selected = layoutMode === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={selected}
+                      onClick={() => {
+                        setLayoutMode(preset.id);
+                        setLayoutMenuOpen(false);
+                      }}
+                      className={`w-full flex items-start gap-2.5 px-3 py-2 text-left transition-colors cursor-pointer ${
+                        selected
+                          ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <Icon
+                        className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${
+                          selected ? 'text-[var(--accent-secondary)]' : 'text-[var(--text-muted)]'
+                        }`}
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[12px] font-medium text-[var(--text-primary)]">
+                            {preset.label}
+                          </span>
+                          {selected && (
+                            <Check className="w-3.5 h-3.5 text-[var(--accent-secondary)] shrink-0" />
+                          )}
+                        </div>
+                        <div className="text-[11px] text-[var(--text-muted)] leading-snug mt-0.5">
+                          {preset.description} · {preset.scaleHint}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="h-3.5 w-px bg-[var(--border-subtle)]" />
@@ -740,14 +1027,57 @@ export const TaskDependencyGraph: React.FC<TaskDependencyGraphProps> = ({
               );
             })}
 
-          {/* Directed Edges rendered via d3.linkHorizontal() */}
+          {/* Subtle Concentric Orbital Guides in Radial Preset */}
+          {layoutMode === 'force-radial' && presetTargets && (
+            <g className="pointer-events-none" data-layout-guides="radial">
+              {presetTargets.rings.map((ring) => (
+                <g key={ring.layer}>
+                  <circle
+                    cx={presetTargets.centerX}
+                    cy={presetTargets.centerY}
+                    r={ring.radius}
+                    fill="none"
+                    stroke="var(--border-subtle)"
+                    strokeWidth={1}
+                    strokeDasharray="4 6"
+                    opacity={0.75}
+                  />
+                  <text
+                    x={presetTargets.centerX}
+                    y={presetTargets.centerY - ring.radius - 8}
+                    textAnchor="middle"
+                    fill="var(--text-muted)"
+                    fontSize={10}
+                    fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                    opacity={0.72}
+                  >
+                    {ring.layer === 0 ? 'Wave 1' : `Wave ${ring.layer + 1}`}
+                  </text>
+                </g>
+              ))}
+            </g>
+          )}
+
+          {/* Subtle Perimeter Ring Guide in Circle Preset */}
+          {layoutMode === 'force-circle' && presetTargets?.circleRadius && (
+            <g className="pointer-events-none" data-layout-guides="circle">
+              <circle
+                cx={presetTargets.centerX}
+                cy={presetTargets.centerY}
+                r={presetTargets.circleRadius}
+                fill="none"
+                stroke="var(--border-subtle)"
+                strokeWidth={1}
+                strokeDasharray="4 6"
+                opacity={0.75}
+              />
+            </g>
+          )}
+
+          {/* Directed Edges (horizontal Bezier in DAG/Tree, smart perimeter arcs in Radial/Circle/Organic) */}
           <g className="dag-edges">
             {edges.map((edge) => {
-              const pathD =
-                d3HorizontalLink({
-                  source: [edge.fromX, edge.fromY],
-                  target: [edge.toX, edge.toY],
-                }) || '';
+              const pathD = edge.pathD;
 
               const isCritical = showCriticalPath && criticalPath.edgeIds.has(edge.id);
               const isEdgeSelected = selectedEdgeId === edge.id;
@@ -875,8 +1205,8 @@ export const TaskDependencyGraph: React.FC<TaskDependencyGraphProps> = ({
                   style={{ opacity: dimmed ? 0.24 : 1 }}
                   className="transition-opacity duration-150"
                 >
-                  {/* Input port dot (left) when task has blockers */}
-                  {task.blocked_by.length > 0 && (
+                  {/* Input port dot (left) in horizontal layouts when task has blockers */}
+                  {usesHorizontalFlow && task.blocked_by.length > 0 && (
                     <circle
                       cx={0}
                       cy={node.height / 2}
@@ -887,8 +1217,8 @@ export const TaskDependencyGraph: React.FC<TaskDependencyGraphProps> = ({
                     />
                   )}
 
-                  {/* Output port dot (right) when task unblocks downstream tasks */}
-                  {task.blocks.length > 0 && (
+                  {/* Output port dot (right) in horizontal layouts when task unblocks downstream tasks */}
+                  {usesHorizontalFlow && task.blocks.length > 0 && (
                     <circle
                       cx={node.width}
                       cy={node.height / 2}
@@ -1108,8 +1438,8 @@ export const TaskDependencyGraph: React.FC<TaskDependencyGraphProps> = ({
       {/* Subtle Bottom-Left Interaction Hint */}
       {!linkSourceTask && !selectedEdge && (
         <div className="pointer-events-none absolute bottom-3 left-4 z-10 text-[10.5px] font-mono text-[var(--text-muted)] opacity-80">
-          {layoutMode === 'force'
-            ? 'Drag nodes to arrange · Scroll to zoom · Drag canvas to pan'
+          {isForceMode
+            ? `${activePresetMeta.label} force · Drag nodes to arrange · Scroll to zoom · Drag canvas to pan`
             : 'Scroll to zoom · Drag canvas to pan · Hover node to trace lineage'}
         </div>
       )}

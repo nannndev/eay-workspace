@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   BarChart3,
+  BrainCircuit,
   FileCode2,
   FolderOpen,
   GitBranch,
@@ -49,6 +50,7 @@ import { ProjectTeamsAccessTab } from './ProjectTeamsAccessTab';
 import { ProjectUsageTab } from './ProjectUsageTab';
 import { ProjectSettingsTab } from './ProjectSettingsTab';
 import { ProjectGitHubTab } from './ProjectGitHubTab';
+import { ProjectCortexView } from './ProjectCortexView';
 import { ProjectTasksView } from '../tasks/ProjectTasksView';
 import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
 import { ProjectIcon } from './ProjectIcon';
@@ -62,6 +64,7 @@ import {
 export type ProjectTabId =
   | 'overview'
   | 'tasks'
+  | 'cortex'
   | 'github'
   | 'instructions'
   | 'defaults'
@@ -83,6 +86,7 @@ interface ProjectTabDef {
 const PROJECT_TABS: readonly ProjectTabDef[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'tasks', label: 'Tasks', icon: KanbanSquare },
+  { id: 'cortex', label: 'Cortex', icon: BrainCircuit },
   { id: 'github', label: 'GitHub', icon: GitBranch },
   { id: 'instructions', label: 'Instructions & .eay', icon: FileCode2 },
   { id: 'defaults', label: 'Defaults', icon: SlidersHorizontal },
@@ -231,6 +235,17 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
     await invalidateProjectQueries();
   };
 
+  const handleSaveCortexMetadata = async (metadata: Record<string, unknown>) => {
+    if (!project) return;
+    await updateProject(config, project.id, {
+      name: project.name,
+      instructions: project.instructions || '',
+      metadata,
+      root: project.root,
+    });
+    await invalidateProjectQueries();
+  };
+
   const handleUpdateSettings = async (payload: {
     name: string;
     root?: string;
@@ -307,7 +322,11 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
     <div className="flex-1 flex flex-col min-h-0 bg-[var(--bg-canvas)] text-[var(--text-primary)] overflow-hidden">
       {/* Page Header & Tab Bar */}
       <header className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 pt-4">
-        <div className={activeTab === 'tasks' ? 'w-full' : 'max-w-5xl mx-auto'}>
+        <div
+          className={
+            activeTab === 'tasks' || activeTab === 'cortex' ? 'w-full' : 'max-w-5xl mx-auto'
+          }
+        >
           <div className="flex flex-wrap items-start justify-between gap-4 pb-3.5">
             <div className="min-w-0 space-y-1">
               <div className="flex items-center gap-2">
@@ -438,6 +457,25 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             project={project}
             embedded
             onOpenSession={(sessionId) => onOpenLocalSession(project.id, sessionId)}
+          />
+        </div>
+      ) : activeTab === 'cortex' ? (
+        <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+          <ProjectCortexView
+            config={config}
+            project={project}
+            detail={detailQuery.data}
+            footprint={footprintQuery.data ?? project.footprint}
+            gitStatus={gitQuery.data}
+            localSessions={localSessions}
+            onSaveProjectMetadata={handleSaveCortexMetadata}
+            onFootprintChanged={() => {
+              void queryClient.invalidateQueries({
+                queryKey: [...gwKey(config, 'projectFootprint'), projectId],
+              });
+            }}
+            onOpenLocalSession={(sessionId) => onOpenLocalSession(project.id, sessionId)}
+            onSelectTab={selectTab}
           />
         </div>
       ) : (
