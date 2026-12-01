@@ -17,6 +17,7 @@ import {
   Globe,
   ListOrdered,
   Telescope,
+  BrainCircuit,
   Paperclip,
   Plus,
   SlidersHorizontal,
@@ -38,6 +39,7 @@ import { CustomSelect } from '../ui/CustomSelect';
 import { buildBattlePromptUrl } from '../../lib/workspace/battleLink';
 import { ProjectWorkspaceFilesController } from '../../hooks/files/useProjectWorkspaceFiles';
 import { buildTaskMarkdown, useProjectTasks } from '../../hooks/tasks/useProjectTasks';
+import { useCortexStatus } from '../../hooks/projects/useProjectCortex';
 import { TASK_STATUS_META } from '../../types/tasks';
 import { getProjectFileIndex, getProjectFiles } from '../../lib/gateway';
 import {
@@ -215,6 +217,9 @@ export const Composer: React.FC<ComposerProps> = ({
 
   const enabledSkills = useMemo(() => skills.filter((s) => s.enabled), [skills]);
   const { tasks: projectTasks } = useProjectTasks(session.projectId);
+  // The session chip only makes sense when the project has a folder and Cortex is on for it.
+  const { data: cortexStatus } = useCortexStatus(session.projectId, Boolean(workspaceFiles?.hasGatewayRoot));
+  const cortexAvailable = Boolean(cortexStatus?.enabled);
 
   const mentionItems = useMemo<MentionItem[]>(() => {
     if (!mentionMatch || dismissedTrigger === input) return [];
@@ -1077,6 +1082,31 @@ export const Composer: React.FC<ComposerProps> = ({
                           />
                         )}
                       </button>
+
+                      {/* Project Cortex for this session: on (default) / off (baseline for usage comparison) */}
+                      {cortexAvailable && (
+                        <button
+                          type="button"
+                          onClick={() => onUpdateSession((prev) => ({ ...prev, cortexOff: !prev.cortexOff }))}
+                          aria-pressed={!session.cortexOff}
+                          aria-label={`Project Cortex ${session.cortexOff ? 'off' : 'on'} for this session. Click to switch.`}
+                          title={
+                            session.cortexOff
+                              ? 'Cortex off: the agent explores files itself (counts as the baseline in Usage). Click to turn on.'
+                              : 'Cortex on: the agent starts from the compact project index. Click to run this session without it.'
+                          }
+                          className={`inline-flex items-center justify-center gap-1 ${
+                            isMediumPane ? 'h-7 w-7 p-0' : 'px-2 py-1'
+                          } rounded-[var(--radius-sm)] text-xs border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                            session.cortexOff
+                              ? 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-[var(--text-muted)] line-through hover:text-[var(--text-primary)]'
+                              : 'bg-[var(--accent-secondary-soft)] border-[var(--accent-secondary)]/50 text-[var(--accent-secondary)] font-medium'
+                          }`}
+                        >
+                          <BrainCircuit className="w-3.5 h-3.5 shrink-0" />
+                          {!isMediumPane && <span>Cortex</span>}
+                        </button>
+                      )}
 
                       {/* Context / Headers popover (Skills, Team, MCP, Guardrails) */}
                       <ComposerContextPopover

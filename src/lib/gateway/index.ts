@@ -14,4 +14,5 @@ export * from './media';
 export * from './chat';
 export * from './github';
 export * from './tasks';
+export * from './cortex';
 export { normalizeGatewayBaseUrl } from './http';

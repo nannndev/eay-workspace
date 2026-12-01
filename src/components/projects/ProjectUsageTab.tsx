@@ -1,8 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { GatewayProjectUsage } from '../../types/gateway';
+import type { CortexComparisonSide } from '../../lib/gateway/cortex';
 
 interface ProjectUsageTabProps {
+  /** Keys the show/hide preference for the Cortex comparison. */
+  projectId?: string;
   days: number;
   onChangeDays: (days: number) => void;
   usage?: GatewayProjectUsage | null;
@@ -24,7 +27,74 @@ function formatCost(cost: number | undefined | null): string {
   return `$${cost.toFixed(2)}`;
 }
 
+const comparisonPrefKey = (projectId: string) => `eay.usage.cortexComparison.${projectId}`;
+
+function readComparisonPref(projectId?: string): boolean {
+  if (!projectId) return true;
+  try {
+    return window.localStorage.getItem(comparisonPrefKey(projectId)) !== 'hidden';
+  } catch {
+    return true;
+  }
+}
+
+/** Cortex on vs off: average input tokens, file reads and turns per task, cache share. */
+const CortexComparison: React.FC<{ usage?: GatewayProjectUsage | null }> = ({ usage }) => {
+  const cmp = usage?.cortex_comparison;
+  if (!cmp) {
+    return (
+      <p className="text-[12px] text-[var(--text-muted)]">
+        This gateway does not report Cortex usage yet. Update eay-core to compare sessions with and without Cortex.
+      </p>
+    );
+  }
+  if (!cmp.has_baseline || !cmp.on.requests) {
+    return (
+      <p className="text-[12px] text-[var(--text-muted)]">
+        Not enough data yet. The comparison needs sessions with Cortex on and some with it off: switch the Cortex chip
+        off in the composer for a few tasks to record a baseline.
+      </p>
+    );
+  }
+  const rows: Array<{ label: string; field: keyof CortexComparisonSide; pct?: number | null; fmt: (n?: number) => string }> = [
+    { label: 'Avg input tokens / request', field: 'avg_input_tokens', pct: cmp.savings_pct.input_tokens, fmt: (n) => formatNumber(n) },
+    { label: 'Avg file reads / task', field: 'avg_file_reads', pct: cmp.savings_pct.file_reads, fmt: (n) => (n ?? 0).toFixed(1) },
+    { label: 'Avg turns / task', field: 'avg_turns', pct: cmp.savings_pct.turns, fmt: (n) => (n ?? 0).toFixed(1) },
+    { label: 'Cache share', field: 'cache_share', fmt: (n) => `${Math.round((n ?? 0) * 100)}%` },
+    { label: 'Requests', field: 'requests', fmt: (n) => formatNumber(n) },
+  ];
+  return (
+    <table className="w-full text-[12px]">
+      <thead>
+        <tr className="text-left text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+          <th className="py-1.5 font-medium">Metric</th>
+          <th className="py-1.5 font-medium text-right">Cortex on</th>
+          <th className="py-1.5 font-medium text-right">Cortex off</th>
+          <th className="py-1.5 font-medium text-right">Saved</th>
+        </tr>
+      </thead>
+      <tbody className="font-mono tabular-nums">
+        {rows.map((r) => (
+          <tr key={r.label} className="border-t border-[var(--border-subtle)]">
+            <td className="py-1.5 font-sans text-[var(--text-secondary)]">{r.label}</td>
+            <td className="py-1.5 text-right text-[var(--text-primary)]">{r.fmt(cmp.on[r.field])}</td>
+            <td className="py-1.5 text-right text-[var(--text-secondary)]">{r.fmt(cmp.off[r.field])}</td>
+            <td
+              className={`py-1.5 text-right ${
+                r.pct == null ? 'text-[var(--text-muted)]' : r.pct >= 0 ? 'text-[var(--status-ok)]' : 'text-[var(--status-err)]'
+              }`}
+            >
+              {r.pct == null ? '—' : `${r.pct > 0 ? '−' : '+'}${Math.abs(r.pct)}%`}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+};
+
 export const ProjectUsageTab: React.FC<ProjectUsageTabProps> = ({
+  projectId,
   days,
   onChangeDays,
   usage,
@@ -39,6 +109,17 @@ export const ProjectUsageTab: React.FC<ProjectUsageTabProps> = ({
   const teams = (usage?.teams || []).filter((t) => Boolean(t.name || t.id));
 
   const maxModelTokens = Math.max(1, ...models.map((m) => m.tokens || 0));
+  const [showComparison, setShowComparison] = useState(() => readComparisonPref(projectId));
+  const toggleComparison = () => {
+    const next = !showComparison;
+    setShowComparison(next);
+    if (!projectId) return;
+    try {
+      window.localStorage.setItem(comparisonPrefKey(projectId), next ? 'shown' : 'hidden');
+    } catch {
+      // Preference only; the view still works without storage.
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -127,6 +208,28 @@ export const ProjectUsageTab: React.FC<ProjectUsageTabProps> = ({
                 Last {days} days
               </div>
             </div>
+          </section>
+
+          {/* Project Cortex savings */}
+          <section className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-subtle)]">
+              <h3 className="text-sm font-semibold text-[var(--text-primary)]">With vs without Cortex</h3>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={showComparison}
+                aria-label="Show Cortex comparison"
+                onClick={toggleComparison}
+                className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                {showComparison ? 'Hide' : 'Show'}
+              </button>
+            </div>
+            {showComparison && (
+              <div className="px-4 py-3">
+                <CortexComparison usage={usage} />
+              </div>
+            )}
           </section>
 
           {/* Breakdown by Model */}

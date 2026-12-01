@@ -310,6 +310,8 @@ export interface GatewayProjectUsage {
   models?: Array<{ name?: string; model?: string; provider?: string; requests?: number; tokens: number; cost: number }>;
   agents?: Array<{ name?: string; agent?: string; requests: number; tokens: number; cost: number }>;
   teams?: Array<{ id?: string; name: string; requests: number; tokens: number; cost: number }>;
+  /** Project Cortex on vs off (eay-core ≥ 0.14). */
+  cortex_comparison?: import('../lib/gateway/cortex').CortexComparison;
 }
 
 export interface GatewayUsageRow {
@@ -542,6 +544,8 @@ export interface WorkspaceSession {
   webSearch?: boolean;
   /** Deep research (`x-eay-web-search: deep`): multi-query search, reads several sources, cited report. */
   deepResearch?: boolean;
+  /** Run this session without Project Cortex (`x-eay-cortex: off`). Undefined = on. */
+  cortexOff?: boolean;
   redactSecrets: boolean;
   maxContextChars: number;
   temperature: number;
