@@ -1,13 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   BrainCircuit,
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   ExternalLink,
   FileText,
   FolderTree,
   Layers,
   Link2,
+  Maximize2,
+  Minimize2,
   Orbit,
   Pin,
   PinOff,
@@ -62,6 +67,8 @@ interface ProjectCortexViewProps {
   onSelectTab: (tab: string) => void;
   onOpenProjectFile?: (path: string, options?: { split?: boolean }) => void;
   onAskAgentPrompt?: (prompt: string) => void;
+  isFullView?: boolean;
+  onToggleFullView?: () => void;
 }
 
 const EDITABLE_KINDS: Array<CortexCustomMemory['kind']> = [
@@ -95,6 +102,8 @@ export const ProjectCortexView: React.FC<ProjectCortexViewProps> = ({
   onSelectTab,
   onOpenProjectFile,
   onAskAgentPrompt,
+  isFullView,
+  onToggleFullView,
 }) => {
   const { toast } = useToast();
   const { tasks } = useProjectTasks(project.id);
@@ -104,6 +113,14 @@ export const ProjectCortexView: React.FC<ProjectCortexViewProps> = ({
 
   const [activeView, setActiveView] = useState<'network' | 'files'>('network');
   const [layoutMode, setLayoutMode] = useState<CortexLayoutMode>('constellation');
+  const [topPanelCollapsed, setTopPanelCollapsed] = useState(false);
+  const [localFullView, setLocalFullView] = useState(false);
+
+  const fullView = isFullView ?? localFullView;
+  const toggleFullView = () => {
+    if (onToggleFullView) onToggleFullView();
+    else setLocalFullView((v) => !v);
+  };
   const [searchQuery, setSearchQuery] = useState('');
   const [activeKinds, setActiveKinds] = useState<Set<CortexNodeKind> | null>(null);
   const [minStrength, setMinStrength] = useState(0);
@@ -179,6 +196,18 @@ export const ProjectCortexView: React.FC<ProjectCortexViewProps> = ({
   const [newContent, setNewContent] = useState('');
   const [newTagsInput, setNewTagsInput] = useState('');
   const [newPinned, setNewPinned] = useState(true);
+
+  useEffect(() => {
+    if (!fullView) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !addModalOpen && !selectedNodeId) {
+        if (onToggleFullView) onToggleFullView();
+        else setLocalFullView(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [fullView, addModalOpen, selectedNodeId, onToggleFullView]);
 
   useEffect(() => {
     if (selectedNode) {
@@ -459,16 +488,34 @@ export const ProjectCortexView: React.FC<ProjectCortexViewProps> = ({
 
   return (
     <div className="flex-1 flex flex-col min-h-0 h-full bg-[var(--bg-canvas)] overflow-hidden">
-      {/* What agents actually receive (served by eay-core) */}
-      <div className="shrink-0 max-h-[55%] overflow-auto">
-        <CortexControlPanel projectId={project.id} hasRoot={Boolean(project.root)} />
-      </div>
+      {/* What agents actually receive (served by eay-core) — hidden in Full View or when collapsed */}
+      <AnimatePresence initial={false}>
+        {!fullView && !topPanelCollapsed && (
+          <motion.div
+            key="cortex-top-panel"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="shrink-0 max-h-[50%] overflow-auto"
+          >
+            <CortexControlPanel projectId={project.id} hasRoot={Boolean(project.root)} />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Top Cortex Mission HUD */}
       <div className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 backdrop-blur-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2.5 px-5 py-2.5">
-          {/* Left: Layout Lens + Search */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 px-5 py-2">
+          {/* Left: Project badge (in Full View) + Animated Layout Lens Tabs + Search */}
           <div className="flex items-center gap-2.5 flex-wrap">
+            {fullView && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[11.5px] font-semibold text-[var(--text-primary)]">
+                <BrainCircuit className="w-3.5 h-3.5 text-[var(--accent)]" />
+                {project.name}
+              </span>
+            )}
+
             <div
               className="inline-flex items-center p-0.5 rounded-[9px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]"
               role="tablist"
@@ -480,39 +527,56 @@ export const ProjectCortexView: React.FC<ProjectCortexViewProps> = ({
                   { id: 'orbit', label: 'Orbits', icon: Orbit },
                   { id: 'clusters', label: 'Clusters', icon: Layers },
                 ] as const
-              ).map(({ id, label, icon: Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeView === 'network' && layoutMode === id}
-                  onClick={() => {
-                    setActiveView('network');
-                    setLayoutMode(id);
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] text-[12px] font-medium transition-colors cursor-pointer ${
-                    activeView === 'network' && layoutMode === id
-                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  {label}
-                </button>
-              ))}
+              ).map(({ id, label, icon: Icon }) => {
+                const isActive = activeView === 'network' && layoutMode === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => {
+                      setActiveView('network');
+                      setLayoutMode(id);
+                    }}
+                    className={`relative inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] text-[12px] font-medium transition-colors cursor-pointer ${
+                      isActive
+                        ? 'text-[var(--text-primary)]'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="cortex-lens-tab-pill"
+                        transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                        className="absolute inset-0 rounded-[7px] bg-[var(--bg-elevated)] shadow-xs border border-[var(--border-subtle)]/80"
+                      />
+                    )}
+                    <Icon className="w-3.5 h-3.5 relative z-10" />
+                    <span className="relative z-10">{label}</span>
+                  </button>
+                );
+              })}
               <button
                 type="button"
                 role="tab"
                 aria-selected={activeView === 'files'}
                 onClick={() => setActiveView('files')}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] text-[12px] font-medium transition-colors cursor-pointer ${
+                className={`relative inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] text-[12px] font-medium transition-colors cursor-pointer ${
                   activeView === 'files'
-                    ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
+                    ? 'text-[var(--text-primary)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
                 }`}
               >
-                <FolderTree className="w-3.5 h-3.5" />
-                Files
+                {activeView === 'files' && (
+                  <motion.span
+                    layoutId="cortex-lens-tab-pill"
+                    transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                    className="absolute inset-0 rounded-[7px] bg-[var(--bg-elevated)] shadow-xs border border-[var(--border-subtle)]/80"
+                  />
+                )}
+                <FolderTree className="w-3.5 h-3.5 relative z-10" />
+                <span className="relative z-10">Files</span>
               </button>
             </div>
 
@@ -567,8 +631,44 @@ export const ProjectCortexView: React.FC<ProjectCortexViewProps> = ({
             )}
           </div>
 
-          {/* Right: Context Token Budget + Actions */}
+          {/* Right: Top Panel Collapse · Full View Toggle · Copy Context · Add Memory */}
           <div className="flex items-center gap-2 flex-wrap">
+            {!fullView && (
+              <button
+                type="button"
+                onClick={() => setTopPanelCollapsed((v) => !v)}
+                aria-expanded={!topPanelCollapsed}
+                title={topPanelCollapsed ? 'Show Knowledge & Review Inbox panel' : 'Collapse top Knowledge panel'}
+                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-[8px] text-[11.5px] font-medium border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+              >
+                {topPanelCollapsed ? (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                )}
+                <span className="hidden md:inline">{topPanelCollapsed ? 'Show Inbox' : 'Hide Inbox'}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={toggleFullView}
+              aria-pressed={fullView}
+              title={fullView ? 'Exit Full View (Esc)' : 'Expand Cortex canvas to full workspace view'}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] text-[12px] font-medium border transition-colors cursor-pointer ${
+                fullView
+                  ? 'border-[var(--accent)] bg-[var(--accent)]/14 text-[var(--text-primary)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+              }`}
+            >
+              {fullView ? (
+                <Minimize2 className="w-3.5 h-3.5 text-[var(--accent)]" />
+              ) : (
+                <Maximize2 className="w-3.5 h-3.5" />
+              )}
+              <span className="hidden sm:inline">{fullView ? 'Exit Full View' : 'Full View'}</span>
+            </button>
+
             <button
               type="button"
               onClick={() =>

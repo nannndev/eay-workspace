@@ -136,6 +136,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const [usageDays, setUsageDays] = useState(7);
   const [notice, setNotice] = useState<{ message: string; kind: 'success' | 'error' } | null>(null);
   const [iconPopoverOpen, setIconPopoverOpen] = useState(false);
+  const [cortexFullView, setCortexFullView] = useState(false);
   const iconPopoverRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -158,6 +159,10 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
   const activeTab: ProjectTabId =
     tab && VALID_TABS.has(tab) ? (tab as ProjectTabId) : 'overview';
+
+  useEffect(() => {
+    setCortexFullView(false);
+  }, [projectId, activeTab]);
 
   const projectFromList = useMemo(
     () => projects.find((p) => p.id === projectId) || null,
@@ -324,7 +329,8 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-[var(--bg-canvas)] text-[var(--text-primary)] overflow-hidden">
-      {/* Page Header & Tab Bar */}
+      {/* Page Header & Tab Bar (hidden when Cortex Full View is active) */}
+      {!(activeTab === 'cortex' && cortexFullView) && (
       <header className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 pt-4">
         <div className="w-full">
           <div className="flex flex-wrap items-start justify-between gap-4 pb-3.5">
@@ -449,6 +455,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           </nav>
         </div>
       </header>
+      )}
 
       {/* Main Content */}
       {activeTab === 'tasks' ? (
@@ -484,6 +491,8 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             onAskAgentPrompt={
               onAskAgentInProject ? (prompt) => onAskAgentInProject(project.id, prompt) : undefined
             }
+            isFullView={cortexFullView}
+            onToggleFullView={() => setCortexFullView((v) => !v)}
           />
         </div>
       ) : (

@@ -105,6 +105,7 @@ export const CortexFilesGraph: React.FC<CortexFilesGraphProps> = ({
   const prevPosRef = useRef<
     Map<string, { x: number; y: number; fx?: number | null; fy?: number | null }>
   >(new Map());
+  const morphRafRef = useRef<number | null>(null);
 
   const [simNodes, setSimNodes] = useState<SimGraphNode[]>([]);
   const [zoomScale, setZoomScale] = useState(1);
@@ -162,23 +163,42 @@ export const CortexFilesGraph: React.FC<CortexFilesGraphProps> = ({
     return { nodes, edges };
   }, [graphQuery.data?.nodes, graphQuery.data?.edges, level, hideOrphans, activeLang, focus, selectedFile]);
 
-  // Build & run D3 force/layered/radial simulation
+  // Build & run D3 force/layered/radial simulation with smooth morphing between modes
   useEffect(() => {
+    if (morphRafRef.current != null) {
+      window.cancelAnimationFrame(morphRafRef.current);
+      morphRafRef.current = null;
+    }
+
     if (filteredGraph.nodes.length === 0) {
       setSimNodes([]);
       return;
     }
 
+    const startSnapshot = new Map(prevPosRef.current);
+
+    // Compute fresh target positions for the selected layout mode
     const { simulation, nodes } = createFilesSimulation({
       rawNodes: filteredGraph.nodes,
       rawEdges: filteredGraph.edges,
       level,
       layoutMode,
       focus,
-      prevPositions: prevPosRef.current,
     });
 
-    const syncPositions = () => {
+    const targetCoords = new Map<string, { x: number; y: number }>();
+    for (const n of nodes) {
+      const pinned = startSnapshot.get(n.id);
+      if (pinned?.fx != null && pinned?.fy != null) {
+        n.fx = pinned.fx;
+        n.fy = pinned.fy;
+        n.x = pinned.fx;
+        n.y = pinned.fy;
+      }
+      targetCoords.set(n.id, { x: n.x, y: n.y });
+    }
+
+    const syncLive = () => {
       const next = nodes.map((n) => ({ ...n }));
       for (const n of nodes) {
         prevPosRef.current.set(n.id, { x: n.x, y: n.y, fx: n.fx, fy: n.fy });
@@ -186,11 +206,48 @@ export const CortexFilesGraph: React.FC<CortexFilesGraphProps> = ({
       setSimNodes(next);
     };
 
-    syncPositions();
-    simulation.on('tick', syncPositions);
+    const canMorph =
+      startSnapshot.size > 0 &&
+      nodes.some((n) => {
+        const s = startSnapshot.get(n.id);
+        return s != null && Math.hypot(n.x - s.x, n.y - s.y) > 3;
+      });
+
+    if (!canMorph) {
+      syncLive();
+    } else {
+      const duration = 380;
+      const t0 = performance.now();
+      const easeOutQuart = (t: number) => 1 - Math.pow(1 - t, 4);
+
+      const step = (now: number) => {
+        const progress = Math.min(1, (now - t0) / duration);
+        const eased = easeOutQuart(progress);
+        for (const n of nodes) {
+          const endPt = targetCoords.get(n.id)!;
+          const s = startSnapshot.get(n.id) || endPt;
+          n.x = s.x + (endPt.x - s.x) * eased;
+          n.y = s.y + (endPt.y - s.y) * eased;
+        }
+        syncLive();
+        if (progress < 1) {
+          morphRafRef.current = window.requestAnimationFrame(step);
+        } else {
+          morphRafRef.current = null;
+        }
+      };
+
+      morphRafRef.current = window.requestAnimationFrame(step);
+    }
+
+    simulation.on('tick', syncLive);
     simRef.current = simulation;
 
     return () => {
+      if (morphRafRef.current != null) {
+        window.cancelAnimationFrame(morphRafRef.current);
+        morphRafRef.current = null;
+      }
       simulation.stop();
       simRef.current = null;
     };
@@ -326,13 +383,31 @@ export const CortexFilesGraph: React.FC<CortexFilesGraphProps> = ({
     };
   }, [simNodes.length > 0]);
 
-  // Auto-fit whenever level, focus, or layout mode changes and nodes arrive
+  // Auto-fit whenever level, focus, layout mode, or container height (Full View) changes
   useEffect(() => {
     if (simNodes.length > 0) {
       fitToView(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [level, focus, layoutMode, simNodes.length > 0]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let lastH = el.clientHeight;
+    let lastW = el.clientWidth;
+    const ro = new ResizeObserver(() => {
+      const nextH = el.clientHeight;
+      const nextW = el.clientWidth;
+      if (Math.abs(nextH - lastH) > 24 || Math.abs(nextW - lastW) > 24) {
+        lastH = nextH;
+        lastW = nextW;
+        fitToView(true);
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fitToView]);
 
   // Pointer drag for individual nodes (pins fx/fy smoothly)
   const dragStateRef = useRef<{
@@ -854,10 +929,7 @@ export const CortexFilesGraph: React.FC<CortexFilesGraphProps> = ({
               <button
                 key={id}
                 type="button"
-                onClick={() => {
-                  prevPosRef.current.clear();
-                  setLayoutMode(id);
-                }}
+                onClick={() => setLayoutMode(id)}
                 aria-pressed={layoutMode === id}
                 className={`inline-flex items-center gap-1 px-2 py-1 rounded-[6px] text-[11px] font-medium transition-colors cursor-pointer ${
                   layoutMode === id
