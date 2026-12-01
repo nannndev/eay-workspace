@@ -5,10 +5,8 @@ import {
   Copy,
   ExternalLink,
   FileText,
-  HardDrive,
   Layers,
   Link2,
-  Loader2,
   Orbit,
   Pin,
   PinOff,
@@ -30,7 +28,6 @@ import {
 import {
   ProjectGitStatusResponse,
   getProjectMemory,
-  saveProjectMemory,
 } from '../../lib/gateway';
 import { useProjectTasks } from '../../hooks/tasks/useProjectTasks';
 import { useToast } from '../ui/ToastProvider';
@@ -48,6 +45,7 @@ import {
   readCortexFromMetadata,
 } from '../../lib/projects/cortexModel';
 import { ProjectCortexCanvas } from './ProjectCortexCanvas';
+import { CortexControlPanel } from './CortexControlPanel';
 
 interface ProjectCortexViewProps {
   config: GatewayConfig;
@@ -62,7 +60,6 @@ interface ProjectCortexViewProps {
   onSelectTab: (tab: string) => void;
 }
 
-const MEMORY_BUDGET_TOKENS = 16_000;
 const EDITABLE_KINDS: Array<CortexCustomMemory['kind']> = [
   'decision',
   'convention',
@@ -97,8 +94,6 @@ export const ProjectCortexView: React.FC<ProjectCortexViewProps> = ({
   const { tasks } = useProjectTasks(project.id);
 
   const [memoryMd, setMemoryMd] = useState('');
-  const [loadingMemory, setLoadingMemory] = useState(false);
-  const [syncingDisk, setSyncingDisk] = useState(false);
   const [savingMeta, setSavingMeta] = useState(false);
 
   const [layoutMode, setLayoutMode] = useState<CortexLayoutMode>('constellation');
@@ -124,16 +119,12 @@ export const ProjectCortexView: React.FC<ProjectCortexViewProps> = ({
       setMemoryMd('');
       return;
     }
-    setLoadingMemory(true);
     getProjectMemory(config, project.id)
       .then((res) => {
         if (!cancelled) setMemoryMd(res.content || '');
       })
       .catch(() => {
         if (!cancelled) setMemoryMd('');
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingMemory(false);
       });
     return () => {
       cancelled = true;
@@ -406,22 +397,6 @@ export const ProjectCortexView: React.FC<ProjectCortexViewProps> = ({
     await persistCortex(next, 'Seeded 4 starter architecture memories.');
   };
 
-  const handleSyncToDisk = async () => {
-    if (!project.root) return;
-    setSyncingDisk(true);
-    try {
-      const compiled = compileCortexToMarkdown(project.name, graph.nodes);
-      await saveProjectMemory(config, project.id, compiled);
-      setMemoryMd(compiled);
-      onFootprintChanged();
-      toast('Synced Project Cortex to .eay/memory.md on disk.', 'success');
-    } catch (err) {
-      toast(err instanceof Error ? err.message : 'Failed to sync .eay/memory.md', 'error');
-    } finally {
-      setSyncingDisk(false);
-    }
-  };
-
   const handleCopyText = async (text: string, key: string, label: string) => {
     try {
       await navigator.clipboard?.writeText(text);
@@ -469,7 +444,6 @@ export const ProjectCortexView: React.FC<ProjectCortexViewProps> = ({
     return out;
   }, [selectedNode, graph.edges, graph.nodes]);
 
-  const budgetPct = Math.min(100, Math.round((graph.activeTokens / MEMORY_BUDGET_TOKENS) * 100));
   const curatedMemoryCount =
     graph.countsByKind.decision +
     graph.countsByKind.convention +
@@ -478,6 +452,11 @@ export const ProjectCortexView: React.FC<ProjectCortexViewProps> = ({
 
   return (
     <div className="flex-1 flex flex-col min-h-0 h-full bg-[var(--bg-canvas)] overflow-hidden">
+      {/* What agents actually receive (served by eay-core) */}
+      <div className="shrink-0 max-h-[55%] overflow-auto">
+        <CortexControlPanel projectId={project.id} hasRoot={Boolean(project.root)} />
+      </div>
+
       {/* Top Cortex Mission HUD */}
       <div className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 backdrop-blur-sm">
         <div className="flex flex-wrap items-center justify-between gap-2.5 px-5 py-2.5">
@@ -561,28 +540,6 @@ export const ProjectCortexView: React.FC<ProjectCortexViewProps> = ({
 
           {/* Right: Context Token Budget + Actions */}
           <div className="flex items-center gap-2 flex-wrap">
-            {/* Live Context Budget Meter */}
-            <div
-              className="hidden xl:flex items-center gap-2 pr-2.5 border-r border-[var(--border-subtle)] text-[11px] font-mono tabular-nums"
-              title="Estimated tokens from pinned & working memories injected into active agent context"
-            >
-              <span className="text-[var(--text-muted)]">Context</span>
-              <div className="w-16 h-[4px] rounded-full bg-[var(--border-subtle)] overflow-hidden">
-                <div
-                  className="h-full rounded-full transition-[width] duration-300"
-                  style={{
-                    width: `${budgetPct}%`,
-                    background:
-                      budgetPct > 80 ? 'var(--status-warn)' : 'var(--accent-secondary)',
-                  }}
-                />
-              </div>
-              <span className="text-[var(--text-primary)]">
-                {graph.activeTokens.toLocaleString()} tok
-              </span>
-              <span className="text-[var(--text-muted)]">· {graph.pinnedCount} pinned</span>
-            </div>
-
             <button
               type="button"
               onClick={() =>
@@ -602,23 +559,6 @@ export const ProjectCortexView: React.FC<ProjectCortexViewProps> = ({
               )}
               <span className="hidden sm:inline">Copy Context</span>
             </button>
-
-            {project.root && (
-              <button
-                type="button"
-                disabled={syncingDisk || loadingMemory}
-                onClick={handleSyncToDisk}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] text-[12px] font-medium border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-40 transition-colors cursor-pointer"
-                title="Write pinned & curated Cortex memories to .eay/memory.md"
-              >
-                {syncingDisk ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <HardDrive className="w-3.5 h-3.5" />
-                )}
-                <span className="hidden sm:inline">Sync .eay</span>
-              </button>
-            )}
 
             <button
               type="button"

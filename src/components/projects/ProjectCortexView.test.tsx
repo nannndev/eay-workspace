@@ -5,12 +5,10 @@ import { ProjectCortexView } from './ProjectCortexView';
 import type { GatewayConfig, GatewayProject } from '../../types/gateway';
 
 const mockGetProjectMemory = vi.fn();
-const mockSaveProjectMemory = vi.fn();
 const mockToast = vi.fn();
 
 vi.mock('../../lib/gateway', () => ({
   getProjectMemory: (...args: unknown[]) => mockGetProjectMemory(...args),
-  saveProjectMemory: (...args: unknown[]) => mockSaveProjectMemory(...args),
 }));
 
 vi.mock('../../hooks/tasks/useProjectTasks', () => ({
@@ -41,6 +39,10 @@ vi.mock('../ui/ToastProvider', () => ({
   useToast: () => ({ toast: mockToast }),
 }));
 
+vi.mock('./CortexControlPanel', () => ({
+  CortexControlPanel: () => <div data-testid="cortex-control-panel" />,
+}));
+
 const config: GatewayConfig = {
   baseUrl: 'http://localhost:8787',
   adminToken: 'test-token',
@@ -61,7 +63,6 @@ function makeProject(overrides: Partial<GatewayProject> = {}): GatewayProject {
 describe('ProjectCortexView', () => {
   beforeEach(() => {
     mockGetProjectMemory.mockResolvedValue({ path: '.eay/memory.md', content: '', exists: false });
-    mockSaveProjectMemory.mockResolvedValue({ ok: true });
     mockToast.mockReset();
 
     // Provide deterministic dimensions for D3 ResizeObserver / getBoundingClientRect
@@ -155,55 +156,19 @@ describe('ProjectCortexView', () => {
     );
   });
 
-  it('syncs curated Cortex memories to .eay/memory.md when Sync .eay is clicked', async () => {
-    const onFootprintChanged = vi.fn();
-    const projectWithMem = makeProject({
-      metadata: {
-        cortex: {
-          memories: [
-            {
-              id: 'mem_1',
-              kind: 'decision',
-              title: 'Event-Driven Workers',
-              content: 'Background indexing runs asynchronously.',
-              tags: ['workers'],
-              pinned: true,
-              strength: 1,
-              linkedIds: [],
-              updatedAt: Date.now(),
-            },
-          ],
-          pinnedNodeIds: [],
-          mutedNodeIds: [],
-          customLinks: [],
-        },
-      },
-    });
-
+  it('mounts the eay-core Cortex panel and no longer offers the Sync .eay shortcut', () => {
     render(
       <ProjectCortexView
         config={config}
-        project={projectWithMem}
+        project={makeProject()}
         localSessions={[]}
         onSaveProjectMetadata={vi.fn().mockResolvedValue(undefined)}
-        onFootprintChanged={onFootprintChanged}
+        onFootprintChanged={vi.fn()}
         onOpenLocalSession={vi.fn()}
         onSelectTab={vi.fn()}
       />
     );
-
-    await waitFor(() => {
-      expect(mockGetProjectMemory).toHaveBeenCalledWith(config, 'proj_1');
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /Sync \.eay/i }));
-
-    await waitFor(() => {
-      expect(mockSaveProjectMemory).toHaveBeenCalledTimes(1);
-    });
-    const [, calledProjId, compiledMd] = mockSaveProjectMemory.mock.calls[0];
-    expect(calledProjId).toBe('proj_1');
-    expect(compiledMd).toContain('## Event-Driven Workers [decision] [pinned]');
-    expect(onFootprintChanged).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('cortex-control-panel')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Sync \.eay/i })).toBeNull();
   });
 });

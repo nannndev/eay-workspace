@@ -563,6 +563,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
           {activeTab === 'usage' && (
             <ProjectUsageTab
+              projectId={project.id}
               days={usageDays}
               onChangeDays={setUsageDays}
               usage={usageQuery.data}

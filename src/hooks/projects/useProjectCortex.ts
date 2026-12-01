@@ -1,0 +1,120 @@
+import { useEffect, useMemo } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  CortexKnowledgeInput,
+  CortexSettings,
+  approveCortexProposal,
+  createCortexKnowledge,
+  deleteCortexKnowledge,
+  generateCortexSummaries,
+  getCortexCore,
+  getCortexStatus,
+  listCortexKnowledge,
+  listCortexProposals,
+  rebuildCortex,
+  rejectCortexProposal,
+  updateCortexKnowledge,
+  updateCortexSettings,
+} from '../../lib/gateway';
+import { gwKey } from '../gateway/gatewayQueries';
+import { useGateway } from '../gateway/useGatewayConnection';
+
+/** Activity phases eay-core emits for Cortex changes (agents proposing, reviews, rebuilds). */
+export const CORTEX_SSE_PHASES = new Set([
+  'cortex_rebuilt',
+  'cortex_settings',
+  'cortex_summaries',
+  'cortex_knowledge_created',
+  'cortex_knowledge_updated',
+  'cortex_knowledge_deleted',
+  'cortex_knowledge_approved',
+  'cortex_knowledge_rejected',
+]);
+
+/** Just the Cortex status (shares the cache with `useProjectCortex`). For the composer chip. */
+export function useCortexStatus(projectId: string | null | undefined, hasRoot: boolean) {
+  const { config, isConnected } = useGateway();
+  return useQuery({
+    queryKey: [...gwKey(config, 'projectCortex'), projectId || '', 'status'],
+    queryFn: () => getCortexStatus(config, projectId!),
+    enabled: isConnected && hasRoot && Boolean(projectId),
+    staleTime: 30_000,
+  });
+}
+
+/**
+ * Project Cortex data from eay-core: status, Core, Knowledge and the proposal inbox, refreshed
+ * live from `cortex_*` activity events. Disabled when the project has no folder.
+ */
+export function useProjectCortex(projectId: string, hasRoot: boolean) {
+  const { config, isConnected, liveEvents } = useGateway();
+  const queryClient = useQueryClient();
+  const key = useMemo(() => [...gwKey(config, 'projectCortex'), projectId] as const, [config, projectId]);
+  const enabled = isConnected && hasRoot;
+
+  const status = useQuery({ queryKey: [...key, 'status'], queryFn: () => getCortexStatus(config, projectId), enabled });
+  const core = useQuery({ queryKey: [...key, 'core'], queryFn: () => getCortexCore(config, projectId), enabled });
+  const knowledge = useQuery({
+    queryKey: [...key, 'knowledge'],
+    queryFn: () => listCortexKnowledge(config, projectId),
+    enabled,
+  });
+  const proposals = useQuery({
+    queryKey: [...key, 'proposals'],
+    queryFn: () => listCortexProposals(config, projectId),
+    enabled,
+  });
+
+  // Agents file proposals mid-session; refresh as soon as the gateway says something changed.
+  const latestCortexEvent = useMemo(() => {
+    for (const ev of liveEvents) {
+      if (ev.phase && CORTEX_SSE_PHASES.has(ev.phase)) return ev.id || `${ev.ts}-${ev.phase}`;
+    }
+    return null;
+  }, [liveEvents]);
+  useEffect(() => {
+    if (latestCortexEvent) void queryClient.invalidateQueries({ queryKey: key });
+  }, [latestCortexEvent, queryClient, key]);
+
+  const onSuccess = () => queryClient.invalidateQueries({ queryKey: key });
+  const rebuild = useMutation({ mutationFn: () => rebuildCortex(config, projectId), onSuccess });
+  const updateSettings = useMutation({
+    mutationFn: (patch: Partial<CortexSettings>) => updateCortexSettings(config, projectId, patch),
+    onSuccess,
+  });
+  const createKnowledge = useMutation({
+    mutationFn: (input: CortexKnowledgeInput) => createCortexKnowledge(config, projectId, input),
+    onSuccess,
+  });
+  const updateKnowledge = useMutation({
+    mutationFn: ({ id, input }: { id: string; input: CortexKnowledgeInput }) =>
+      updateCortexKnowledge(config, projectId, id, input),
+    onSuccess,
+  });
+  const deleteKnowledge = useMutation({ mutationFn: (id: string) => deleteCortexKnowledge(config, projectId, id), onSuccess });
+  const approveProposal = useMutation({
+    mutationFn: ({ id, edited }: { id: string; edited?: CortexKnowledgeInput }) =>
+      approveCortexProposal(config, projectId, id, edited),
+    onSuccess,
+  });
+  const rejectProposal = useMutation({ mutationFn: (id: string) => rejectCortexProposal(config, projectId, id), onSuccess });
+  const generateSummaries = useMutation({
+    mutationFn: (maxFiles?: number) => generateCortexSummaries(config, projectId, maxFiles),
+    onSuccess,
+  });
+
+  return {
+    status,
+    core,
+    knowledge,
+    proposals,
+    rebuild,
+    updateSettings,
+    createKnowledge,
+    updateKnowledge,
+    deleteKnowledge,
+    approveProposal,
+    rejectProposal,
+    generateSummaries,
+  };
+}

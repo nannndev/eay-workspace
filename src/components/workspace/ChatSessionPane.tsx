@@ -668,6 +668,7 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
       executionMode: session.executionMode,
       webSearch: getWebMode(session) !== 'off',
       deepResearch: getWebMode(session) === 'deep',
+      cortexOff: session.cortexOff,
       redactSecrets: session.redactSecrets,
       maxContextChars: session.maxContextChars,
       temperature: session.temperature,

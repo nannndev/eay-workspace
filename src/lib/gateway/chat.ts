@@ -28,6 +28,8 @@ export interface StreamChatOptions {
   webSearch?: boolean;
   /** Deep research mode; implies web search. */
   deepResearch?: boolean;
+  /** Skip Project Cortex for this request (`x-eay-cortex: off`). */
+  cortexOff?: boolean;
   redactSecrets?: boolean;
   maxContextChars?: number;
   temperature?: number;
@@ -73,6 +75,7 @@ export function buildChatRequestSpec(opts: Omit<StreamChatOptions, 'onToken' | '
   if (opts.deepResearch) headers['x-eay-web-search'] = 'deep';
   else if (opts.webSearch) headers['x-eay-web-search'] = 'true';
   if (opts.redactSecrets) headers['x-eay-redact'] = 'true';
+  if (opts.cortexOff && opts.projectId) headers['x-eay-cortex'] = 'off';
   if (opts.executionMode === 'ask_writes') {
     headers['x-eay-tool-mode'] = 'all';
     headers['x-eay-approval'] = 'manual_for_writes';
