@@ -21,7 +21,7 @@ export function mockGateway(routes: Record<string, Route | ((body: unknown) => R
     const method = (init?.method || 'GET').toUpperCase();
     const body = typeof init?.body === 'string' && init.body ? JSON.parse(init.body) : undefined;
     calls.push({ method, path: url.pathname, body });
-    const entry = routes[`${method} ${url.pathname}`];
+    const entry = routes[`${method} ${url.pathname}${url.search}`] ?? routes[`${method} ${url.pathname}`];
     const res = typeof entry === 'function' ? entry(body) : entry;
     return new Response(JSON.stringify(res ? res.body : { error: { message: 'not mocked' } }), {
       status: res ? res.status ?? 200 : 404,

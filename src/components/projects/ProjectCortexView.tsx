@@ -5,6 +5,7 @@ import {
   Copy,
   ExternalLink,
   FileText,
+  FolderTree,
   Layers,
   Link2,
   Orbit,
@@ -46,6 +47,7 @@ import {
 } from '../../lib/projects/cortexModel';
 import { ProjectCortexCanvas } from './ProjectCortexCanvas';
 import { CortexControlPanel } from './CortexControlPanel';
+import { CortexFilesGraph } from './CortexFilesGraph';
 
 interface ProjectCortexViewProps {
   config: GatewayConfig;
@@ -96,6 +98,7 @@ export const ProjectCortexView: React.FC<ProjectCortexViewProps> = ({
   const [memoryMd, setMemoryMd] = useState('');
   const [savingMeta, setSavingMeta] = useState(false);
 
+  const [activeView, setActiveView] = useState<'network' | 'files'>('network');
   const [layoutMode, setLayoutMode] = useState<CortexLayoutMode>('constellation');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeKinds, setActiveKinds] = useState<Set<CortexNodeKind> | null>(null);
@@ -478,10 +481,13 @@ export const ProjectCortexView: React.FC<ProjectCortexViewProps> = ({
                   key={id}
                   type="button"
                   role="tab"
-                  aria-selected={layoutMode === id}
-                  onClick={() => setLayoutMode(id)}
+                  aria-selected={activeView === 'network' && layoutMode === id}
+                  onClick={() => {
+                    setActiveView('network');
+                    setLayoutMode(id);
+                  }}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] text-[12px] font-medium transition-colors cursor-pointer ${
-                    layoutMode === id
+                    activeView === 'network' && layoutMode === id
                       ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
                   }`}
@@ -490,7 +496,24 @@ export const ProjectCortexView: React.FC<ProjectCortexViewProps> = ({
                   {label}
                 </button>
               ))}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeView === 'files'}
+                onClick={() => setActiveView('files')}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] text-[12px] font-medium transition-colors cursor-pointer ${
+                  activeView === 'files'
+                    ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                }`}
+              >
+                <FolderTree className="w-3.5 h-3.5" />
+                Files
+              </button>
             </div>
+
+            {activeView === 'network' && (
+              <>
 
             <div className="relative min-w-[190px] w-56">
               <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -536,6 +559,8 @@ export const ProjectCortexView: React.FC<ProjectCortexViewProps> = ({
                 </button>
               ))}
             </div>
+              </>
+            )}
           </div>
 
           {/* Right: Context Token Budget + Actions */}
@@ -572,6 +597,7 @@ export const ProjectCortexView: React.FC<ProjectCortexViewProps> = ({
         </div>
 
         {/* Sub-Strip: Category Spotlight Filters & Empty Starter Action */}
+        {activeView === 'network' && (
         <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-1.5 border-t border-[var(--border-subtle)]/60 text-[11px]">
           <div className="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Filter memory categories">
             {FILTER_KINDS.map((kind) => {
@@ -630,9 +656,13 @@ export const ProjectCortexView: React.FC<ProjectCortexViewProps> = ({
             </span>
           </div>
         </div>
+        )}
       </div>
 
-      {/* Main Split Area: Full-bleed Constellation + Contextual Side Inspector */}
+      {/* Main Split Area: Files Dependency Graph OR Constellation + Contextual Side Inspector */}
+      {activeView === 'files' ? (
+        <CortexFilesGraph projectId={project.id} hasRoot={Boolean(project.root)} />
+      ) : (
       <div className="relative flex-1 flex min-h-0 overflow-hidden">
         <ProjectCortexCanvas
           graph={graph}
@@ -1024,6 +1054,7 @@ export const ProjectCortexView: React.FC<ProjectCortexViewProps> = ({
           </aside>
         )}
       </div>
+      )}
 
       {/* Capture New Memory Modal */}
       {addModalOpen && (

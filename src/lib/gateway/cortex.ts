@@ -8,6 +8,7 @@ export type CortexKnowledgeKind = 'convention' | 'decision' | 'pitfall' | 'lesso
 export interface CortexSettings {
   enabled: boolean;
   core_budget_tokens: number;
+  min_files?: number;
   summaries_enabled: boolean;
   summaries_daily_token_cap: number;
   summaries_model: string;
@@ -89,6 +90,38 @@ export interface CortexComparison {
   off: CortexComparisonSide;
   savings_pct: { input_tokens: number | null; file_reads: number | null; turns: number | null };
   has_baseline: boolean;
+}
+
+export interface CortexCodeGraphNode {
+  path: string;
+  lang?: string;
+  symbol_count: number;
+  in_degree: number;
+  file_count?: number;
+}
+
+export interface CortexCodeGraphEdge {
+  from: string;
+  to: string;
+  weight: number;
+}
+
+export interface CortexCodeGraph {
+  level: 'folder' | 'file';
+  focus?: string;
+  truncated: boolean;
+  total_nodes: number;
+  nodes: CortexCodeGraphNode[];
+  edges: CortexCodeGraphEdge[];
+}
+
+export interface CortexSearchHit {
+  kind: 'file' | 'symbol' | 'summary' | 'knowledge';
+  path: string;
+  symbol?: string;
+  line?: number;
+  excerpt: string;
+  stale: boolean;
 }
 
 const base = (projectId: string) => `/gateway/projects/${encodeURIComponent(projectId)}/cortex`;
@@ -177,4 +210,27 @@ export function generateCortexSummaries(
   maxFiles = 25
 ): Promise<{ summarized: number; failed: number; remaining: number; capped: boolean; used_today: number }> {
   return gwFetch(config, `${base(projectId)}/summaries/generate?max_files=${maxFiles}`, { method: 'POST' });
+}
+
+export function getCortexGraph(
+  config: GatewayConfig,
+  projectId: string,
+  opts: { level?: 'folder' | 'file'; focus?: string } = {}
+): Promise<CortexCodeGraph> {
+  const params = new URLSearchParams();
+  if (opts.level) params.set('level', opts.level);
+  if (opts.focus) params.set('focus', opts.focus);
+  const qs = params.toString();
+  return gwFetch(config, `${base(projectId)}/graph${qs ? `?${qs}` : ''}`);
+}
+
+export async function searchCortex(
+  config: GatewayConfig,
+  projectId: string,
+  query: string,
+  limit = 50
+): Promise<CortexSearchHit[]> {
+  const params = new URLSearchParams({ q: query, limit: String(limit) });
+  const data = await gwFetch<{ hits?: CortexSearchHit[] }>(config, `${base(projectId)}/search?${params.toString()}`);
+  return data.hits || [];
 }
