@@ -2,6 +2,19 @@
 
 All notable changes to **EAY Workspace** (`eay-workspace`) are documented in this file.
 
+## [0.4.0] - 2026-12-01
+
+### Added
+- **Project Cortex tab**: backed by eay-core Project Cortex. Control panel for enable/disable, rebuild, Core budget and status; Knowledge review inbox for agent proposals; opt-in file Summaries with a cost preview and daily cap.
+- **Files graph**: import graph of the project from `GET /cortex/graph`. Opens per folder and expands into files; node size follows importers and color follows language. Constellation, Orbits and Clusters layouts with smooth morphing, curved flow edges, hotspots and a Full View mode. File inspector lists symbols, imports and importers, with a source peek.
+- **Cortex comparison**: Usage tab toggle compares tokens and file reads with and without Cortex. The Composer Cortex chip runs a single message without Cortex.
+
+### Changed
+- Use full width for every project detail tab.
+
+### Fixed
+- Download and install updates in the app on macOS and Windows instead of opening GitHub Releases. Releases now ship signed update bundles and `latest.json`.
+
 ## [0.3.0] - 2026-11-29
 
 ### Added
