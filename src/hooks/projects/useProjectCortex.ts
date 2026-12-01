@@ -8,11 +8,13 @@ import {
   deleteCortexKnowledge,
   generateCortexSummaries,
   getCortexCore,
+  getCortexGraph,
   getCortexStatus,
   listCortexKnowledge,
   listCortexProposals,
   rebuildCortex,
   rejectCortexProposal,
+  searchCortex,
   updateCortexKnowledge,
   updateCortexSettings,
 } from '../../lib/gateway';
@@ -39,6 +41,54 @@ export function useCortexStatus(projectId: string | null | undefined, hasRoot: b
     queryFn: () => getCortexStatus(config, projectId!),
     enabled: isConnected && hasRoot && Boolean(projectId),
     staleTime: 30_000,
+  });
+}
+
+/** Code dependency graph (`folder` or `file` level), refreshed live on `cortex_*` SSE phases. */
+export function useCortexFilesGraph(
+  projectId: string,
+  enabled: boolean,
+  level: 'folder' | 'file',
+  focus?: string
+) {
+  const { config, isConnected, liveEvents } = useGateway();
+  const queryClient = useQueryClient();
+  const projectKey = useMemo(() => [...gwKey(config, 'projectCortex'), projectId] as const, [config, projectId]);
+
+  const latestCortexEvent = useMemo(() => {
+    for (const ev of liveEvents) {
+      if (ev.phase && (ev.phase.startsWith('cortex_') || CORTEX_SSE_PHASES.has(ev.phase))) {
+        return ev.id || `${ev.ts}-${ev.phase}`;
+      }
+    }
+    return null;
+  }, [liveEvents]);
+
+  useEffect(() => {
+    if (latestCortexEvent) {
+      void queryClient.invalidateQueries({ queryKey: [...projectKey, 'graph'] });
+      void queryClient.invalidateQueries({ queryKey: [...projectKey, 'fileSymbols'] });
+    }
+  }, [latestCortexEvent, queryClient, projectKey]);
+
+  return useQuery({
+    queryKey: [...projectKey, 'graph', level, focus || ''],
+    queryFn: () => getCortexGraph(config, projectId, { level, focus }),
+    enabled: isConnected && enabled && Boolean(projectId),
+  });
+}
+
+/** Symbols in a specific file, fetched from Cortex search. */
+export function useCortexFileSymbols(projectId: string, filePath: string | null, enabled: boolean) {
+  const { config, isConnected } = useGateway();
+  return useQuery({
+    queryKey: [...gwKey(config, 'projectCortex'), projectId, 'fileSymbols', filePath || ''],
+    queryFn: async () => {
+      if (!filePath) return [];
+      const hits = await searchCortex(config, projectId, filePath, 100);
+      return hits.filter((h) => h.kind === 'symbol' && h.path === filePath);
+    },
+    enabled: isConnected && enabled && Boolean(projectId) && Boolean(filePath),
   });
 }
 

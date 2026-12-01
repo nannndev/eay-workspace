@@ -195,6 +195,8 @@ export const ProjectCortexCanvas: React.FC<ProjectCortexCanvasProps> = ({
   const viewportRef = useRef<SVGGElement | null>(null);
   const zoomRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
   const simRef = useRef<d3.Simulation<SimNode, SimLink> | null>(null);
+  const prevPositionsRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+  const morphRafRef = useRef<number | null>(null);
 
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [zoomScale, setZoomScale] = useState(1);
@@ -202,103 +204,151 @@ export const ProjectCortexCanvas: React.FC<ProjectCortexCanvasProps> = ({
     () => new Map()
   );
 
-  // Compute target positions & run D3 force simulation for constellation/clusters or clean orbital rings
+  // Compute target positions & smoothly morph nodes when switching between Constellation, Orbits, and Clusters
   useEffect(() => {
     simRef.current?.stop();
     simRef.current = null;
+    if (morphRafRef.current != null) {
+      window.cancelAnimationFrame(morphRafRef.current);
+      morphRafRef.current = null;
+    }
 
     const targets = computeDeterministicTarget(graph.nodes, layoutMode);
+    const endMap = new Map<string, { x: number; y: number }>();
 
     if (layoutMode === 'orbit') {
-      const next = new Map<string, { x: number; y: number }>();
       for (const n of graph.nodes) {
         const pt = targets.get(n.id) || { x: 0, y: 0 };
-        next.set(n.id, { x: pt.x, y: pt.y });
+        endMap.set(n.id, { x: pt.x, y: pt.y });
       }
-      setPositions(next);
-      return;
-    }
-
-    const simNodes: SimNode[] = graph.nodes.map((node) => {
-      const t = targets.get(node.id) || { x: 0, y: 0, r: 180 };
-      const isCore = node.kind === 'nucleus';
-      return {
-        id: node.id,
-        node,
-        x: isCore ? 0 : t.x,
-        y: isCore ? 0 : t.y,
-        fx: isCore ? 0 : undefined,
-        fy: isCore ? 0 : undefined,
-        radius: nodeRadius(node),
-        targetX: t.x,
-        targetY: t.y,
-        targetR: t.r,
-      };
-    });
-
-    const nodeSet = new Set(simNodes.map((n) => n.id));
-    const simLinks: SimLink[] = graph.edges
-      .filter((e) => nodeSet.has(e.source) && nodeSet.has(e.target))
-      .map((edge) => ({
-        edge,
-        source: edge.source,
-        target: edge.target,
-      }));
-
-    const simulation = d3
-      .forceSimulation<SimNode>(simNodes)
-      .force(
-        'link',
-        d3
-          .forceLink<SimNode, SimLink>(simLinks)
-          .id((d) => d.id)
-          .distance((l) => (l.edge.kind === 'core' ? 160 : 125))
-          .strength((l) => (l.edge.kind === 'core' ? 0.14 : 0.35))
-      )
-      .force('charge', d3.forceManyBody<SimNode>().strength(-340))
-      .force(
-        'collide',
-        d3.forceCollide<SimNode>((d) => d.radius + 32)
-      )
-      .alphaDecay(0.055);
-
-    if (layoutMode === 'constellation') {
-      simulation.force(
-        'radial',
-        d3
-          .forceRadial<SimNode>((d) => d.targetR, 0, 0)
-          .strength((d) => (d.node.kind === 'nucleus' ? 1 : 0.68))
-      );
     } else {
-      simulation
+      const simNodes: SimNode[] = graph.nodes.map((node) => {
+        const t = targets.get(node.id) || { x: 0, y: 0, r: 180 };
+        const isCore = node.kind === 'nucleus';
+        return {
+          id: node.id,
+          node,
+          x: isCore ? 0 : t.x,
+          y: isCore ? 0 : t.y,
+          fx: isCore ? 0 : undefined,
+          fy: isCore ? 0 : undefined,
+          radius: nodeRadius(node),
+          targetX: t.x,
+          targetY: t.y,
+          targetR: t.r,
+        };
+      });
+
+      const nodeSet = new Set(simNodes.map((n) => n.id));
+      const simLinks: SimLink[] = graph.edges
+        .filter((e) => nodeSet.has(e.source) && nodeSet.has(e.target))
+        .map((edge) => ({
+          edge,
+          source: edge.source,
+          target: edge.target,
+        }));
+
+      const simulation = d3
+        .forceSimulation<SimNode>(simNodes)
         .force(
-          'x',
-          d3.forceX<SimNode>((d) => d.targetX).strength(0.55)
+          'link',
+          d3
+            .forceLink<SimNode, SimLink>(simLinks)
+            .id((d) => d.id)
+            .distance((l) => (l.edge.kind === 'core' ? 160 : 125))
+            .strength((l) => (l.edge.kind === 'core' ? 0.14 : 0.35))
         )
+        .force('charge', d3.forceManyBody<SimNode>().strength(-340))
         .force(
-          'y',
-          d3.forceY<SimNode>((d) => d.targetY).strength(0.55)
+          'collide',
+          d3.forceCollide<SimNode>((d) => d.radius + 32)
+        )
+        .alphaDecay(0.055);
+
+      if (layoutMode === 'constellation') {
+        simulation.force(
+          'radial',
+          d3
+            .forceRadial<SimNode>((d) => d.targetR, 0, 0)
+            .strength((d) => (d.node.kind === 'nucleus' ? 1 : 0.68))
         );
-    }
-
-    for (let i = 0; i < 65; i += 1) {
-      simulation.tick();
-    }
-
-    const sync = () => {
-      const map = new Map<string, { x: number; y: number }>();
-      for (const n of simNodes) {
-        map.set(n.id, { x: n.x, y: n.y });
+      } else {
+        simulation
+          .force(
+            'x',
+            d3.forceX<SimNode>((d) => d.targetX).strength(0.55)
+          )
+          .force(
+            'y',
+            d3.forceY<SimNode>((d) => d.targetY).strength(0.55)
+          );
       }
-      setPositions(map);
-    };
 
-    sync();
-    simulation.on('tick', sync);
-    simRef.current = simulation;
+      simulation.stop();
+      for (let i = 0; i < 75; i += 1) {
+        simulation.tick();
+      }
+      for (const n of simNodes) {
+        endMap.set(n.id, { x: n.x, y: n.y });
+      }
+      simulation.on('tick', () => {
+        const live = new Map<string, { x: number; y: number }>();
+        for (const n of simNodes) {
+          live.set(n.id, { x: n.x, y: n.y });
+        }
+        prevPositionsRef.current = live;
+        setPositions(live);
+      });
+      simRef.current = simulation;
+    }
+
+    const startMap = new Map(prevPositionsRef.current);
+    const hasPrevious =
+      startMap.size > 0 &&
+      Array.from(endMap.entries()).some(([id, endPt]) => {
+        const s = startMap.get(id);
+        return s && Math.hypot(endPt.x - s.x, endPt.y - s.y) > 2;
+      });
+
+    // First paint settles immediately; subsequent lens switches glide smoothly over 420ms
+    if (!hasPrevious) {
+      prevPositionsRef.current = endMap;
+      setPositions(endMap);
+    } else {
+      const duration = 420;
+      const t0 = performance.now();
+      const easeOutQuart = (t: number) => 1 - Math.pow(1 - t, 4);
+
+      const step = (now: number) => {
+        const progress = Math.min(1, (now - t0) / duration);
+        const eased = easeOutQuart(progress);
+        const frame = new Map<string, { x: number; y: number }>();
+        for (const [id, endPt] of endMap.entries()) {
+          const s = startMap.get(id) || endPt;
+          frame.set(id, {
+            x: s.x + (endPt.x - s.x) * eased,
+            y: s.y + (endPt.y - s.y) * eased,
+          });
+        }
+        prevPositionsRef.current = frame;
+        setPositions(frame);
+
+        if (progress < 1) {
+          morphRafRef.current = window.requestAnimationFrame(step);
+        } else {
+          morphRafRef.current = null;
+        }
+      };
+
+      morphRafRef.current = window.requestAnimationFrame(step);
+    }
 
     return () => {
-      simulation.stop();
+      if (morphRafRef.current != null) {
+        window.cancelAnimationFrame(morphRafRef.current);
+        morphRafRef.current = null;
+      }
+      simRef.current?.stop();
       simRef.current = null;
     };
   }, [graph.nodes, graph.edges, layoutMode]);
@@ -389,13 +439,31 @@ export const ProjectCortexCanvas: React.FC<ProjectCortexCanvasProps> = ({
     };
   }, []);
 
-  // Auto-fit when layout mode or project node set changes
+  // Auto-fit when layout mode, node set, or container height (e.g. Full View toggle) changes
   const sig = `${layoutMode}:${graph.nodes.map((n) => n.id).join(',')}`;
   useEffect(() => {
-    const raf = window.requestAnimationFrame(() => fitToView(false));
-    return () => window.cancelAnimationFrame(raf);
+    const timer = window.setTimeout(() => fitToView(true), 60);
+    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let lastH = el.clientHeight;
+    let lastW = el.clientWidth;
+    const ro = new ResizeObserver(() => {
+      const nextH = el.clientHeight;
+      const nextW = el.clientWidth;
+      if (Math.abs(nextH - lastH) > 24 || Math.abs(nextW - lastW) > 24) {
+        lastH = nextH;
+        lastW = nextW;
+        fitToView(true);
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fitToView]);
 
   const zoomBy = (factor: number) => {
     const svgEl = svgRef.current;
@@ -496,6 +564,32 @@ export const ProjectCortexCanvas: React.FC<ProjectCortexCanvasProps> = ({
         backgroundSize: '100% 100%, 24px 24px',
       }}
     >
+      {/* Ambient orbital, nucleus pulse, and synaptic flow keyframes */}
+      <style>{`
+        @keyframes cortex-ring-drift {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+        @keyframes cortex-ring-drift-rev {
+          from { transform: rotate(360deg); }
+          to { transform: rotate(0deg); }
+        }
+        @keyframes cortex-nucleus-breathe {
+          0%, 100% { transform: scale(1); opacity: 0.22; }
+          50% { transform: scale(1.16); opacity: 0.36; }
+        }
+        @keyframes cortex-synapse-dash {
+          to { stroke-dashoffset: -20; }
+        }
+        .cortex-orbit-cw { animation: cortex-ring-drift 110s linear infinite; }
+        .cortex-orbit-ccw { animation: cortex-ring-drift-rev 150s linear infinite; }
+        .cortex-nucleus-halo { animation: cortex-nucleus-breathe 3.8s ease-in-out infinite; }
+        .cortex-synapse-active {
+          stroke-dasharray: 6 4;
+          animation: cortex-synapse-dash 0.8s linear infinite;
+        }
+      `}</style>
+
       {/* Interactive D3 SVG Canvas */}
       <svg
         ref={svgRef}
@@ -542,9 +636,10 @@ export const ProjectCortexCanvas: React.FC<ProjectCortexCanvasProps> = ({
                     r={ring.r}
                     fill="none"
                     stroke="var(--border-strong)"
-                    strokeWidth={1}
-                    strokeDasharray={ring.r === ORBIT_RADII.pinned ? '3 4' : '2 6'}
-                    strokeOpacity={ring.opacity}
+                    strokeWidth={layoutMode === 'orbit' ? 1.25 : 1}
+                    strokeDasharray={ring.r === ORBIT_RADII.pinned ? '4 5' : '2 7'}
+                    strokeOpacity={layoutMode === 'orbit' ? ring.opacity + 0.14 : ring.opacity}
+                    className={ring.r === ORBIT_RADII.working ? 'cortex-orbit-ccw' : 'cortex-orbit-cw'}
                   />
                   <text
                     x={0}
@@ -639,10 +734,12 @@ export const ProjectCortexCanvas: React.FC<ProjectCortexCanvasProps> = ({
                     d={d}
                     fill="none"
                     stroke={stroke}
-                    strokeWidth={isFocusEdge ? 2 : edge.kind === 'core' ? 1.1 : 1.45}
-                    strokeDasharray={edge.kind === 'dependency' ? '4 3' : undefined}
+                    strokeWidth={isFocusEdge ? 2.2 : edge.kind === 'core' ? 1.1 : 1.45}
+                    strokeDasharray={
+                      isFocusEdge ? undefined : edge.kind === 'dependency' ? '4 3' : undefined
+                    }
                     strokeOpacity={opacity}
-                    className="transition-opacity duration-150"
+                    className={`transition-opacity duration-200 ${isFocusEdge ? 'cortex-synapse-active' : ''}`}
                   />
                   {isFocusEdge && edge.label && (
                     <text
@@ -719,10 +816,11 @@ export const ProjectCortexCanvas: React.FC<ProjectCortexCanvasProps> = ({
                     <circle
                       cx={0}
                       cy={0}
-                      r={r + (isCore ? 12 : 8)}
+                      r={r + (isCore ? 14 : 9)}
                       fill={isLinkSource ? '#38bdf8' : meta.color}
-                      fillOpacity={isSelected || isLinkSource ? 0.2 : 0.12}
+                      fillOpacity={isSelected || isLinkSource ? 0.24 : 0.14}
                       filter={isCore || isSelected ? 'url(#cortex-glow)' : undefined}
+                      className={isCore ? 'cortex-nucleus-halo' : undefined}
                     />
                   )}
 

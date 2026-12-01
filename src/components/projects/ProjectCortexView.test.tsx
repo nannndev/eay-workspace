@@ -171,4 +171,30 @@ describe('ProjectCortexView', () => {
     expect(screen.getByTestId('cortex-control-panel')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Sync \.eay/i })).toBeNull();
   });
+
+  it('toggles Full View workspace mode and top inbox panel collapse', async () => {
+    const onToggleFullView = vi.fn();
+
+    render(
+      <ProjectCortexView
+        config={config}
+        project={makeProject()}
+        localSessions={[]}
+        onSaveProjectMetadata={vi.fn().mockResolvedValue(undefined)}
+        onFootprintChanged={vi.fn()}
+        onOpenLocalSession={vi.fn()}
+        onSelectTab={vi.fn()}
+        onToggleFullView={onToggleFullView}
+      />
+    );
+
+    expect(screen.getByTestId('cortex-control-panel')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Hide Inbox/i }));
+    await waitFor(() => {
+      expect(screen.queryByTestId('cortex-control-panel')).toBeNull();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Full View/i }));
+    expect(onToggleFullView).toHaveBeenCalledTimes(1);
+  });
 });
