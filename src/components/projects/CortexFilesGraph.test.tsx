@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { CortexFilesGraph, MAX_FILE_GRAPH_NODES } from './CortexFilesGraph';
+import { computeSmartLabels } from '../../lib/projects/cortexFilesLayout';
 import { mockGateway, renderWithGateway } from '../../test/render';
 
 const P = '/gateway/projects/prj_1/cortex';
@@ -92,13 +93,13 @@ describe('CortexFilesGraph', () => {
     const authFolder = await screen.findByRole('button', { name: /Folder src\/auth/i });
     expect(authFolder).toBeTruthy();
 
-    // Clicking a folder expands it into files
-    fireEvent.click(authFolder);
+    // Clicking a folder expands it into files (pointerDown + pointerUp or keyboard Enter)
+    fireEvent.keyDown(authFolder, { key: 'Enter' });
     const tokenNode = await screen.findByRole('button', { name: /File src\/auth\/token\.ts/i });
     expect(tokenNode).toBeTruthy();
 
     // Clicking a file opens the side panel with symbols, imports, and imported by
-    fireEvent.click(tokenNode);
+    fireEvent.keyDown(tokenNode, { key: 'Enter' });
     const panel = await screen.findByLabelText('File dependency details');
     expect(await within(panel).findByText('verifyToken')).toBeTruthy();
     expect(within(panel).getByText('issueToken')).toBeTruthy();
@@ -138,7 +139,7 @@ describe('CortexFilesGraph', () => {
     });
 
     renderWithGateway(<CortexFilesGraph projectId="prj_1" hasRoot />);
-    fireEvent.click(await screen.findByRole('button', { name: /Folder src/i }));
+    fireEvent.keyDown(await screen.findByRole('button', { name: /Folder src/i }), { key: 'Enter' });
 
     await waitFor(() => {
       const rendered = document.querySelectorAll('g[data-node]');
@@ -209,5 +210,102 @@ describe('CortexFilesGraph', () => {
     renderWithGateway(<CortexFilesGraph projectId="prj_1" hasRoot />);
     expect(await screen.findByText(/below the minimum file threshold/i)).toBeTruthy();
     expect(calls.some((c) => c.path.endsWith('/graph'))).toBe(false);
+  });
+
+  it('disambiguates duplicate folder names, switches layouts, filters languages/orphans, and triggers file actions', async () => {
+    const labels = computeSmartLabels([
+      '.',
+      'crates/eay-codemap/src',
+      'crates/eay-gateway/src',
+      'crates/eay-gateway/routes',
+    ]);
+    expect(labels.get('.')).toBe('(root)');
+    expect(labels.get('crates/eay-codemap/src')).toBe('eay-codemap/src');
+    expect(labels.get('crates/eay-gateway/src')).toBe('eay-gateway/src');
+    expect(labels.get('crates/eay-gateway/routes')).toBe('routes');
+
+    const onOpenProjectFile = vi.fn();
+    const onAskAgentPrompt = vi.fn();
+
+    mockGateway({
+      [`GET ${P}`]: { body: makeStatus() },
+      [`GET ${P}/graph?level=folder`]: {
+        body: {
+          level: 'folder',
+          truncated: false,
+          total_nodes: 3,
+          nodes: [
+            { path: 'crates/core/src', lang: 'rust', symbol_count: 30, in_degree: 5, file_count: 10 },
+            { path: 'crates/api/src', lang: 'rust', symbol_count: 20, in_degree: 0, file_count: 8 },
+            { path: 'docs', lang: 'markdown', symbol_count: 4, in_degree: 0, file_count: 2 },
+          ],
+          edges: [{ from: 'crates/api/src', to: 'crates/core/src', weight: 5 }],
+        },
+      },
+      [`GET ${P}/graph?level=file&focus=crates%2Fcore%2Fsrc`]: {
+        body: {
+          level: 'file',
+          focus: 'crates/core/src',
+          truncated: false,
+          total_nodes: 1,
+          nodes: [{ path: 'crates/core/src/lib.rs', lang: 'rust', symbol_count: 1, in_degree: 3 }],
+          edges: [],
+        },
+      },
+      [`GET ${P}/search`]: {
+        body: {
+          hits: [{ kind: 'symbol', path: 'crates/core/src/lib.rs', symbol: 'boot', line: 2, excerpt: 'fn boot', stale: false }],
+        },
+      },
+      '/gateway/projects/prj_1/files': {
+        body: { content: '// core\npub fn boot() {}\n' },
+      },
+      'GET /gateway/projects/prj_1/files': {
+        body: { content: '// core\npub fn boot() {}\n' },
+      },
+    });
+
+    renderWithGateway(
+      <CortexFilesGraph
+        projectId="prj_1"
+        hasRoot
+        onOpenProjectFile={onOpenProjectFile}
+        onAskAgentPrompt={onAskAgentPrompt}
+      />
+    );
+
+    expect(await screen.findByText('core/src')).toBeTruthy();
+    expect(screen.getByText('api/src')).toBeTruthy();
+
+    // Switch layout mode to Layered & Hubs
+    fireEvent.click(screen.getByRole('button', { name: /Layered/i }));
+    expect(screen.getByText('ENTRYPOINTS & CONSUMERS')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Hubs/i }));
+    expect(screen.getByText('CORE HUBS')).toBeTruthy();
+
+    // Connected-only hides isolated `docs` folder
+    fireEvent.click(screen.getByRole('button', { name: /Connected/i }));
+    await waitFor(() => {
+      expect(document.querySelectorAll('g[data-node]').length).toBe(2);
+    });
+
+    // Expand `crates/core/src` -> inspect `lib.rs` -> Open File, Ask Impact & Source Peek
+    const coreFolder = screen.getByRole('button', { name: /Folder crates\/core\/src/i });
+    fireEvent.keyDown(coreFolder, { key: 'Enter' });
+
+    const libNode = await screen.findByRole('button', { name: /File crates\/core\/src\/lib\.rs/i });
+    fireEvent.keyDown(libNode, { key: 'Enter' });
+
+    const panel = await screen.findByLabelText('File dependency details');
+    fireEvent.click(within(panel).getByRole('button', { name: /Open File/i }));
+    expect(onOpenProjectFile).toHaveBeenCalledWith('crates/core/src/lib.rs');
+
+    fireEvent.click(within(panel).getByRole('button', { name: /Ask Impact/i }));
+    expect(onAskAgentPrompt).toHaveBeenCalledTimes(1);
+
+    // Clicking symbol jumps into Source Peek
+    fireEvent.click(await within(panel).findByText('boot'));
+    expect(await within(panel).findByText(/pub fn boot/)).toBeTruthy();
   });
 });

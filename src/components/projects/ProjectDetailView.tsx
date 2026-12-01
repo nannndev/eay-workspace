@@ -104,6 +104,8 @@ interface ProjectDetailViewProps {
   onOpenLocalSession: (projectId: string, sessionId: string) => void;
   onOpenGatewaySession: (summary: GatewaySessionSummary) => void;
   onToggleFiles?: () => void;
+  onOpenProjectFile?: (projectId: string, path: string, options?: { split?: boolean }) => void;
+  onAskAgentInProject?: (projectId: string, prompt: string) => void;
   onProjectDeleted: (projectId: string) => void;
 }
 
@@ -114,6 +116,8 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   onOpenLocalSession,
   onOpenGatewaySession,
   onToggleFiles,
+  onOpenProjectFile,
+  onAskAgentInProject,
   onProjectDeleted,
 }) => {
   const { projectId, tab } = useParams<{ projectId: string; tab?: string }>();
@@ -472,6 +476,14 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             }}
             onOpenLocalSession={(sessionId) => onOpenLocalSession(project.id, sessionId)}
             onSelectTab={selectTab}
+            onOpenProjectFile={
+              onOpenProjectFile
+                ? (path, opts) => onOpenProjectFile(project.id, path, opts)
+                : undefined
+            }
+            onAskAgentPrompt={
+              onAskAgentInProject ? (prompt) => onAskAgentInProject(project.id, prompt) : undefined
+            }
           />
         </div>
       ) : (

@@ -744,6 +744,14 @@ export default function App() {
                             }}
                             onOpenGatewaySession={openGatewaySession}
                             onToggleFiles={() => setShowFiles((v) => !v)}
+                            onOpenProjectFile={(pid, path, opts) =>
+                              handleGlobalSelectFile(pid, path, opts)
+                            }
+                            onAskAgentInProject={(pid, prompt) => {
+                              setActiveProjectId(pid);
+                              newSession(undefined, { projectId: pid });
+                              sendFileToChat({ prompt });
+                            }}
                             onProjectDeleted={(deletedId) => {
                               if (activeProjectId === deletedId) setActiveProjectId(null);
                               openSession(activeSession.id);

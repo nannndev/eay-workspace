@@ -60,6 +60,8 @@ interface ProjectCortexViewProps {
   onFootprintChanged: () => void;
   onOpenLocalSession: (sessionId: string) => void;
   onSelectTab: (tab: string) => void;
+  onOpenProjectFile?: (path: string, options?: { split?: boolean }) => void;
+  onAskAgentPrompt?: (prompt: string) => void;
 }
 
 const EDITABLE_KINDS: Array<CortexCustomMemory['kind']> = [
@@ -91,6 +93,8 @@ export const ProjectCortexView: React.FC<ProjectCortexViewProps> = ({
   onFootprintChanged,
   onOpenLocalSession,
   onSelectTab,
+  onOpenProjectFile,
+  onAskAgentPrompt,
 }) => {
   const { toast } = useToast();
   const { tasks } = useProjectTasks(project.id);
@@ -661,7 +665,12 @@ export const ProjectCortexView: React.FC<ProjectCortexViewProps> = ({
 
       {/* Main Split Area: Files Dependency Graph OR Constellation + Contextual Side Inspector */}
       {activeView === 'files' ? (
-        <CortexFilesGraph projectId={project.id} hasRoot={Boolean(project.root)} />
+        <CortexFilesGraph
+          projectId={project.id}
+          hasRoot={Boolean(project.root)}
+          onOpenProjectFile={onOpenProjectFile}
+          onAskAgentPrompt={onAskAgentPrompt}
+        />
       ) : (
       <div className="relative flex-1 flex min-h-0 overflow-hidden">
         <ProjectCortexCanvas
