@@ -131,11 +131,20 @@ const MODE_LABELS: Record<WorkspaceMode, string> = {
   general: 'General',
 };
 
-const SURFACE_CYCLE: SurfacePattern[] = ['none', 'dots', 'grid', 'mesh', 'aurora', 'scanlines'];
+const SURFACE_CYCLE: SurfacePattern[] = [
+  'none',
+  'dots',
+  'grid',
+  'ascii-grid',
+  'mesh',
+  'aurora',
+  'scanlines',
+];
 const SURFACE_LABELS: Record<SurfacePattern, string> = {
   none: 'Clean',
   dots: 'Dot Matrix',
   grid: 'Tech Grid',
+  'ascii-grid': 'ASCII Matrix',
   mesh: 'Ambient Mesh',
   aurora: 'Chromatic Aura',
   scanlines: 'Scanlines',
@@ -143,6 +152,7 @@ const SURFACE_LABELS: Record<SurfacePattern, string> = {
 
 const TRANSITION_CYCLE: ThemeTransitionPattern[] = [
   'random',
+  'cross-fade',
   'diamond-burst',
   'hex-portal',
   'star-burst',
@@ -459,6 +469,25 @@ export function buildCommandCatalog({
         onUpdateAppearance(
           {
             interfaceMode: appearance.interfaceMode === 'terminal' ? 'standard' : 'terminal',
+          },
+          origin,
+          true
+        ),
+    },
+    {
+      id: 'setting:ascii-mode',
+      title: 'Toggle Fully ASCII Theme Mode (100%)',
+      subtitle: 'Pure monospace wireframe, 0px corners, dashed rules, and ASCII glyph chrome',
+      category: 'Quick Settings',
+      scope: 'settings',
+      keywords: ['ascii', 'wireframe', 'retro', 'box-drawing', 'tui', 'monospace', 'mode', 'theme'],
+      icon: <span className="font-mono text-xs font-bold text-[var(--accent)]">[#]</span>,
+      rightText: appearance.interfaceMode === 'ascii' ? '100%' : 'Off',
+      isActive: appearance.interfaceMode === 'ascii',
+      onSelect: (origin) =>
+        onUpdateAppearance(
+          {
+            interfaceMode: appearance.interfaceMode === 'ascii' ? 'standard' : 'ascii',
           },
           origin,
           true

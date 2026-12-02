@@ -178,4 +178,50 @@ describe('themeTransition duration & curve preferences', () => {
       customTransitionBezier: [0.15, 0.85, 0.25, 1],
     });
   });
+
+  it('uses pure GPU opacity keyframes for cross-fade and defers onAfterCapture until finished', async () => {
+    mockMatchMedia(false);
+    const animateSpy = vi.fn();
+    document.documentElement.animate = animateSpy;
+
+    let resolveFinished!: () => void;
+    const finishedPromise = new Promise<void>((res) => {
+      resolveFinished = res;
+    });
+
+    Object.defineProperty(document, 'startViewTransition', {
+      configurable: true,
+      writable: true,
+      value: (cb: () => void) => {
+        cb();
+        return {
+          ready: Promise.resolve(),
+          finished: finishedPromise,
+          updateCallbackDone: Promise.resolve(),
+          skipTransition: vi.fn(),
+          types: new Set<string>(),
+        };
+      },
+    });
+
+    const onCommit = vi.fn();
+    const onAfterCapture = vi.fn();
+    runWholeUiThemeTransition({
+      pattern: 'cross-fade',
+      motionPreset: 'fluid',
+      durationMs: 600,
+      onCommit,
+      onAfterCapture,
+    });
+
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onAfterCapture).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(animateSpy).toHaveBeenCalledTimes(2));
+    expect(animateSpy.mock.calls[0][0]).toEqual([{ opacity: 0 }, { opacity: 1 }]);
+    expect(animateSpy.mock.calls[1][0]).toEqual([{ opacity: 1 }, { opacity: 0 }]);
+
+    resolveFinished();
+    await waitFor(() => expect(onAfterCapture).toHaveBeenCalledTimes(1));
+  });
 });

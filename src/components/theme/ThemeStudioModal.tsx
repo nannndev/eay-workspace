@@ -1,6 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Palette, X } from 'lucide-react';
+import {
+  Bell,
+  Palette,
+  SlidersHorizontal,
+  Sparkles,
+  SwatchBook,
+  Terminal,
+  X,
+} from 'lucide-react';
 import {
   AppearancePreferences,
   BUILTIN_THEMES,
@@ -13,9 +21,14 @@ import {
   getContrastForeground,
   isDarkHex,
 } from '../../lib/theme/themeEngine';
+import { emitToast } from '../ui/ToastProvider';
+import { ThemeMiniPreview } from './ThemeMiniPreview';
 import { PresetFilter, ThemePresetsTab } from './ThemePresetsTab';
 import { ThemeAppearanceTab } from './ThemeAppearanceTab';
+import { ThemeTerminalTab } from './ThemeTerminalTab';
 import { ThemeCustomBuilderTab } from './ThemeCustomBuilderTab';
+
+type StudioTab = 'presets' | 'appearance' | 'terminal' | 'customize';
 
 interface ThemeStudioModalProps {
   isOpen: boolean;
@@ -48,6 +61,25 @@ interface ThemeStudioModalProps {
   onDeleteCustomTheme: (id: string) => void;
 }
 
+const TAB_META: Record<StudioTab, { title: string; subtitle: string }> = {
+  presets: {
+    title: 'Workspace Themes',
+    subtitle: 'Switch palettes with live transitions or import a custom theme JSON.',
+  },
+  appearance: {
+    title: 'Appearance & Motion',
+    subtitle: 'Tune interface chrome, transitions, typography, canvas texture, and feedback cues.',
+  },
+  terminal: {
+    title: 'Terminal & CRT Display',
+    subtitle: 'Dial retro-monitor CRT scanline intensity, screen vignette depth, and ASCII wireframe controls.',
+  },
+  customize: {
+    title: 'Custom Theme Builder',
+    subtitle: 'Craft a custom palette with harmony seeds and real-time workspace preview.',
+  },
+};
+
 export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
   isOpen,
   onClose,
@@ -60,8 +92,9 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
   onSaveCustomTheme,
   onDeleteCustomTheme,
 }) => {
-  const [tab, setTab] = useState<'presets' | 'appearance' | 'customize'>('presets');
+  const [tab, setTab] = useState<StudioTab>('presets');
   const [presetFilter, setPresetFilter] = useState<PresetFilter>('all');
+  const [presetSearch, setPresetSearch] = useState('');
   const [draft, setDraft] = useState<WorkspaceTheme>(() => ({
     ...activeTheme,
     palette: { ...activeTheme.palette },
@@ -80,11 +113,34 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
     setCustomName(activeTheme.isCustom ? activeTheme.name : `${activeTheme.name} Custom`);
   }, [isOpen, activeTheme]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   const allPresets = [...BUILTIN_THEMES, ...customThemes];
+  const normalizedSearch = presetSearch.trim().toLowerCase();
   const visiblePresets = allPresets.filter((p) => {
-    if (presetFilter === 'all') return true;
-    if (presetFilter === 'custom') return Boolean(p.isCustom);
-    return p.category === presetFilter;
+    const matchesCat =
+      presetFilter === 'all'
+        ? true
+        : presetFilter === 'custom'
+        ? Boolean(p.isCustom)
+        : p.category === presetFilter;
+    if (!matchesCat) return false;
+    if (!normalizedSearch) return true;
+    return (
+      p.name.toLowerCase().includes(normalizedSearch) ||
+      p.description.toLowerCase().includes(normalizedSearch) ||
+      p.fontUI.toLowerCase().includes(normalizedSearch)
+    );
   });
 
   const handleSelectPreset = (
@@ -93,11 +149,14 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
   ) => {
     const origin = e ? { x: e.clientX, y: e.clientY } : undefined;
     const appearancePatch: Partial<AppearancePreferences> | undefined =
-      theme.category === 'terminal' && appearance.interfaceMode !== 'terminal'
+      theme.category === 'ascii' && appearance.interfaceMode !== 'ascii'
+        ? { interfaceMode: 'ascii' }
+        : theme.category === 'terminal' && appearance.interfaceMode !== 'terminal'
         ? { interfaceMode: 'terminal' }
         : theme.category !== 'terminal' &&
-          activeTheme.category === 'terminal' &&
-          appearance.interfaceMode === 'terminal'
+          theme.category !== 'ascii' &&
+          (activeTheme.category === 'terminal' || activeTheme.category === 'ascii') &&
+          appearance.interfaceMode !== 'standard'
         ? { interfaceMode: 'standard' }
         : undefined;
     onSelectTheme(theme, origin, false, appearancePatch);
@@ -173,22 +232,35 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
     onSelectTheme(saved, { x: e.clientX, y: e.clientY }, false);
     setDraft(saved);
     setTab('presets');
+    emitToast(`Saved "${saved.name}" theme`, 'success');
+  };
+
+  const handleDeleteCustom = (id: string) => {
+    const target = customThemes.find((t) => t.id === id);
+    onDeleteCustomTheme(id);
+    emitToast(
+      target ? `Deleted "${target.name}" custom theme` : 'Deleted custom theme',
+      'info'
+    );
   };
 
   const handleCopyJson = () => {
-    navigator.clipboard.writeText(JSON.stringify(draft, null, 2));
+    navigator.clipboard?.writeText(JSON.stringify(draft, null, 2));
     setCopiedJson(true);
+    emitToast('Theme JSON copied to clipboard', 'success');
     window.setTimeout(() => setCopiedJson(false), 1800);
   };
 
   const handleExportFile = () => {
+    const filename = `${(customName || draft.name).toLowerCase().replace(/\s+/g, '-')}.theme.json`;
     const blob = new Blob([JSON.stringify(draft, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${(customName || draft.name).toLowerCase().replace(/\s+/g, '-')}.theme.json`;
+    a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
+    emitToast(`Exported ${filename}`, 'info');
   };
 
   const handleImportJson = () => {
@@ -220,10 +292,27 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
       setCustomName(merged.name);
       setImportText('');
       setShowImport(false);
+      emitToast(`Imported "${merged.name}" theme`, 'success');
     } catch (err) {
       setImportError(err instanceof Error ? err.message : 'Invalid JSON');
+      emitToast('Could not import theme JSON', 'error');
     }
   };
+
+  const previewTheme = tab === 'customize' ? draft : activeTheme;
+  const activeMeta = TAB_META[tab];
+
+  const navItems: Array<{
+    id: StudioTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    count?: number;
+  }> = [
+    { id: 'presets', label: 'Themes', icon: SwatchBook, count: allPresets.length },
+    { id: 'appearance', label: 'Appearance & Motion', icon: SlidersHorizontal },
+    { id: 'terminal', label: 'Terminal', icon: Terminal },
+    { id: 'customize', label: 'Custom Builder', icon: Sparkles },
+  ];
 
   return (
     <AnimatePresence>
@@ -232,131 +321,266 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-[3px] p-4"
+          transition={{ duration: 0.16 }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-[3px] p-3 sm:p-5"
           onClick={onClose}
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 12 }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Appearance & Theme Studio"
+            initial={{ opacity: 0, scale: 0.96, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 10 }}
-            transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-            className="w-full max-w-3xl max-h-[88vh] flex flex-col rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] overflow-hidden shadow-2xl"
+            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+            style={{ willChange: 'transform, opacity' }}
+            className="w-full max-w-5xl h-[min(86vh,760px)] flex flex-col md:flex-row rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Header */}
-            <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-[var(--border-subtle)]">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Palette
-                  className="w-4 h-4 shrink-0"
-                  style={{ color: 'var(--icon-palette)' }}
-                />
-                <h2 className="text-base font-semibold tracking-tight truncate m-0">
-                  Appearance & Theme Studio
-                </h2>
+            {/* Left Studio Navigation & Live Preview Rail */}
+            <aside className="w-full md:w-[256px] shrink-0 border-b md:border-b-0 md:border-r border-[var(--border-subtle)] bg-[var(--bg-canvas)]/75 flex flex-col justify-between">
+              <div>
+                {/* Brand Lockup */}
+                <div className="px-4 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-7 h-7 rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-elevated)] flex items-center justify-center shrink-0">
+                      <Palette
+                        className="w-3.5 h-3.5"
+                        style={{ color: 'var(--icon-palette)' }}
+                      />
+                    </span>
+                    <div className="min-w-0">
+                      <h2 className="text-sm font-semibold tracking-tight text-[var(--text-primary)] truncate m-0">
+                        Theme Studio
+                      </h2>
+                      <div className="text-[11px] text-[var(--text-muted)] truncate">
+                        {previewTheme.name}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Close appearance studio"
+                    className="md:hidden p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Section Navigation */}
+                <nav
+                  aria-label="Theme studio sections"
+                  className="p-2 flex md:flex-col gap-1 overflow-x-auto md:overflow-visible"
+                >
+                  {navItems.map((item) => {
+                    const Icon = item.icon;
+                    const active = tab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          if (item.id === 'customize') {
+                            setDraft({ ...activeTheme, palette: { ...activeTheme.palette } });
+                            setCustomName(
+                              activeTheme.isCustom
+                                ? activeTheme.name
+                                : `${activeTheme.name} Custom`
+                            );
+                          }
+                          setTab(item.id);
+                        }}
+                        className={`flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium rounded-[var(--radius-sm)] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          active
+                            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-strong)]'
+                            : 'text-[var(--text-secondary)] border border-transparent hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2 min-w-0">
+                          <Icon
+                            className={`w-3.5 h-3.5 shrink-0 ${
+                              active ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
+                            }`}
+                          />
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                        {item.count !== undefined && (
+                          <span className="text-[10.5px] font-mono tabular-nums text-[var(--text-muted)]">
+                            {item.count}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </nav>
               </div>
 
-              <div className="flex items-center gap-3 shrink-0">
-                <div className="flex items-center gap-1 p-1 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
-                  {(
-                    [
-                      { id: 'presets', label: `Themes (${allPresets.length})` },
-                      { id: 'appearance', label: 'Appearance & Terminal' },
-                      { id: 'customize', label: 'Custom Builder' },
-                    ] as const
-                  ).map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        if (item.id === 'customize') {
-                          setDraft({ ...activeTheme, palette: { ...activeTheme.palette } });
-                          setCustomName(
-                            activeTheme.isCustom
-                              ? activeTheme.name
-                              : `${activeTheme.name} Custom`
-                          );
-                        }
-                        setTab(item.id);
-                      }}
-                      className={`relative px-3 py-1 text-xs font-medium rounded-[var(--radius-sm)] transition-colors whitespace-nowrap shrink-0 ${
-                        tab === item.id
-                          ? 'text-[var(--text-primary)]'
-                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {tab === item.id && (
-                        <motion.span
-                          layoutId="appearance-modal-tab"
-                          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                          className="absolute inset-0 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)]"
-                        />
-                      )}
-                      <span className="relative z-10">{item.label}</span>
-                    </button>
-                  ))}
+              {/* Live Workspace Preview Card (Desktop Rail) */}
+              <div className="hidden md:flex flex-col gap-3 p-3.5 border-t border-[var(--border-subtle)]">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    Live Preview
+                  </span>
+                  <span className="text-[10.5px] font-mono text-[var(--text-muted)]">
+                    {previewTheme.isDark ? 'Dark' : 'Light'}
+                  </span>
                 </div>
+
+                <ThemeMiniPreview
+                  theme={previewTheme}
+                  surfacePattern={appearance.surfacePattern}
+                  forceAscii={appearance.interfaceMode === 'ascii'}
+                />
+
+                <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px] m-0">
+                  <div>
+                    <dt className="text-[var(--text-muted)]">Material</dt>
+                    <dd className="font-medium text-[var(--text-primary)] m-0 truncate">
+                      {appearance.interfaceMode === 'ascii'
+                        ? 'ASCII Wire'
+                        : previewTheme.glass
+                        ? 'Liquid Glass'
+                        : 'Solid'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[var(--text-muted)]">Radius</dt>
+                    <dd className="font-medium text-[var(--text-primary)] m-0 capitalize">
+                      {appearance.interfaceMode === 'ascii' ? '0px' : previewTheme.radius}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[var(--text-muted)]">UI Font</dt>
+                    <dd className="font-medium text-[var(--text-primary)] m-0 truncate">
+                      {appearance.fontUIOverride === 'theme'
+                        ? previewTheme.fontUI
+                        : appearance.fontUIOverride === 'custom'
+                        ? appearance.customFontUI || previewTheme.fontUI
+                        : appearance.fontUIOverride}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[var(--text-muted)]">Interface</dt>
+                    <dd className="font-medium text-[var(--text-primary)] m-0 capitalize">
+                      {appearance.interfaceMode}
+                    </dd>
+                  </div>
+                </dl>
+
                 <button
                   type="button"
-                  onClick={onClose}
-                  aria-label="Close appearance studio"
-                  className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+                  onClick={() =>
+                    emitToast(
+                      `Previewing "${previewTheme.name}" notification style`,
+                      'success'
+                    )
+                  }
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
                 >
-                  <X className="w-4 h-4" />
+                  <Bell className="w-3 h-3 text-[var(--accent)]" />
+                  <span>Preview Toast</span>
                 </button>
               </div>
-            </div>
+            </aside>
 
-            {/* Body */}
-            <div className="flex-1 overflow-y-auto p-5">
-              <AnimatePresence mode="wait">
-                {tab === 'presets' && (
-                  <ThemePresetsTab
-                    activeTheme={activeTheme}
-                    allPresets={allPresets}
-                    visiblePresets={visiblePresets}
-                    customThemesCount={customThemes.length}
-                    presetFilter={presetFilter}
-                    onPresetFilterChange={setPresetFilter}
-                    appearance={appearance}
-                    showImport={showImport}
-                    onToggleImport={() => setShowImport((v) => !v)}
-                    onCloseImport={() => setShowImport(false)}
-                    importText={importText}
-                    onImportTextChange={setImportText}
-                    importError={importError}
-                    onImportJson={handleImportJson}
-                    onSelectPreset={handleSelectPreset}
-                    onDeleteCustomTheme={onDeleteCustomTheme}
-                    onOpenCustomizeTab={() => setTab('customize')}
-                  />
-                )}
+            {/* Right Main Studio Workspace */}
+            <div className="flex-1 min-w-0 min-h-0 flex flex-col bg-[var(--bg-surface)]">
+              {/* Contextual Workspace Header */}
+              <div className="px-5 sm:px-6 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-4 shrink-0">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-semibold text-[var(--text-primary)] m-0 truncate">
+                    {activeMeta.title}
+                  </h3>
+                  <p className="text-xs text-[var(--text-muted)] m-0 mt-0.5 truncate">
+                    {activeMeta.subtitle}
+                  </p>
+                </div>
 
-                {tab === 'appearance' && (
-                  <ThemeAppearanceTab
-                    activeTheme={activeTheme}
-                    appearance={appearance}
-                    onUpdateAppearance={onUpdateAppearance}
-                    onPreviewTransition={onPreviewTransition}
-                  />
-                )}
+                <div className="hidden md:flex items-center gap-2 shrink-0">
+                  <kbd className="px-1.5 py-0.5 text-[10px] font-mono rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)]">
+                    ESC
+                  </kbd>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Close appearance studio"
+                    className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
 
-                {tab === 'customize' && (
-                  <ThemeCustomBuilderTab
-                    draft={draft}
-                    customName={customName}
-                    onCustomNameChange={setCustomName}
-                    copiedJson={copiedJson}
-                    onUpdateStyleField={updateStyleField}
-                    onApplyHarmonySeed={applyHarmonySeed}
-                    onUpdatePaletteField={updatePaletteField}
-                    onSelectPreset={handleSelectPreset}
-                    onCopyJson={handleCopyJson}
-                    onExportFile={handleExportFile}
-                    onSaveAsCustom={handleSaveAsCustom}
-                  />
-                )}
-              </AnimatePresence>
+              {/* Scrollable Tab Workspace */}
+              <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-5">
+                <AnimatePresence mode="wait">
+                  {tab === 'presets' && (
+                    <ThemePresetsTab
+                      activeTheme={activeTheme}
+                      allPresets={allPresets}
+                      visiblePresets={visiblePresets}
+                      customThemesCount={customThemes.length}
+                      presetFilter={presetFilter}
+                      onPresetFilterChange={setPresetFilter}
+                      presetSearch={presetSearch}
+                      onPresetSearchChange={setPresetSearch}
+                      appearance={appearance}
+                      showImport={showImport}
+                      onToggleImport={() => setShowImport((v) => !v)}
+                      onCloseImport={() => setShowImport(false)}
+                      importText={importText}
+                      onImportTextChange={setImportText}
+                      importError={importError}
+                      onImportJson={handleImportJson}
+                      onSelectPreset={handleSelectPreset}
+                      onDeleteCustomTheme={handleDeleteCustom}
+                      onOpenCustomizeTab={() => {
+                        setDraft({ ...activeTheme, palette: { ...activeTheme.palette } });
+                        setCustomName(
+                          activeTheme.isCustom
+                            ? activeTheme.name
+                            : `${activeTheme.name} Custom`
+                        );
+                        setTab('customize');
+                      }}
+                    />
+                  )}
+
+                  {tab === 'appearance' && (
+                    <ThemeAppearanceTab
+                      activeTheme={activeTheme}
+                      appearance={appearance}
+                      onUpdateAppearance={onUpdateAppearance}
+                      onPreviewTransition={onPreviewTransition}
+                    />
+                  )}
+
+                  {tab === 'terminal' && (
+                    <ThemeTerminalTab
+                      activeTheme={activeTheme}
+                      appearance={appearance}
+                      onUpdateAppearance={onUpdateAppearance}
+                    />
+                  )}
+
+                  {tab === 'customize' && (
+                    <ThemeCustomBuilderTab
+                      draft={draft}
+                      customName={customName}
+                      onCustomNameChange={setCustomName}
+                      copiedJson={copiedJson}
+                      onUpdateStyleField={updateStyleField}
+                      onApplyHarmonySeed={applyHarmonySeed}
+                      onUpdatePaletteField={updatePaletteField}
+                      onSelectPreset={handleSelectPreset}
+                      onCopyJson={handleCopyJson}
+                      onExportFile={handleExportFile}
+                      onSaveAsCustom={handleSaveAsCustom}
+                    />
+                  )}
+                </AnimatePresence>
+              </div>
             </div>
           </motion.div>
         </motion.div>

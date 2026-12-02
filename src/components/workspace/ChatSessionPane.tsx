@@ -683,7 +683,8 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
     window.setTimeout(() => setCopiedOriginCmd(false), 1800);
   };
 
-  const isTerminal = appearance.interfaceMode === 'terminal';
+  const isTerminal =
+    appearance.interfaceMode === 'terminal' || appearance.interfaceMode === 'ascii';
   const effectiveContainerWidthClass = compactLayout
     ? 'max-w-2xl mx-auto'
     : appearance.chatWidth === 'narrow'

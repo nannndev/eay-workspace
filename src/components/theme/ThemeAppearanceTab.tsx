@@ -4,6 +4,7 @@ import {
   Bot,
   Check,
   FolderOpen,
+  Hash,
   History,
   MessageSquare,
   Monitor,
@@ -33,6 +34,7 @@ import {
 import { playAgentSound, playApprovalChime } from '../../lib/audio/soundEffects';
 import { SURFACE_PATTERNS, TRANSITION_OPTIONS } from './themeStudioConstants';
 import { TransitionCurveEditor } from './TransitionCurveEditor';
+import { ToastSettingsSection } from './ToastSettingsSection';
 
 interface ThemeAppearanceTabProps {
   activeTheme: WorkspaceTheme;
@@ -60,6 +62,13 @@ export const ThemeAppearanceTab: React.FC<ThemeAppearanceTabProps> = ({
   onUpdateAppearance,
   onPreviewTransition,
 }) => {
+  const scrollToSection = (id: string) => {
+    const el = document.getElementById(id);
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
   return (
     <motion.div
       key="appearance"
@@ -69,8 +78,30 @@ export const ThemeAppearanceTab: React.FC<ThemeAppearanceTabProps> = ({
       transition={{ duration: 0.16 }}
       className="space-y-6"
     >
+      {/* Quick Section Jump Strip */}
+      <div className="flex items-center gap-1.5 flex-wrap pb-3 border-b border-[var(--border-subtle)]">
+        {[
+          { id: 'appearance-interface', label: 'Interface' },
+          { id: 'appearance-toast', label: 'Toast' },
+          { id: 'appearance-transitions', label: 'Transitions' },
+          { id: 'appearance-privacy', label: 'Privacy' },
+          { id: 'appearance-surface', label: 'Surface & Icons' },
+          { id: 'appearance-typography', label: 'Typography' },
+          { id: 'appearance-layout', label: 'Layout & Sound' },
+        ].map((sec) => (
+          <button
+            key={sec.id}
+            type="button"
+            onClick={() => scrollToSection(sec.id)}
+            className="px-2.5 py-1 text-[11px] font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+          >
+            {sec.label}
+          </button>
+        ))}
+      </div>
+
       {/* Interface Mode: Studio vs Terminal */}
-      <section className="space-y-2.5">
+      <section id="appearance-interface" className="space-y-2.5 scroll-mt-4">
         <div className="flex items-center justify-between gap-2">
           <div>
             <div className="text-sm font-semibold text-[var(--text-primary)]">
@@ -82,7 +113,7 @@ export const ThemeAppearanceTab: React.FC<ThemeAppearanceTabProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {(
             [
               {
@@ -94,8 +125,14 @@ export const ThemeAppearanceTab: React.FC<ThemeAppearanceTabProps> = ({
               {
                 id: 'terminal' as InterfaceMode,
                 title: 'Terminal Mode (TUI)',
-                desc: 'Full monospace CLI workspace, sharp 1-2px frames, $ prompt bar, and subtle CRT scanlines.',
+                desc: 'Full monospace CLI workspace, sharp 1-2px frames, $ prompt bar, and CRT scanlines.',
                 icon: Terminal,
+              },
+              {
+                id: 'ascii' as InterfaceMode,
+                title: 'ASCII Mode (100%)',
+                desc: 'Pure monospace wireframe, 0px corners, dashed box-drawing chrome, ASCII glyphs, and hard offset shadows.',
+                icon: Hash,
               },
             ] as const
           ).map((mode) => {
@@ -112,7 +149,7 @@ export const ThemeAppearanceTab: React.FC<ThemeAppearanceTabProps> = ({
                     true
                   )
                 }
-                className={`text-left p-4 rounded-[var(--radius-base)] border transition-colors flex items-start gap-3 ${
+                className={`text-left p-3.5 rounded-[var(--radius-base)] border transition-colors flex items-start gap-2.5 cursor-pointer ${
                   active
                     ? 'border-[var(--accent)] bg-[var(--bg-elevated)]'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]'
@@ -120,11 +157,11 @@ export const ThemeAppearanceTab: React.FC<ThemeAppearanceTabProps> = ({
               >
                 <Icon className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5" />
                 <div className="min-w-0 space-y-1">
-                  <div className="text-sm font-semibold text-[var(--text-primary)] flex items-center justify-between gap-2">
-                    <span>{mode.title}</span>
-                    {active && <Check className="w-3.5 h-3.5 text-[var(--accent)]" />}
+                  <div className="text-xs font-semibold text-[var(--text-primary)] flex items-center justify-between gap-2">
+                    <span className="truncate">{mode.title}</span>
+                    {active && <Check className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />}
                   </div>
-                  <p className="text-xs text-[var(--text-muted)] m-0 leading-relaxed">
+                  <p className="text-[11px] text-[var(--text-muted)] m-0 leading-relaxed">
                     {mode.desc}
                   </p>
                 </div>
@@ -133,10 +170,10 @@ export const ThemeAppearanceTab: React.FC<ThemeAppearanceTabProps> = ({
           })}
         </div>
 
-        {appearance.interfaceMode === 'terminal' && (
+        {(appearance.interfaceMode === 'terminal' || appearance.interfaceMode === 'ascii') && (
           <label className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs cursor-pointer">
             <span className="text-[var(--text-secondary)]">
-              Subtle CRT scanline texture overlay in Terminal Mode
+              Subtle CRT scanline texture overlay in {appearance.interfaceMode === 'ascii' ? 'ASCII' : 'Terminal'} Mode
             </span>
             <input
               type="checkbox"
@@ -150,8 +187,14 @@ export const ThemeAppearanceTab: React.FC<ThemeAppearanceTabProps> = ({
         )}
       </section>
 
+      {/* Customizable Toast Notifications & Live Preview */}
+      <ToastSettingsSection
+        appearance={appearance}
+        onUpdateAppearance={onUpdateAppearance}
+      />
+
       {/* Theme Transition Pattern */}
-      <section className="pt-5 border-t border-[var(--border-subtle)] space-y-3">
+      <section id="appearance-transitions" className="pt-5 border-t border-[var(--border-subtle)] space-y-3 scroll-mt-4">
         <div className="flex items-center justify-between gap-3">
           <div>
             <div className="text-sm font-semibold text-[var(--text-primary)]">
@@ -219,7 +262,7 @@ export const ThemeAppearanceTab: React.FC<ThemeAppearanceTabProps> = ({
       </section>
 
       {/* Privacy */}
-      <section className="pt-5 border-t border-[var(--border-subtle)] space-y-3">
+      <section id="appearance-privacy" className="pt-5 border-t border-[var(--border-subtle)] space-y-3 scroll-mt-4">
         <div>
           <div className="text-sm font-semibold text-[var(--text-primary)]">Privacy</div>
           <div className="text-xs text-[var(--text-muted)]">
@@ -251,7 +294,7 @@ export const ThemeAppearanceTab: React.FC<ThemeAppearanceTabProps> = ({
       </section>
 
       {/* Canvas Surface Pattern */}
-      <section className="pt-5 border-t border-[var(--border-subtle)] space-y-3">
+      <section id="appearance-surface" className="pt-5 border-t border-[var(--border-subtle)] space-y-3 scroll-mt-4">
         <div>
           <div className="text-sm font-semibold text-[var(--text-primary)]">
             Workspace Canvas Pattern
@@ -260,7 +303,7 @@ export const ThemeAppearanceTab: React.FC<ThemeAppearanceTabProps> = ({
             Subtle background surface texture synced to your active palette tokens.
           </div>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
           {SURFACE_PATTERNS.map((pat) => {
             const active = appearance.surfacePattern === pat.id;
             return (
@@ -268,20 +311,22 @@ export const ThemeAppearanceTab: React.FC<ThemeAppearanceTabProps> = ({
                 key={pat.id}
                 type="button"
                 onClick={() => onUpdateAppearance({ surfacePattern: pat.id })}
-                className={`p-2.5 rounded-[var(--radius-sm)] border text-center transition-colors ${
+                className={`p-2.5 rounded-[var(--radius-sm)] border text-center transition-colors cursor-pointer ${
                   active
                     ? 'border-[var(--accent)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
                 }`}
               >
                 <div
-                  className="h-9 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] mb-2 bg-[var(--bg-canvas)]"
+                  className="h-9 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] mb-2 bg-[var(--bg-canvas)] flex items-center justify-center font-mono text-[9px] text-[var(--text-muted)]"
                   style={{
                     backgroundImage:
                       pat.id === 'dots'
                         ? 'radial-gradient(circle, var(--border-strong) 1px, transparent 1px)'
                         : pat.id === 'grid'
                         ? 'linear-gradient(to right, var(--border-strong) 1px, transparent 1px), linear-gradient(to bottom, var(--border-strong) 1px, transparent 1px)'
+                        : pat.id === 'ascii-grid'
+                        ? 'radial-gradient(circle, var(--border-strong) 0.9px, transparent 0.9px), linear-gradient(to right, var(--border-subtle) 1px, transparent 1px), linear-gradient(to bottom, var(--border-subtle) 1px, transparent 1px)'
                         : pat.id === 'mesh'
                         ? 'radial-gradient(circle at 25% 25%, var(--accent-soft), transparent 70%)'
                         : pat.id === 'aurora'
@@ -294,9 +339,13 @@ export const ThemeAppearanceTab: React.FC<ThemeAppearanceTabProps> = ({
                         ? '8px 8px'
                         : pat.id === 'grid'
                         ? '12px 12px'
+                        : pat.id === 'ascii-grid'
+                        ? '10px 10px, 20px 20px, 20px 20px'
                         : 'auto',
                   }}
-                />
+                >
+                  {pat.id === 'ascii-grid' ? '+ · +' : null}
+                </div>
                 <div className="text-[11px] font-medium whitespace-nowrap">
                   {pat.label}
                 </div>
@@ -387,7 +436,7 @@ export const ThemeAppearanceTab: React.FC<ThemeAppearanceTabProps> = ({
       </section>
 
       {/* Typography & Custom Font Type */}
-      <section className="pt-5 border-t border-[var(--border-subtle)] space-y-3">
+      <section id="appearance-typography" className="pt-5 border-t border-[var(--border-subtle)] space-y-3 scroll-mt-4">
         <div className="flex items-center justify-between gap-2">
           <div>
             <div className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
@@ -597,7 +646,7 @@ export const ThemeAppearanceTab: React.FC<ThemeAppearanceTabProps> = ({
       </section>
 
       {/* Snapshot Timeline Layout Preference */}
-      <section className="pt-5 border-t border-[var(--border-subtle)] space-y-3">
+      <section id="appearance-layout" className="pt-5 border-t border-[var(--border-subtle)] space-y-3 scroll-mt-4">
         <div>
           <div className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
             <History className="w-3.5 h-3.5 text-[var(--accent)]" />

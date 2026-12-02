@@ -33,9 +33,9 @@ export const MONO_FONT_OPTIONS: Array<{ value: ThemeFontMono; label: string; sty
   { value: 'Space Mono', label: 'Space Mono', style: 'Retro Geometric' },
 ];
 
-export type InterfaceMode = 'standard' | 'terminal';
+export type InterfaceMode = 'standard' | 'terminal' | 'ascii';
 export type IconStyle = 'colorful' | 'monochrome';
-export type SurfacePattern = 'none' | 'dots' | 'grid' | 'mesh' | 'aurora' | 'scanlines';
+export type SurfacePattern = 'none' | 'dots' | 'grid' | 'mesh' | 'aurora' | 'scanlines' | 'ascii-grid';
 export type FontScale = 'sm' | 'md' | 'lg';
 export type ChatWidth = 'narrow' | 'standard' | 'wide';
 export type MotionPreset = 'fluid' | 'snappy' | 'reduced';
@@ -75,6 +75,7 @@ export const SNAPSHOT_LAYOUT_OPTIONS: Array<{
 ];
 export type ThemeTransitionPattern =
   | 'random'
+  | 'cross-fade'
   | 'iris-grid'
   | 'diamond-burst'
   | 'hex-portal'
@@ -145,7 +146,49 @@ export type ThemeCategory =
   | 'studio'
   | 'pastel-dark'
   | 'light'
-  | 'terminal';
+  | 'terminal'
+  | 'ascii';
+
+export type ToastPosition =
+  | 'top-left'
+  | 'top-center'
+  | 'top-right'
+  | 'bottom-left'
+  | 'bottom-center'
+  | 'bottom-right';
+
+export type ToastSurfaceStyle = 'glass' | 'solid' | 'minimal';
+export type ToastAnimationStyle = 'slide-ease' | 'spring-drop' | 'scale-fade';
+
+export interface ToastPreferences {
+  position: ToastPosition;
+  surface: ToastSurfaceStyle;
+  animation: ToastAnimationStyle;
+  blurPx: number;
+  durationMs: number;
+  showProgressBar: boolean;
+}
+
+export const DEFAULT_TOAST_PREFERENCES: ToastPreferences = {
+  position: 'top-center',
+  surface: 'glass',
+  animation: 'slide-ease',
+  blurPx: 14,
+  durationMs: 3600,
+  showProgressBar: true,
+};
+
+export const CRT_INTENSITY_PRESETS: Array<{
+  id: 'off' | 'subtle' | 'classic' | 'heavy';
+  label: string;
+  value: number;
+  desc: string;
+}> = [
+  { id: 'off', label: 'Off', value: 0, desc: 'Pure flat crisp ASCII surface' },
+  { id: 'subtle', label: 'Subtle', value: 25, desc: 'Faint raster lines for long sessions' },
+  { id: 'classic', label: 'Classic CRT', value: 55, desc: 'Balanced retro-monitor phosphor depth' },
+  { id: 'heavy', label: 'Heavy Tube', value: 85, desc: 'Bold arcade-grade CRT scanline grid' },
+];
 
 export interface AppearancePreferences {
   interfaceMode: InterfaceMode;
@@ -163,9 +206,14 @@ export interface AppearancePreferences {
   transitionCurve: ThemeTransitionCurvePreset;
   customTransitionBezier: CubicBezierTuple;
   terminalScanlines: boolean;
+  /** 0–100 CRT-style scanline intensity for ASCII / Terminal retro-monitor depth overlay */
+  crtScanlineIntensity: number;
+  /** Subtle curved-screen edge vignette depth when CRT scanlines are active */
+  crtVignette: boolean;
   snapshotLayout: SnapshotLayout;
   agentSoundOn: boolean;
   agentSoundStyle: AgentSoundStyle;
+  toast: ToastPreferences;
   /** Blur email addresses (account lists, owners) for screen sharing. */
   privacyEmails: boolean;
   /** Blur project names and chat/session titles for screen sharing. */
@@ -188,9 +236,12 @@ export const DEFAULT_APPEARANCE: AppearancePreferences = {
   transitionCurve: 'smooth-glide',
   customTransitionBezier: [0.32, 0.72, 0.18, 1],
   terminalScanlines: true,
+  crtScanlineIntensity: 35,
+  crtVignette: true,
   snapshotLayout: 'popover',
   agentSoundOn: true,
   agentSoundStyle: 'ping',
+  toast: DEFAULT_TOAST_PREFERENCES,
   privacyEmails: false,
   privacyNames: false,
 };

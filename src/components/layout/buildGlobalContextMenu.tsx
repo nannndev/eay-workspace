@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   Command,
   FolderOpen,
   Keyboard,
@@ -17,12 +18,14 @@ export interface GlobalContextMenuOptions {
   sidebarOpen: boolean;
   showFiles: boolean;
   showCanvas: boolean;
+  sidebarsSwapped?: boolean;
   isTerminal: boolean;
   onOpenGlobalSearch?: () => void;
   onOpenCommandPalette: () => void;
   onNewChat: () => void;
   onToggleSidebar: () => void;
   onToggleFiles: () => void;
+  onSwapSidebars?: () => void;
   onToggleCanvas: () => void;
   onOpenThemeStudio: () => void;
   onOpenShortcutsModal?: () => void;
@@ -73,6 +76,18 @@ export function buildGlobalContextMenu(opts: GlobalContextMenuOptions): ContextM
         icon: <FolderOpen className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
         onSelect: opts.onToggleFiles,
       },
+      ...(opts.onSwapSidebars
+        ? [
+            {
+              id: 'global-swap-sidebars',
+              label: opts.sidebarsSwapped
+                ? 'Swap Sidebars (Main Left · Files Right)'
+                : 'Swap Sidebars (Files Left · Main Right)',
+              icon: <ArrowLeftRight className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
+              onSelect: opts.onSwapSidebars,
+            },
+          ]
+        : []),
       {
         id: 'global-toggle-canvas',
         label: opts.showCanvas ? 'Hide Split Canvas' : 'Show Split Canvas',

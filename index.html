@@ -51,12 +51,78 @@
         0%, 100% { opacity: 0.72; }
         50% { opacity: 1; }
       }
+      @keyframes eay-ascii-caret {
+        0%, 49% { opacity: 1; }
+        50%, 100% { opacity: 0; }
+      }
+      @keyframes eay-ascii-spin {
+        0%, 24.9% { content: "|"; }
+        25%, 49.9% { content: "/"; }
+        50%, 74.9% { content: "-"; }
+        75%, 100% { content: "\\"; }
+      }
+      html[data-interface-mode="ascii"],
+      html[data-interface-mode="ascii"] body {
+        background-color: var(--boot-bg, #0a0a0a);
+        font-family: "JetBrains Mono", "IBM Plex Mono", "Fira Code", "Space Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      html[data-interface-mode="ascii"] #eay-boot-splash,
+      html[data-interface-mode="ascii"] #eay-boot-splash * {
+        border-radius: 0 !important;
+        font-family: "JetBrains Mono", "IBM Plex Mono", "Fira Code", "Space Mono", ui-monospace, SFMono-Regular, Menlo, monospace !important;
+        box-shadow: none !important;
+      }
+      html[data-interface-mode="ascii"] #eay-boot-splash {
+        background: var(--boot-bg, #0a0a0a) !important;
+        background-image: none !important;
+        color: var(--boot-text, #f2f2f2) !important;
+        gap: 14px;
+      }
+      #eay-boot-splash .eay-ascii-logo-box {
+        border: 1px dashed var(--boot-border, #4a4a4a);
+        background: var(--boot-surface, #0f0f0f);
+        padding: 16px 24px;
+        border-radius: 0;
+      }
+      #eay-boot-splash .eay-ascii-logo-art {
+        margin: 0;
+        font-size: 12px;
+        line-height: 1.18;
+        letter-spacing: 0;
+        color: var(--boot-accent, #f5f5f5);
+        white-space: pre;
+        text-align: left;
+      }
+      #eay-boot-splash .eay-ascii-status {
+        margin-top: 12px;
+        padding-top: 10px;
+        border-top: 1px dashed var(--boot-border-subtle, #2a2a2a);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        font-size: 11px;
+        color: var(--boot-muted, #6e6e6e);
+      }
+      #eay-boot-splash .eay-ascii-spinner::before {
+        content: "|";
+        color: var(--boot-accent, #f5f5f5);
+        font-weight: 700;
+        animation: eay-ascii-spin 0.6s steps(1, end) infinite;
+      }
+      #eay-boot-splash .eay-ascii-caret {
+        display: inline-block;
+        width: 6px;
+        height: 12px;
+        background: var(--boot-accent, #f5f5f5);
+        animation: eay-ascii-caret 1s steps(1, end) infinite;
+      }
     </style>
   </head>
   <body>
     <!-- Instant 0ms boot splash painted before JS hydrates; seamlessly handed off to React DesktopSplashOverlay -->
     <div id="eay-boot-splash" aria-label="Loading EAY Workspace">
-      <svg width="72" height="72" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <svg id="eay-boot-svg" width="72" height="72" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
         <path
           class="eay-boot-orbit"
           d="M46 2.8 Q50 0.4 54 2.8 L90.2 23.8 Q94.2 26.2 94.2 30.8 L94.2 69.2 Q94.2 73.8 90.2 76.2 L54 97.2 Q50 99.6 46 97.2 L9.8 76.2 Q5.8 73.8 5.8 69.2 L5.8 30.8 Q5.8 26.2 9.8 23.8 Z"
@@ -73,11 +139,179 @@
           <path d="M36.00 63.98L36.81 63.95L37.71 64.27L45.79 69.24L48.11 71.21L50.02 73.63L51.35 71.86L53.60 69.73L54.87 68.80L62.29 64.27L63.19 63.95L63.92 63.95L64.73 64.24L65.58 65.03L65.89 65.71L66.01 66.67L65.84 67.37L65.28 68.24L56.34 73.90L54.92 75.32L53.62 77.32L52.89 79.34L52.64 80.84L52.63 91.48L52.23 92.72L51.21 93.67L49.90 93.99L48.72 93.63L48.11 93.15L47.70 92.57L47.37 91.37L47.36 80.73L47.02 78.99L46.56 77.69L46.01 76.59L45.19 75.43L43.55 73.79L35.89 69.05L34.62 68.13L34.24 67.51L34.00 66.66L34.13 65.62L34.89 64.51Z" />
         </g>
       </svg>
-      <div style="text-align: center;">
+      <div id="eay-boot-meta" style="text-align: center;">
         <div style="font-size: 14px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;">EAY Workspace</div>
         <div style="margin-top: 6px; font-size: 11px; color: #8b8f9e; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">Starting local gateway…</div>
       </div>
     </div>
+    <script>
+      (function () {
+        try {
+          var isAscii = document.documentElement.getAttribute('data-interface-mode') === 'ascii';
+          if (!isAscii && typeof window !== 'undefined' && window.location && window.location.search) {
+            if (/[?&]mode=ascii(?:&|$)/i.test(window.location.search)) isAscii = true;
+          }
+          if (!isAscii && typeof localStorage !== 'undefined') {
+            var rawAppearance =
+              localStorage.getItem('eay_workspace_appearance_v2') ||
+              localStorage.getItem('eay_workspace_appearance_v1');
+            if (rawAppearance) {
+              var parsed = JSON.parse(rawAppearance);
+              if (parsed && parsed.interfaceMode === 'ascii') isAscii = true;
+            }
+          }
+          if (!isAscii) return;
+
+          var ASCII_BOOT_PALETTES = {
+            'ascii-mono': {
+              bg: '#0A0A0A',
+              surface: '#0F0F0F',
+              borderSubtle: '#2A2A2A',
+              border: '#4A4A4A',
+              text: '#F2F2F2',
+              muted: '#6E6E6E',
+              accent: '#F5F5F5',
+              dark: true,
+            },
+            'ascii-amber': {
+              bg: '#080705',
+              surface: '#0F0C08',
+              borderSubtle: '#332714',
+              border: '#634A22',
+              text: '#FFE7B3',
+              muted: '#8A6D3A',
+              accent: '#FFB000',
+              dark: true,
+            },
+            'ascii-cyan': {
+              bg: '#060A0F',
+              surface: '#0B1118',
+              borderSubtle: '#1E3144',
+              border: '#34587A',
+              text: '#E2F2FF',
+              muted: '#537A99',
+              accent: '#38BDF8',
+              dark: true,
+            },
+            'ascii-phosphor': {
+              bg: '#040806',
+              surface: '#08100C',
+              borderSubtle: '#1B3A28',
+              border: '#306A48',
+              text: '#D2FFE0',
+              muted: '#4A8760',
+              accent: '#33FF66',
+              dark: true,
+            },
+            'ascii-paper': {
+              bg: '#F5F3EC',
+              surface: '#ECE8DC',
+              borderSubtle: '#B8B2A1',
+              border: '#4A463E',
+              text: '#141311',
+              muted: '#6E6A60',
+              accent: '#141311',
+              dark: false,
+            },
+          };
+
+          var activeThemeId =
+            (typeof localStorage !== 'undefined' &&
+              localStorage.getItem('eay_workspace_active_theme_v1')) ||
+            'ascii-mono';
+          var pal = ASCII_BOOT_PALETTES[activeThemeId] || ASCII_BOOT_PALETTES['ascii-mono'];
+          if (typeof localStorage !== 'undefined') {
+            var rawBootPal = localStorage.getItem('eay_workspace_boot_palette_v1');
+            if (rawBootPal) {
+              var parsedBootPal = JSON.parse(rawBootPal);
+              if (parsedBootPal && parsedBootPal.bg && parsedBootPal.accent) {
+                pal = {
+                  bg: parsedBootPal.bg,
+                  surface: parsedBootPal.surface || parsedBootPal.bg,
+                  borderSubtle: parsedBootPal.borderSubtle || pal.borderSubtle,
+                  border: parsedBootPal.border || pal.border,
+                  text: parsedBootPal.text || pal.text,
+                  muted: parsedBootPal.muted || pal.muted,
+                  accent: parsedBootPal.accent,
+                  dark: typeof parsedBootPal.dark === 'boolean' ? parsedBootPal.dark : pal.dark,
+                };
+              }
+            }
+          }
+
+          var root = document.documentElement;
+          root.setAttribute('data-interface-mode', 'ascii');
+          root.classList.toggle('dark', pal.dark);
+          root.style.setProperty('--boot-bg', pal.bg);
+          root.style.setProperty('--boot-surface', pal.surface);
+          root.style.setProperty('--boot-border-subtle', pal.borderSubtle);
+          root.style.setProperty('--boot-border', pal.border);
+          root.style.setProperty('--boot-text', pal.text);
+          root.style.setProperty('--boot-muted', pal.muted);
+          root.style.setProperty('--boot-accent', pal.accent);
+
+          var splash = document.getElementById('eay-boot-splash');
+          if (!splash) return;
+
+          var asciiArt = [
+            '+---[ EAY WORKSPACE ]---+',
+            '',
+            ' _____      _     __   __',
+            '| ____|    / \\    \\ \\ / /',
+            '|  _|     / _ \\    \\ V / ',
+            '| |___   / ___ \\    | |  ',
+            '|_____| /_/   \\_\\   |_|  ',
+            '',
+            '+-----------------------+',
+          ].join('\n');
+
+          var box = document.createElement('div');
+          box.className = 'eay-ascii-logo-box';
+          box.setAttribute('data-eay-ascii-boot-logo', 'true');
+
+          var pre = document.createElement('pre');
+          pre.className = 'eay-ascii-logo-art';
+          pre.setAttribute('aria-label', 'EAY Workspace ASCII Logo');
+          pre.textContent = asciiArt;
+          box.appendChild(pre);
+
+          var statusRow = document.createElement('div');
+          statusRow.className = 'eay-ascii-status';
+
+          var openBracket = document.createTextNode('[');
+          var spinner = document.createElement('span');
+          spinner.className = 'eay-ascii-spinner';
+          spinner.setAttribute('aria-hidden', 'true');
+          var closeBracket = document.createTextNode(']');
+          var label = document.createElement('span');
+          label.textContent = 'Starting local gateway...';
+          var caret = document.createElement('span');
+          caret.className = 'eay-ascii-caret';
+          caret.setAttribute('aria-hidden', 'true');
+
+          statusRow.appendChild(openBracket);
+          statusRow.appendChild(spinner);
+          statusRow.appendChild(closeBracket);
+          statusRow.appendChild(label);
+          statusRow.appendChild(caret);
+          box.appendChild(statusRow);
+
+          var svg = document.getElementById('eay-boot-svg');
+          if (svg) {
+            svg.replaceWith(box);
+          } else {
+            splash.insertBefore(box, splash.firstChild);
+          }
+
+          var meta = document.getElementById('eay-boot-meta');
+          if (meta) {
+            meta.remove();
+          }
+        } catch (e) {
+          // Fallback safely to default boot splash if storage is restricted
+        }
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

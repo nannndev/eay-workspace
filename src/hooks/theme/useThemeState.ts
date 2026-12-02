@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { startTransition, useCallback, useEffect, useRef, useState } from 'react';
 import { AppearancePreferences, ThemeTransitionPattern, WorkspaceTheme } from '../../types/theme';
 import {
   applyThemeToDocument,
@@ -8,6 +8,7 @@ import {
   resolveThemeById,
   saveActiveThemeId,
   saveAppearance,
+  saveBootPalette,
   saveCustomThemes,
 } from '../../lib/theme/themeEngine';
 import { runWholeUiThemeTransition } from '../../lib/theme/themeTransition';
@@ -34,6 +35,7 @@ export function useThemeState() {
     const timer = window.setTimeout(() => {
       saveActiveThemeId(activeTheme.id);
       saveAppearance(appearance);
+      saveBootPalette(activeTheme);
     }, 0);
     return () => window.clearTimeout(timer);
   }, [activeTheme, appearance]);
@@ -46,6 +48,10 @@ export function useThemeState() {
       appearancePatch?: Partial<AppearancePreferences>
     ) => {
       const nextAppearance = appearancePatch ? { ...appearance, ...appearancePatch } : appearance;
+      const modeChanged =
+        Boolean(appearancePatch?.interfaceMode) &&
+        appearancePatch?.interfaceMode !== appearance.interfaceMode;
+
       runWholeUiThemeTransition({
         pattern: skipPattern ? 'none' : nextAppearance.themeTransition,
         motionPreset: nextAppearance.motionPreset,
@@ -54,12 +60,23 @@ export function useThemeState() {
         customTransitionBezier: nextAppearance.customTransitionBezier,
         origin,
         accentColor: nextTheme.palette.accent,
+        syncReactCommit: modeChanged,
         onCommit: () => {
           applyThemeToDocument(nextTheme, nextAppearance);
           lastAppliedRef.current = { theme: nextTheme, appearance: nextAppearance };
-          setActiveTheme(nextTheme);
-          if (appearancePatch) setAppearance(nextAppearance);
+          if (modeChanged) {
+            setActiveTheme(nextTheme);
+            setAppearance(nextAppearance);
+          }
         },
+        onAfterCapture: modeChanged
+          ? undefined
+          : () => {
+              startTransition(() => {
+                setActiveTheme(nextTheme);
+                if (appearancePatch) setAppearance(nextAppearance);
+              });
+            },
       });
     },
     [appearance]
@@ -68,6 +85,9 @@ export function useThemeState() {
   const updateAppearance = useCallback(
     (patch: Partial<AppearancePreferences>, origin?: Origin, triggerPattern = false) => {
       const nextAppearance: AppearancePreferences = { ...appearance, ...patch };
+      const modeChanged =
+        Boolean(patch.interfaceMode) && patch.interfaceMode !== appearance.interfaceMode;
+
       runWholeUiThemeTransition({
         pattern: triggerPattern ? nextAppearance.themeTransition : 'none',
         motionPreset: nextAppearance.motionPreset,
@@ -76,11 +96,22 @@ export function useThemeState() {
         customTransitionBezier: nextAppearance.customTransitionBezier,
         origin,
         accentColor: activeTheme.palette.accent,
+        syncReactCommit: modeChanged,
         onCommit: () => {
           applyThemeToDocument(activeTheme, nextAppearance);
           lastAppliedRef.current = { theme: activeTheme, appearance: nextAppearance };
-          setAppearance(nextAppearance);
+          if (modeChanged || !triggerPattern) {
+            setAppearance(nextAppearance);
+          }
         },
+        onAfterCapture:
+          modeChanged || !triggerPattern
+            ? undefined
+            : () => {
+                startTransition(() => {
+                  setAppearance(nextAppearance);
+                });
+              },
       });
     },
     [appearance, activeTheme]
@@ -122,6 +153,16 @@ export function useThemeState() {
     [appearance.interfaceMode, updateAppearance]
   );
 
+  const toggleAsciiMode = useCallback(
+    (origin?: Origin) =>
+      updateAppearance(
+        { interfaceMode: appearance.interfaceMode === 'ascii' ? 'standard' : 'ascii' },
+        origin,
+        true
+      ),
+    [appearance.interfaceMode, updateAppearance]
+  );
+
   const saveCustomTheme = useCallback((theme: WorkspaceTheme) => {
     setCustomThemes((prev) => {
       const next = prev.some((t) => t.id === theme.id)
@@ -149,10 +190,12 @@ export function useThemeState() {
     customThemes,
     appearance,
     isTerminal: appearance.interfaceMode === 'terminal',
+    isAscii: appearance.interfaceMode === 'ascii',
     selectTheme,
     updateAppearance,
     previewTransition,
     toggleTerminalMode,
+    toggleAsciiMode,
     saveCustomTheme,
     deleteCustomTheme,
   };

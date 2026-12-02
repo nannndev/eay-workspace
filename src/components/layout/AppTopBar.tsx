@@ -52,6 +52,7 @@ interface AppTopBarProps {
   sidebarOpen: boolean;
   onOpenSidebar: () => void;
   isTerminal: boolean;
+  isAscii?: boolean;
   projectName?: string;
   onOpenProjectPage?: () => void;
   sessionTitle: string;
@@ -70,6 +71,7 @@ interface AppTopBarProps {
   appearance: AppearancePreferences;
   onSelectTheme: React.ComponentProps<typeof ThemeSwitcherDropdown>['onSelectTheme'];
   onToggleTerminalMode: (origin?: { x: number; y: number }) => void;
+  onToggleAsciiMode?: (origin?: { x: number; y: number }) => void;
   onSelectTransitionPattern: (pattern: ThemeTransitionPattern) => void;
 }
 
@@ -183,6 +185,16 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
       {/* Breadcrumb */}
       <div className="flex items-center gap-2.5 min-w-0">
         <div className="flex items-center gap-2 text-sm min-w-0">
+          {props.isAscii && (
+            <button
+              type="button"
+              onClick={(e) => props.onToggleAsciiMode?.({ x: e.clientX, y: e.clientY })}
+              title="Fully ASCII Mode active (click to exit to Studio Mode)"
+              className="px-1.5 py-0.5 text-[10.5px] font-mono font-bold border border-[var(--accent)] text-[var(--accent)] bg-[var(--accent-soft)] shrink-0 cursor-pointer"
+            >
+              [ASCII]
+            </button>
+          )}
           {props.projectName && (
             <>
               {props.onOpenProjectPage ? (
@@ -192,12 +204,16 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
                   title={`Open ${props.projectName} details & settings`}
                   className={`text-[var(--text-muted)] hover:text-[var(--text-primary)] truncate max-w-[160px] transition-colors cursor-pointer ${NAME_PRIVACY_CLASS}`}
                 >
-                  {props.projectName}
+                  {props.isAscii ? `~/${props.projectName}` : props.projectName}
                 </button>
               ) : (
-                <span className={`text-[var(--text-muted)] truncate max-w-[160px] ${NAME_PRIVACY_CLASS}`}>{props.projectName}</span>
+                <span className={`text-[var(--text-muted)] truncate max-w-[160px] ${NAME_PRIVACY_CLASS}`}>
+                  {props.isAscii ? `~/${props.projectName}` : props.projectName}
+                </span>
               )}
-              <span className="text-[var(--text-muted)]" aria-hidden="true">/</span>
+              <span className="text-[var(--text-muted)]" aria-hidden="true">
+                {props.isAscii ? '::' : '/'}
+              </span>
             </>
           )}
           <span className={`font-semibold text-[var(--text-primary)] truncate ${navSection === 'workspace' ? NAME_PRIVACY_CLASS : ''}`}>
@@ -214,6 +230,7 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
           appearance={props.appearance}
           onSelectTheme={props.onSelectTheme}
           onToggleTerminalMode={props.onToggleTerminalMode}
+          onToggleAsciiMode={props.onToggleAsciiMode}
           onSelectTransitionPattern={props.onSelectTransitionPattern}
           onOpenAppearanceStudio={props.onOpenThemeStudio}
         />

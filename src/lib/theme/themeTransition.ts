@@ -28,6 +28,7 @@ export const RANDOM_TRANSITION_POOL: ConcreteTransitionPattern[] = [
 
 export const TRANSITION_PATTERN_LABELS: Record<ThemeTransitionPattern, string> = {
   random: 'Random Pattern',
+  'cross-fade': 'Silky Fade (GPU)',
   'diamond-burst': 'Diamond Prism',
   'hex-portal': 'Hexagon Aperture',
   'star-burst': 'Starburst Facet',
@@ -48,7 +49,11 @@ export interface WholeUiTransitionOptions {
   customTransitionBezier?: CubicBezierTuple;
   origin?: { x: number; y: number };
   accentColor?: string;
+  /** Only flushSync React inside startViewTransition when DOM markup changes (e.g. interfaceMode switch). */
+  syncReactCommit?: boolean;
   onCommit: () => void;
+  /** Deferred React state sync executed cleanly after the View Transition finishes (or immediately on instant/fallback). */
+  onAfterCapture?: () => void;
 }
 
 function clamp(n: number, min: number, max: number): number {
@@ -146,6 +151,14 @@ let activeFallbackTimer: number | null = null;
 let activeRootAnim: Animation | null = null;
 let activeViewTransition: ActiveViewTransition | null = null;
 let activeViewTransitionAnims: Animation[] = [];
+let pendingAfterCapture: (() => void) | null = null;
+
+function flushPendingAfterCapture() {
+  if (!pendingAfterCapture) return;
+  const cb = pendingAfterCapture;
+  pendingAfterCapture = null;
+  cb();
+}
 
 function cancelActiveViewTransitionAnims() {
   for (const anim of activeViewTransitionAnims) {
@@ -235,29 +248,18 @@ function buildClipPathKeyframes(
       ];
     }
     case 'star-burst':
+      // Streamlined 5-point (10-vertex) 2-stop star keeps Skia triangulation light at 60/120fps
       return [
-        { clipPath: buildStarPolygon(x, y, 0, 0, 8, -90), offset: 0 },
+        { clipPath: buildStarPolygon(x, y, 0, 0, 5, -90) },
         {
           clipPath: buildStarPolygon(
             x,
             y,
-            Math.ceil(maxRadius * 0.96),
-            Math.ceil(maxRadius * 0.42),
-            8,
+            Math.ceil(maxRadius * 2.15),
+            Math.ceil(maxRadius * 1.18),
+            5,
             -90
           ),
-          offset: 0.56,
-        },
-        {
-          clipPath: buildStarPolygon(
-            x,
-            y,
-            Math.ceil(maxRadius * 2.45),
-            Math.ceil(maxRadius * 1.7),
-            8,
-            -90
-          ),
-          offset: 1,
         },
       ];
     case 'stepped-cascade':
@@ -278,15 +280,18 @@ function buildClipPathKeyframes(
         { clipPath: 'polygon(-28% 0%, 140% 0%, 112% 100%, -56% 100%)' },
       ];
     case 'pixel-curtain': {
+      // Sharp inset() without animated corner radii stays on Chromium's fast compositor path
       const leftPct = Math.round((x / Math.max(1, vw)) * 100);
       const topPct = Math.round((y / Math.max(1, vh)) * 100);
       const rightPct = 100 - leftPct;
       const bottomPct = 100 - topPct;
       return [
-        { clipPath: `inset(${topPct}% ${rightPct}% ${bottomPct}% ${leftPct}% round 24px)` },
-        { clipPath: 'inset(0% 0% 0% 0% round 0px)' },
+        { clipPath: `inset(${topPct}% ${rightPct}% ${bottomPct}% ${leftPct}%)` },
+        { clipPath: 'inset(0% 0% 0% 0%)' },
       ];
     }
+    case 'cross-fade':
+      return [{ opacity: 0 }, { opacity: 1 }];
     case 'radial-ripple':
     case 'iris-grid':
     default:
@@ -346,7 +351,9 @@ export function runWholeUiThemeTransition({
   customTransitionBezier,
   origin,
   accentColor,
+  syncReactCommit = false,
   onCommit,
+  onAfterCapture,
 }: WholeUiTransitionOptions): ConcreteTransitionPattern | 'none' {
   const prefersReduced =
     typeof window !== 'undefined' &&
@@ -354,7 +361,9 @@ export function runWholeUiThemeTransition({
 
   const isInstant = pattern === 'none' || motionPreset === 'reduced' || prefersReduced;
   if (isInstant) {
+    flushPendingAfterCapture();
     onCommit();
+    onAfterCapture?.();
     return 'none';
   }
 
@@ -366,7 +375,9 @@ export function runWholeUiThemeTransition({
 
   const doc = document as DocumentWithViewTransition;
   if (typeof doc.startViewTransition !== 'function') {
+    flushPendingAfterCapture();
     applyFallbackTransition(onCommit, duration, easing, false);
+    onAfterCapture?.();
     return resolvedPattern;
   }
 
@@ -379,6 +390,7 @@ export function runWholeUiThemeTransition({
       // Ignore if already completed
     }
     activeViewTransition = null;
+    flushPendingAfterCapture();
   }
 
   const vw = window.innerWidth;
@@ -386,7 +398,7 @@ export function runWholeUiThemeTransition({
   const x = Math.round(origin?.x ?? vw / 2);
   const y = Math.round(origin?.y ?? vh / 2);
   const maxRadius = Math.ceil(
-    Math.hypot(Math.max(x, vw - x), Math.max(y, vh - y)) * 1.08
+    Math.hypot(Math.max(x, vw - x), Math.max(y, vh - y)) * 1.03
   );
 
   const root = document.documentElement;
@@ -396,11 +408,18 @@ export function runWholeUiThemeTransition({
     root.style.setProperty('--vt-accent', accentColor);
   }
 
+  pendingAfterCapture = onAfterCapture ?? null;
+
   try {
     const transition = doc.startViewTransition(() => {
-      flushSync(() => {
+      if (syncReactCommit) {
+        flushSync(() => {
+          onCommit();
+        });
+      } else {
+        // Pure CSS-token commit (<1ms) — skips synchronous full-tree React re-render during frame capture
         onCommit();
-      });
+      }
     });
     activeViewTransition = transition;
 
@@ -408,7 +427,7 @@ export function runWholeUiThemeTransition({
       .then(() => {
         if (activeViewTransition !== transition) return;
 
-        const clipKeyframes = buildClipPathKeyframes(
+        const newKeyframes = buildClipPathKeyframes(
           resolvedPattern,
           x,
           y,
@@ -417,15 +436,21 @@ export function runWholeUiThemeTransition({
           maxRadius
         );
 
-        const newAnim = root.animate(clipKeyframes, {
+        const newAnim = root.animate(newKeyframes, {
           duration,
           easing,
           fill: 'both',
           pseudoElement: '::view-transition-new(root)',
         });
 
-        // Keep retiring snapshot strictly on GPU-composited opacity (no full-screen filter/scale)
-        const oldAnim = root.animate([{ opacity: 1 }, { opacity: 0.92 }], {
+        // For cross-fade, fade old out cleanly on GPU; for clip-path reveals, keep old opaque
+        // so the compositor avoids blending two full-viewport alpha layers every frame.
+        const oldKeyframes: Keyframe[] =
+          resolvedPattern === 'cross-fade'
+            ? [{ opacity: 1 }, { opacity: 0 }]
+            : [{ opacity: 1 }, { opacity: 1 }];
+
+        const oldAnim = root.animate(oldKeyframes, {
           duration,
           easing,
           fill: 'both',
@@ -445,12 +470,14 @@ export function runWholeUiThemeTransition({
           activeViewTransition = null;
           activeViewTransitionAnims = [];
           root.removeAttribute('data-vt-active');
+          flushPendingAfterCapture();
         }
       });
   } catch {
     activeViewTransition = null;
     root.removeAttribute('data-vt-active');
     applyFallbackTransition(onCommit, duration, easing, false);
+    flushPendingAfterCapture();
   }
 
   return resolvedPattern;

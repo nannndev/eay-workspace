@@ -79,7 +79,8 @@ const PREVIEW_MOODS: readonly CharacterMood[] = [
 
 function detectTerminalMode(): boolean {
   if (typeof document === 'undefined') return false;
-  return document.documentElement.dataset.interfaceMode === 'terminal';
+  const mode = document.documentElement.dataset.interfaceMode;
+  return mode === 'terminal' || mode === 'ascii';
 }
 
 function detectDarkMode(): boolean {

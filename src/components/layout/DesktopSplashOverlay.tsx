@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { GatewayHealth } from '../../types/gateway';
 import { EayLogo } from '../ui/EayLogo';
+import { EayAsciiLogo } from '../ui/EayAsciiLogo';
 
 interface DesktopSplashOverlayProps {
   health: GatewayHealth;
+  isAscii?: boolean;
 }
 
 const MIN_DISPLAY_MS = 650;
@@ -12,10 +14,13 @@ const EXIT_DURATION_MS = 320;
 
 /**
  * Seamless React splash screen that takes over from the 0ms HTML `#eay-boot-splash`,
- * showcases the animated EayLogo brand mark while the local eay-core gateway connects,
- * and fades out smoothly once ready (or after a short offline grace timeout).
+ * showcases the animated EayLogo (or ASCII art logo in ASCII mode) while the local
+ * eay-core gateway connects, and fades out smoothly once ready.
  */
-export const DesktopSplashOverlay: React.FC<DesktopSplashOverlayProps> = ({ health }) => {
+export const DesktopSplashOverlay: React.FC<DesktopSplashOverlayProps> = ({
+  health,
+  isAscii = false,
+}) => {
   const [phase, setPhase] = useState<'visible' | 'exiting' | 'gone'>('visible');
   const mountedAtRef = useRef<number>(Date.now());
   const exitingRef = useRef(false);
@@ -56,6 +61,27 @@ export const DesktopSplashOverlay: React.FC<DesktopSplashOverlayProps> = ({ heal
   if (phase === 'gone') return null;
 
   const isReady = health.status === 'ok';
+  const statusMessage = isReady
+    ? `Gateway connected${health.version ? ` · v${health.version}` : ''}`
+    : 'Starting local eay-core gateway…';
+
+  if (isAscii) {
+    return (
+      <div
+        aria-label="EAY Workspace splash screen"
+        data-ascii-splash="true"
+        className={`fixed inset-0 z-[9999] flex flex-col items-center justify-center select-none bg-[var(--bg-canvas)] font-mono rounded-none transition-opacity duration-200 ease-out ${
+          phase === 'exiting' ? 'opacity-0 pointer-events-none' : 'opacity-100'
+        }`}
+        style={{ borderRadius: 0 }}
+      >
+        <EayAsciiLogo
+          state={isReady ? 'ready' : 'loading'}
+          statusText={statusMessage}
+        />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -87,11 +113,7 @@ export const DesktopSplashOverlay: React.FC<DesktopSplashOverlayProps> = ({ heal
               isReady ? 'bg-emerald-400' : 'bg-[var(--accent)] animate-pulse'
             }`}
           />
-          <span>
-            {isReady
-              ? `Gateway connected${health.version ? ` · v${health.version}` : ''}`
-              : 'Starting local eay-core gateway…'}
-          </span>
+          <span>{statusMessage}</span>
         </div>
       </div>
     </div>

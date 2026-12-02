@@ -183,6 +183,22 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [showCanvas, setShowCanvas] = useState(false);
   const [showFiles, setShowFiles] = useState(false);
+  const [sidebarsSwapped, setSidebarsSwapped] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('eay_sidebars_swapped') === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('eay_sidebars_swapped', sidebarsSwapped ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, [sidebarsSwapped]);
+  const toggleSwapSidebars = useCallback(() => setSidebarsSwapped((v) => !v), []);
+
   const sidebarShellRef = useRef<HTMLElement | null>(null);
   const viewStageRef = useRef<HTMLDivElement | null>(null);
   const sidebarResize = useResizablePanel({
@@ -190,14 +206,14 @@ export default function App() {
     defaultSize: 264,
     min: 200,
     max: 440,
-    edge: 'right',
+    edge: sidebarsSwapped ? 'left' : 'right',
   });
   const filesResize = useResizablePanel({
     storageKey: 'files',
     defaultSize: 288,
     min: 220,
     max: 540,
-    edge: 'left',
+    edge: sidebarsSwapped ? 'right' : 'left',
   });
   const [themeModalOpen, setThemeModalOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
@@ -515,12 +531,14 @@ export default function App() {
         sidebarOpen,
         showFiles,
         showCanvas,
+        sidebarsSwapped,
         isTerminal: theme.isTerminal,
         onOpenGlobalSearch: () => setGlobalSearchOpen(true),
         onOpenCommandPalette: () => setCommandPaletteOpen(true),
         onNewChat: () => newSession(activeSession?.mode || 'vibe', { projectId: activeProjectId }),
         onToggleSidebar: () => setSidebarOpen((v) => !v),
         onToggleFiles: () => setShowFiles((v) => !v),
+        onSwapSidebars: toggleSwapSidebars,
         onToggleCanvas: () => setShowCanvas((v) => !v),
         onOpenThemeStudio: () => setThemeModalOpen(true),
         onOpenShortcutsModal: () => setShortcutsModalOpen(true),
@@ -536,99 +554,177 @@ export default function App() {
       showCanvas,
       showFiles,
       sidebarOpen,
+      sidebarsSwapped,
       theme,
+      toggleSwapSidebars,
     ]
   );
 
+  const mainSidebarSide = sidebarsSwapped ? 'right' : 'left';
+  const filesSidebarSide = sidebarsSwapped ? 'left' : 'right';
+
+  const mainSidebarNode = (
+    <>
+      {sidebarsSwapped && sidebarOpen && (
+        <ResizeHandle
+          orientation="vertical"
+          isDragging={sidebarResize.isDragging}
+          {...sidebarResize.handleProps}
+          label="Resize sidebar (double-click to reset)"
+        />
+      )}
+      <motion.aside
+        ref={sidebarShellRef}
+        key="workspace-sidebar"
+        initial={false}
+        animate={{ width: sidebarOpen ? sidebarResize.size : 56 }}
+        transition={sidebarResize.isDragging ? { duration: 0 } : sidebarTransition}
+        onAnimationStart={() => sidebarShellRef.current?.setAttribute('data-animating', 'true')}
+        onAnimationComplete={() => sidebarShellRef.current?.removeAttribute('data-animating')}
+        data-resizing={sidebarResize.isDragging ? 'true' : undefined}
+        data-sidebar-side={mainSidebarSide}
+        className={`workspace-sidebar-shell shrink-0 overflow-hidden bg-[var(--bg-surface)] ${
+          sidebarsSwapped
+            ? 'border-l border-[var(--border-subtle)]'
+            : 'border-r border-[var(--border-subtle)]'
+        }`}
+      >
+        <div className="h-full w-full min-w-0">
+          <AppSidebar
+            navSection={navSection}
+            onNavigate={setNavSection}
+            collapsed={!sidebarOpen}
+            onCollapse={() => setSidebarOpen(false)}
+            onExpand={() => setSidebarOpen(true)}
+            side={mainSidebarSide}
+            onSwapSidebars={toggleSwapSidebars}
+            isTerminal={theme.isTerminal}
+            isAscii={theme.isAscii}
+            themeName={theme.activeTheme.name}
+            health={gw.health}
+            approvalsCount={approvals.length}
+            approvals={approvals}
+            liveEvents={gw.liveEvents}
+            subagentTree={subagentTree}
+            activeRunsBySession={chatStream.activeRunsBySession}
+            projects={projects}
+            activeProjectId={activeProjectId}
+            sessions={ws.sessions}
+            activeSessionId={activeSession.id}
+            gatewaySessions={gatewaySessions}
+            onSelectProject={selectProject}
+            onOpenProjectTasks={(projectId) => {
+              setActiveProjectId(projectId);
+              navigate(`/tasks/${projectId}`, { flushSync: true });
+            }}
+            activeProjectTasksId={
+              tasksRouteMatch?.params.projectId ||
+              (location.pathname.endsWith('/tasks') && projectRouteMatch?.params.projectId
+                ? projectRouteMatch.params.projectId
+                : null)
+            }
+            onSelectSession={(projectId, sessionId) => {
+              setActiveProjectId(projectId);
+              selectSession(sessionId);
+            }}
+            onNewSession={(projectId) => {
+              setActiveProjectId(projectId);
+              setProjectChangesCount(0);
+              newSession(undefined, { projectId });
+            }}
+            onForkSession={(sessionId) => {
+              const branchId = ws.forkSession(sessionId);
+              if (branchId) openSession(branchId);
+            }}
+            onRenameSession={ws.renameSession}
+            onDeleteSession={(id) => {
+              const next = ws.deleteSession(id, activeProjectId);
+              if (next) navigate(`/workspace/${next}`, { replace: true });
+            }}
+            onOpenGatewaySession={openGatewaySession}
+            onRenameGatewaySession={async (id, title) => {
+              await renameGatewaySession(config, id, title).catch(() => {});
+              queryClient.invalidateQueries({ queryKey: gwKey(config, 'gatewaySessions') });
+            }}
+            onDeleteGatewaySession={async (id) => {
+              await deleteGatewaySession(config, id).catch(() => {});
+              queryClient.invalidateQueries({ queryKey: gwKey(config, 'gatewaySessions') });
+            }}
+            onOpenProjectModal={openProjectModal}
+            onOpenThemeStudio={() => setThemeModalOpen(true)}
+            onToggleTerminalMode={theme.toggleTerminalMode}
+            onToggleAsciiMode={theme.toggleAsciiMode}
+            updater={updater}
+          />
+        </div>
+      </motion.aside>
+      {!sidebarsSwapped && sidebarOpen && (
+        <ResizeHandle
+          orientation="vertical"
+          isDragging={sidebarResize.isDragging}
+          {...sidebarResize.handleProps}
+          label="Resize sidebar (double-click to reset)"
+        />
+      )}
+    </>
+  );
+
+  const filesExplorerNode = showFiles ? (
+    <>
+      {!sidebarsSwapped && (
+        <ResizeHandle
+          orientation="vertical"
+          isDragging={filesResize.isDragging}
+          {...filesResize.handleProps}
+          label="Resize files explorer (double-click to reset)"
+        />
+      )}
+      <aside
+        style={{ width: filesResize.size }}
+        data-resizing={filesResize.isDragging ? 'true' : undefined}
+        data-files-side={filesSidebarSide}
+        className={`workspace-files-aside shrink-0 bg-[var(--bg-surface)] p-2.5 flex flex-col min-h-0 ${
+          sidebarsSwapped
+            ? 'border-r border-[var(--border-subtle)]'
+            : 'border-l border-[var(--border-subtle)]'
+        }`}
+      >
+        <Suspense
+          fallback={
+            <div className="p-3 text-xs font-mono text-[var(--text-muted)]">
+              Loading explorer…
+            </div>
+          }
+        >
+          <ProjectFilesTree
+            controller={workspaceFiles}
+            onSendToChat={sendFileToChat}
+            onOpenProjectModal={() => openProjectModal(null)}
+            side={filesSidebarSide}
+            onSwapSidebars={toggleSwapSidebars}
+          />
+        </Suspense>
+      </aside>
+      {sidebarsSwapped && (
+        <ResizeHandle
+          orientation="vertical"
+          isDragging={filesResize.isDragging}
+          {...filesResize.handleProps}
+          label="Resize files explorer (double-click to reset)"
+        />
+      )}
+    </>
+  ) : null;
+
   return (
-    <ToastProvider>
+    <ToastProvider
+      preferences={theme.appearance.toast}
+      interfaceMode={theme.appearance.interfaceMode}
+    >
       <SafeDndProvider>
         <ContextMenuProvider getDefaultPayload={getDefaultContextMenuPayload}>
         <div className="workspace-app-shell h-screen w-screen flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-          <motion.aside
-            ref={sidebarShellRef}
-            key="workspace-sidebar"
-            initial={false}
-            animate={{ width: sidebarOpen ? sidebarResize.size : 56 }}
-            transition={sidebarResize.isDragging ? { duration: 0 } : sidebarTransition}
-            onAnimationStart={() => sidebarShellRef.current?.setAttribute('data-animating', 'true')}
-            onAnimationComplete={() => sidebarShellRef.current?.removeAttribute('data-animating')}
-            data-resizing={sidebarResize.isDragging ? 'true' : undefined}
-            className="workspace-sidebar-shell shrink-0 overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]"
-          >
-            <div className="h-full w-full min-w-0">
-              <AppSidebar
-                navSection={navSection}
-                onNavigate={setNavSection}
-                collapsed={!sidebarOpen}
-                onCollapse={() => setSidebarOpen(false)}
-                onExpand={() => setSidebarOpen(true)}
-                isTerminal={theme.isTerminal}
-                themeName={theme.activeTheme.name}
-                health={gw.health}
-                approvalsCount={approvals.length}
-                approvals={approvals}
-                liveEvents={gw.liveEvents}
-                subagentTree={subagentTree}
-                activeRunsBySession={chatStream.activeRunsBySession}
-                projects={projects}
-                activeProjectId={activeProjectId}
-                sessions={ws.sessions}
-                activeSessionId={activeSession.id}
-                gatewaySessions={gatewaySessions}
-                onSelectProject={selectProject}
-                onOpenProjectTasks={(projectId) => {
-                  setActiveProjectId(projectId);
-                  navigate(`/tasks/${projectId}`, { flushSync: true });
-                }}
-                activeProjectTasksId={
-                  tasksRouteMatch?.params.projectId ||
-                  (location.pathname.endsWith('/tasks') && projectRouteMatch?.params.projectId
-                    ? projectRouteMatch.params.projectId
-                    : null)
-                }
-                onSelectSession={(projectId, sessionId) => {
-                  setActiveProjectId(projectId);
-                  selectSession(sessionId);
-                }}
-                onNewSession={(projectId) => {
-                  setActiveProjectId(projectId);
-                  setProjectChangesCount(0);
-                  newSession(undefined, { projectId });
-                }}
-                onForkSession={(sessionId) => {
-                  const branchId = ws.forkSession(sessionId);
-                  if (branchId) openSession(branchId);
-                }}
-                onRenameSession={ws.renameSession}
-                onDeleteSession={(id) => {
-                  const next = ws.deleteSession(id, activeProjectId);
-                  if (next) navigate(`/workspace/${next}`, { replace: true });
-                }}
-                onOpenGatewaySession={openGatewaySession}
-                onRenameGatewaySession={async (id, title) => {
-                  await renameGatewaySession(config, id, title).catch(() => { });
-                  queryClient.invalidateQueries({ queryKey: gwKey(config, 'gatewaySessions') });
-                }}
-                onDeleteGatewaySession={async (id) => {
-                  await deleteGatewaySession(config, id).catch(() => { });
-                  queryClient.invalidateQueries({ queryKey: gwKey(config, 'gatewaySessions') });
-                }}
-                onOpenProjectModal={openProjectModal}
-                onOpenThemeStudio={() => setThemeModalOpen(true)}
-                onToggleTerminalMode={theme.toggleTerminalMode}
-                updater={updater}
-              />
-            </div>
-          </motion.aside>
-          {sidebarOpen && (
-            <ResizeHandle
-              orientation="vertical"
-              isDragging={sidebarResize.isDragging}
-              {...sidebarResize.handleProps}
-              label="Resize sidebar (double-click to reset)"
-            />
-          )}
+          {!sidebarsSwapped && mainSidebarNode}
 
           <div
             data-layout-resizing={
@@ -641,6 +737,7 @@ export default function App() {
               sidebarOpen={sidebarOpen}
               onOpenSidebar={() => setSidebarOpen(true)}
               isTerminal={theme.isTerminal}
+              isAscii={theme.isAscii}
               projectName={activeProject?.name}
               onOpenProjectPage={activeProject ? () => openProjectPage(activeProject.id) : undefined}
               sessionTitle={activeSession.title}
@@ -659,10 +756,12 @@ export default function App() {
               appearance={appearance}
               onSelectTheme={theme.selectTheme}
               onToggleTerminalMode={theme.toggleTerminalMode}
+              onToggleAsciiMode={theme.toggleAsciiMode}
               onSelectTransitionPattern={(pattern) => theme.updateAppearance({ themeTransition: pattern })}
             />
 
             <div className="flex-1 flex min-h-0">
+              {sidebarsSwapped && filesExplorerNode}
               <AnimatePresence mode="wait">
                 <motion.div
                   ref={viewStageRef}
@@ -831,40 +930,13 @@ export default function App() {
                   </Routes>
                 </motion.div>
               </AnimatePresence>
-              {showFiles && (
-                <>
-                  <ResizeHandle
-                    orientation="vertical"
-                    isDragging={filesResize.isDragging}
-                    {...filesResize.handleProps}
-                    label="Resize files explorer (double-click to reset)"
-                  />
-                  <aside
-                    style={{ width: filesResize.size }}
-                    data-resizing={filesResize.isDragging ? 'true' : undefined}
-                    className="workspace-files-aside shrink-0 border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 flex flex-col min-h-0"
-                  >
-                    <Suspense
-                      fallback={
-                        <div className="p-3 text-xs font-mono text-[var(--text-muted)]">
-                          Loading explorer…
-                        </div>
-                      }
-                    >
-                      <ProjectFilesTree
-                        controller={workspaceFiles}
-                        onSendToChat={sendFileToChat}
-                        onOpenProjectModal={() => openProjectModal(null)}
-                      />
-                    </Suspense>
-                  </aside>
-                </>
-              )}
+              {!sidebarsSwapped && filesExplorerNode}
             </div>
             <ProviderQuotaFooterBar
               onOpenGatewayProviders={() => navigate('/gateway/providers')}
             />
           </div>
+          {sidebarsSwapped && mainSidebarNode}
 
           {themeModalOpen && (
             <Suspense fallback={null}>
@@ -1015,7 +1087,7 @@ export default function App() {
           />
 
           <DesktopUpdateBanner updater={updater} />
-          <DesktopSplashOverlay health={gw.health} />
+          <DesktopSplashOverlay health={gw.health} isAscii={theme.isAscii} />
         </div>
       </ContextMenuProvider>
       </SafeDndProvider>

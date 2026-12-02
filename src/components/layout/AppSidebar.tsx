@@ -2,7 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   Activity,
+  ArrowLeftRight,
   Bot,
+  ChevronDown,
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Database,
   FolderPlus,
   GitBranch,
@@ -11,6 +16,7 @@ import {
   MessageSquare,
   Palette,
   PanelLeftClose,
+  PanelRightClose,
   Plug,
   Search,
   Server,
@@ -48,7 +54,10 @@ interface AppSidebarProps {
   collapsed?: boolean;
   onCollapse: () => void;
   onExpand?: () => void;
+  side?: 'left' | 'right';
+  onSwapSidebars?: () => void;
   isTerminal: boolean;
+  isAscii?: boolean;
   themeName: string;
   health: GatewayHealth;
   approvalsCount: number;
@@ -75,18 +84,21 @@ interface AppSidebarProps {
   onOpenProjectModal: (project: GatewayProject | null) => void;
   onOpenThemeStudio: () => void;
   onToggleTerminalMode: (origin: { x: number; y: number }) => void;
+  onToggleAsciiMode?: (origin: { x: number; y: number }) => void;
   updater?: DesktopUpdaterState;
 }
 
+const NAV_COLLAPSED_KEY = 'eay_sidebar_nav_collapsed';
+
 const NAV_ITEMS = [
-  { id: 'workspace', label: 'Workspace', icon: MessageSquare, iconColor: 'var(--icon-workspace)' },
-  { id: 'tasks', label: 'Tasks', icon: KanbanSquare, iconColor: 'var(--accent-secondary)' },
-  { id: 'agents', label: 'Agents & Teams', icon: Bot, iconColor: 'var(--icon-agents)' },
-  { id: 'activity', label: 'Agent Tree', icon: Activity, iconColor: 'var(--icon-tree)' },
-  { id: 'skills', label: 'Skills', icon: Sparkles, iconColor: 'var(--accent)' },
-  { id: 'mcp', label: 'MCP', icon: Plug, iconColor: 'var(--icon-gateway)' },
-  { id: 'github', label: 'GitHub', icon: GitBranch, iconColor: 'var(--accent)' },
-  { id: 'gateway', label: 'Gateway & Routing', icon: Server, iconColor: 'var(--icon-gateway)' },
+  { id: 'workspace', label: 'Workspace', code: 'WRK', icon: MessageSquare, iconColor: 'var(--icon-workspace)' },
+  { id: 'tasks', label: 'Tasks', code: 'TSK', icon: KanbanSquare, iconColor: 'var(--accent-secondary)' },
+  { id: 'agents', label: 'Agents & Teams', code: 'AGT', icon: Bot, iconColor: 'var(--icon-agents)' },
+  { id: 'activity', label: 'Agent Tree', code: 'TRE', icon: Activity, iconColor: 'var(--icon-tree)' },
+  { id: 'skills', label: 'Skills', code: 'SKL', icon: Sparkles, iconColor: 'var(--accent)' },
+  { id: 'mcp', label: 'MCP', code: 'MCP', icon: Plug, iconColor: 'var(--icon-gateway)' },
+  { id: 'github', label: 'GitHub', code: 'GIT', icon: GitBranch, iconColor: 'var(--accent)' },
+  { id: 'gateway', label: 'Gateway & Routing', code: 'GWY', icon: Server, iconColor: 'var(--icon-gateway)' },
 ] as const;
 
 export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
@@ -113,10 +125,25 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
   const [hiddenProjectIds, setHiddenProjectIds] = useState<string[]>(() =>
     loadStringArray(HIDDEN_PROJECTS_KEY)
   );
+  const [navCollapsed, setNavCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(NAV_COLLAPSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [draggingProjectId, setDraggingProjectId] = useState<string | null>(null);
   const [dragOverProjectId, setDragOverProjectId] = useState<string | null>(null);
   const [brandReplay, setBrandReplay] = useState(0);
   const [aboutOpen, setAboutOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(NAV_COLLAPSED_KEY, navCollapsed ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, [navCollapsed]);
 
   useEffect(() => {
     try {
@@ -232,6 +259,65 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
     },
   ];
 
+  const visibleGroupKeys = useMemo(() => {
+    const keys: string[] = [];
+    for (const group of groups) {
+      if (filterMode === 'hidden') {
+        if (!group.isHidden) continue;
+      } else if (group.isHidden) {
+        continue;
+      }
+
+      const projectMatchesQuery = !q || group.name.toLowerCase().includes(q);
+      const allLocalRows = props.sessions.filter((x) => (x.projectId ?? null) === group.id);
+      const allGwRows = props.gatewaySessions.filter((x) => (x.project ?? null) === group.id);
+
+      let localRows = allLocalRows.filter(
+        (s) =>
+          projectMatchesQuery ||
+          s.title.toLowerCase().includes(q) ||
+          s.model.toLowerCase().includes(q)
+      );
+      const gwRows = allGwRows.filter(
+        (s) =>
+          projectMatchesQuery ||
+          [s.session, s.id, s.owner, s.title].some((v) =>
+            (v || '').toLowerCase().includes(q)
+          )
+      );
+
+      if (filterMode === 'active') {
+        localRows = localRows.filter((s) => {
+          const st = sessionStatusMap.get(s.id);
+          return st?.kind === 'running' || st?.kind === 'approval';
+        });
+        if (source === 'local' && localRows.length === 0) continue;
+      }
+
+      const count = source === 'local' ? localRows.length : gwRows.length;
+      if (q && !projectMatchesQuery && count === 0) continue;
+      if (group.id === null && count === 0) continue;
+
+      keys.push(group.id ?? '');
+    }
+    return keys;
+  }, [groups, filterMode, q, props.sessions, props.gatewaySessions, sessionStatusMap, source]);
+
+  const allProjectsCollapsed =
+    visibleGroupKeys.length > 0 && visibleGroupKeys.every((k) => collapsed[k] === true);
+
+  const toggleCollapseAllProjects = () => {
+    if (visibleGroupKeys.length === 0) return;
+    const nextCollapsed = !allProjectsCollapsed;
+    setCollapsed((prev) => {
+      const next = { ...prev };
+      for (const k of visibleGroupKeys) {
+        next[k] = nextCollapsed;
+      }
+      return next;
+    });
+  };
+
   const brandState: EayLogoState = useMemo(() => {
     let hasApproval = props.approvalsCount > 0;
     let hasRunning = Object.keys(props.activeRunsBySession || {}).length > 0;
@@ -251,6 +337,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
         navSection={navSection}
         onNavigate={props.onNavigate}
         onExpand={props.onExpand}
+        side={props.side}
+        onSwapSidebars={props.onSwapSidebars}
         isTerminal={props.isTerminal}
         themeName={props.themeName}
         health={health}
@@ -300,51 +388,185 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
             {props.isTerminal ? 'eay@workspace' : 'eay workspace'}
           </span>
         </button>
-        <button
-          type="button"
-          onClick={props.onCollapse}
-          title="Collapse sidebar (Cmd+B)"
-          className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
-        >
-          <PanelLeftClose className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-0.5 shrink-0">
+          {props.onSwapSidebars && (
+            <button
+              type="button"
+              onClick={props.onSwapSidebars}
+              title={
+                props.side === 'right'
+                  ? 'Swap sidebars (move main sidebar to left & files to right)'
+                  : 'Swap sidebars (move main sidebar to right & files to left)'
+              }
+              aria-label={
+                props.side === 'right'
+                  ? 'Move main sidebar to left'
+                  : 'Move main sidebar to right'
+              }
+              className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={props.onCollapse}
+            title="Collapse sidebar (Cmd+B)"
+            aria-label="Collapse sidebar"
+            className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+          >
+            {props.side === 'right' ? (
+              <PanelRightClose className="w-4 h-4" />
+            ) : (
+              <PanelLeftClose className="w-4 h-4" />
+            )}
+          </button>
+        </div>
       </div>
 
-      {/* Primary navigation */}
-      <nav className="p-2.5 space-y-0.5 border-b border-[var(--border-subtle)]">
-        {NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const isActive = navSection === item.id;
-          const label =
-            item.id === 'activity' && props.approvalsCount > 0
-              ? `${item.label} (${props.approvalsCount})`
-              : item.label;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => props.onNavigate(item.id)}
-              className={`relative w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium rounded-[var(--radius-sm)] transition-colors whitespace-nowrap ${
-                isActive
-                  ? 'text-[var(--text-primary)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-              }`}
-            >
-              {isActive && (
-                <motion.span
-                  layoutId="sidebar-nav-active"
-                  transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                  className="absolute inset-0 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)]"
-                />
-              )}
-              <Icon
-                className="relative z-10 w-4 h-4 shrink-0 transition-transform duration-150"
-                style={{ color: item.iconColor }}
-              />
-              <span className="relative z-10 truncate">{label}</span>
-            </button>
-          );
-        })}
+      {/* Collapsible primary navigation */}
+      <nav
+        aria-label="Primary navigation"
+        className="px-2.5 py-2 border-b border-[var(--border-subtle)] shrink-0"
+      >
+        <button
+          type="button"
+          onClick={() => setNavCollapsed((v) => !v)}
+          aria-expanded={!navCollapsed}
+          aria-label={navCollapsed ? 'Expand navigation' : 'Collapse navigation'}
+          title={navCollapsed ? 'Expand navigation menu' : 'Collapse navigation to compact icon bar'}
+          className="w-full flex items-center justify-between gap-2 px-1 py-1 mb-1 rounded-[var(--radius-sm)] text-left text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/60 transition-colors cursor-pointer"
+        >
+          <span className="inline-flex items-center gap-1.5 min-w-0">
+            {navCollapsed ? (
+              <ChevronRight className="w-3 h-3 shrink-0" />
+            ) : (
+              <ChevronDown className="w-3 h-3 shrink-0" />
+            )}
+            <span className="text-[10px] font-semibold uppercase tracking-[0.08em]">
+              {props.isAscii ? '+-- NAVIGATION --+' : 'Navigation'}
+            </span>
+            {navCollapsed && (
+              <span className="text-[11px] font-medium normal-case tracking-normal text-[var(--text-secondary)] truncate">
+                · {NAV_ITEMS.find((i) => i.id === navSection)?.label || 'Workspace'}
+              </span>
+            )}
+          </span>
+          {navCollapsed && props.approvalsCount > 0 && (
+            <span className="text-[10px] font-mono tabular-nums text-[var(--status-warn)] shrink-0">
+              {props.approvalsCount}
+            </span>
+          )}
+        </button>
+
+        {navCollapsed ? (
+          <div
+            className="grid grid-cols-8 gap-0.5 pt-0.5"
+            data-nav-mode="compact"
+          >
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive = navSection === item.id;
+              const hasApprovals = item.id === 'activity' && props.approvalsCount > 0;
+              const label = hasApprovals
+                ? `${item.label} (${props.approvalsCount})`
+                : item.label;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => props.onNavigate(item.id)}
+                  title={label}
+                  aria-label={label}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`relative h-7 flex items-center justify-center rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
+                    isActive
+                      ? props.isAscii
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] border border-[var(--accent)]'
+                        : 'bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)]'
+                      : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                  }`}
+                >
+                  {props.isAscii ? (
+                    <span
+                      aria-hidden="true"
+                      className="font-mono text-[9.5px] font-bold leading-none"
+                    >
+                      {item.code.slice(0, 2)}
+                    </span>
+                  ) : (
+                    <Icon
+                      className="w-3.5 h-3.5 shrink-0"
+                      style={{ color: item.iconColor }}
+                    />
+                  )}
+                  {hasApprovals && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-amber-500"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="space-y-0.5" data-nav-mode="expanded">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive = navSection === item.id;
+              const label =
+                item.id === 'activity' && props.approvalsCount > 0
+                  ? `${item.label} (${props.approvalsCount})`
+                  : item.label;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => props.onNavigate(item.id)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`relative w-full flex items-center gap-2.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] transition-colors whitespace-nowrap cursor-pointer ${
+                    isActive
+                      ? props.isAscii
+                        ? 'text-[var(--accent-fg)] font-semibold'
+                        : 'text-[var(--text-primary)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="sidebar-nav-active"
+                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                      className={
+                        props.isAscii
+                          ? 'absolute inset-0 bg-[var(--accent)] border border-[var(--accent)]'
+                          : 'absolute inset-0 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)]'
+                      }
+                    />
+                  )}
+                  {props.isAscii ? (
+                    <span
+                      aria-hidden="true"
+                      className="relative z-10 font-mono text-[11px] tracking-wider shrink-0 inline-flex items-center gap-1.5"
+                      style={{
+                        color: isActive ? 'var(--accent-fg)' : 'var(--text-muted)',
+                      }}
+                    >
+                      <span className="w-2 inline-block">{isActive ? '>' : ''}</span>
+                      <span>{item.code}</span>
+                    </span>
+                  ) : (
+                    <Icon
+                      className="relative z-10 w-4 h-4 shrink-0 transition-transform duration-150"
+                      style={{ color: item.iconColor }}
+                    />
+                  )}
+                  <span className="relative z-10 truncate">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </nav>
 
       {/* Projects → sessions */}
@@ -352,7 +574,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
         {/* Section header: cleanly aligned title + source toggle + add folder button */}
         <div className="flex items-center justify-between gap-2 px-1 mb-2.5">
           <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
-            Projects
+            {props.isAscii ? '+-- PROJECTS --+' : 'Projects'}
           </span>
           <div className="flex items-center gap-1">
             <button
@@ -367,6 +589,21 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
             >
               <Database className="w-3 h-3 shrink-0" style={{ color: 'var(--icon-db)' }} />
               <span>{source}</span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleCollapseAllProjects}
+              disabled={visibleGroupKeys.length === 0}
+              title={allProjectsCollapsed ? 'Expand all projects' : 'Collapse all projects'}
+              aria-label={allProjectsCollapsed ? 'Expand all projects' : 'Collapse all projects'}
+              aria-pressed={allProjectsCollapsed}
+              className="p-1 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            >
+              {allProjectsCollapsed ? (
+                <ChevronsUpDown className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronsDownUp className="w-3.5 h-3.5" />
+              )}
             </button>
             <button
               type="button"
@@ -627,6 +864,22 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
           >
             <Palette className="w-3.5 h-3.5" style={{ color: 'var(--icon-palette)' }} />
           </button>
+
+          {props.onToggleAsciiMode && (
+            <button
+              type="button"
+              onClick={(e) => props.onToggleAsciiMode?.({ x: e.clientX, y: e.clientY })}
+              title={`Fully ASCII Mode: ${props.isAscii ? 'On (100%)' : 'Off'}`}
+              aria-label="Toggle Fully ASCII Mode"
+              className={`px-1.5 py-1 rounded-[var(--radius-sm)] font-mono text-[10.5px] font-bold leading-none transition-colors cursor-pointer ${
+                props.isAscii
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+              }`}
+            >
+              [#]
+            </button>
+          )}
 
           <button
             type="button"

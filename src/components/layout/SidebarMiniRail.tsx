@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  ArrowLeftRight,
   Code2,
   Compass,
   Database,
@@ -10,6 +11,7 @@ import {
   MessageSquare,
   Palette,
   PanelLeftOpen,
+  PanelRightOpen,
   PenLine,
   Plus,
   Search,
@@ -55,6 +57,8 @@ interface SidebarMiniRailProps {
   navSection: NavSection;
   onNavigate: (section: NavSection) => void;
   onExpand?: () => void;
+  side?: 'left' | 'right';
+  onSwapSidebars?: () => void;
   isTerminal: boolean;
   themeName: string;
   health: GatewayHealth;
@@ -99,6 +103,8 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
   navSection,
   onNavigate,
   onExpand,
+  side = 'left',
+  onSwapSidebars,
   isTerminal,
   themeName,
   health,
@@ -257,13 +263,17 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
                 ref={flyoutRef}
                 onMouseEnter={cancelClose}
                 onMouseLeave={scheduleClose}
-                style={{ top: flyout.top, left: 54 }}
-                className="fixed z-50 pl-2"
+                style={
+                  side === 'right'
+                    ? { top: flyout.top, right: 54 }
+                    : { top: flyout.top, left: 54 }
+                }
+                className={`fixed z-50 ${side === 'right' ? 'pr-2' : 'pl-2'}`}
               >
                 <motion.div
-                  initial={{ opacity: 0, x: -6, scale: 0.98 }}
+                  initial={{ opacity: 0, x: side === 'right' ? 6 : -6, scale: 0.98 }}
                   animate={{ opacity: 1, x: 0, scale: 1 }}
-                  exit={{ opacity: 0, x: -6, scale: 0.98 }}
+                  exit={{ opacity: 0, x: side === 'right' ? 6 : -6, scale: 0.98 }}
                   transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
                   role="dialog"
                   aria-label={
@@ -582,7 +592,11 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
               interactive={false}
             />
           </span>
-          <PanelLeftOpen className="w-4 h-4 text-[var(--text-primary)] absolute opacity-0 transition-opacity duration-150 group-hover:opacity-100" />
+          {side === 'right' ? (
+            <PanelRightOpen className="w-4 h-4 text-[var(--text-primary)] absolute opacity-0 transition-opacity duration-150 group-hover:opacity-100" />
+          ) : (
+            <PanelLeftOpen className="w-4 h-4 text-[var(--text-primary)] absolute opacity-0 transition-opacity duration-150 group-hover:opacity-100" />
+          )}
         </button>
       </div>
 
@@ -730,6 +744,23 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
 
       {/* Footer quick utility icons */}
       <div className="mt-auto w-full py-2 border-t border-[var(--border-subtle)] flex flex-col items-center gap-1 shrink-0">
+        {onSwapSidebars && (
+          <button
+            type="button"
+            onClick={onSwapSidebars}
+            aria-label={
+              side === 'right' ? 'Move main sidebar to left' : 'Move main sidebar to right'
+            }
+            title={
+              side === 'right'
+                ? 'Swap sidebars (main left · files right)'
+                : 'Swap sidebars (files left · main right)'
+            }
+            className="w-9 h-9 flex items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+          >
+            <ArrowLeftRight className="w-4 h-4" />
+          </button>
+        )}
         <button
           type="button"
           onClick={onOpenThemeStudio}

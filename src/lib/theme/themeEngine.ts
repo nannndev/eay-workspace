@@ -189,11 +189,15 @@ export function applyThemeToDocument(
   const [sr, sg, sb] = hexToRgb(secondary);
   const [tr, tg, tb] = hexToRgb(tertiary);
   const isTerminal = appearance.interfaceMode === 'terminal';
+  const isAscii = appearance.interfaceMode === 'ascii';
+  const isMonospaceChrome = isTerminal || isAscii;
   const isGlass = Boolean(
-    !isTerminal && (theme.glass || theme.category === 'liquid-glass')
+    !isMonospaceChrome && (theme.glass || theme.category === 'liquid-glass')
   );
-  const isColorful = Boolean(theme.colorful || hasSecondary);
-  const rad = isGlass
+  const isColorful = Boolean(!isAscii && (theme.colorful || hasSecondary));
+  const rad = isAscii
+    ? { base: '0px', sm: '0px', lg: '0px' }
+    : isGlass
     ? { base: '14px', sm: '10px', lg: '20px' }
     : getRadiusPx(theme.radius, isTerminal);
 
@@ -205,10 +209,29 @@ export function applyThemeToDocument(
   root.dataset.density = theme.density;
   root.dataset.interfaceMode = appearance.interfaceMode;
   root.dataset.surfacePattern = appearance.surfacePattern;
+  const crtIntensity =
+    typeof appearance.crtScanlineIntensity === 'number' &&
+    Number.isFinite(appearance.crtScanlineIntensity)
+      ? Math.max(0, Math.min(100, Math.round(appearance.crtScanlineIntensity)))
+      : DEFAULT_APPEARANCE.crtScanlineIntensity;
+  const isCrtOn = Boolean(appearance.terminalScanlines && crtIntensity > 0);
+  const crtNorm = crtIntensity / 100;
+
   root.dataset.motion = appearance.motionPreset;
-  root.dataset.terminalScanlines = appearance.terminalScanlines ? 'on' : 'off';
+  root.dataset.terminalScanlines = isCrtOn ? 'on' : 'off';
+  root.dataset.crtVignette = isCrtOn && appearance.crtVignette !== false ? 'on' : 'off';
   root.dataset.privacyEmails = appearance.privacyEmails ? 'on' : 'off';
   root.dataset.privacyNames = appearance.privacyNames ? 'on' : 'off';
+
+  root.style.setProperty('--crt-scanline-opacity', (crtNorm * 0.85).toFixed(3));
+  root.style.setProperty(
+    '--crt-scanline-alpha',
+    (theme.isDark ? 0.14 + crtNorm * 0.34 : 0.05 + crtNorm * 0.16).toFixed(3)
+  );
+  root.style.setProperty(
+    '--crt-vignette-opacity',
+    (theme.isDark ? 0.12 + crtNorm * 0.32 : 0.04 + crtNorm * 0.14).toFixed(3)
+  );
 
   const fontSizeMap = { sm: '14.5px', md: '16px', lg: '17px' };
   root.style.fontSize = fontSizeMap[appearance.fontScale] || '16px';
@@ -403,12 +426,34 @@ export function applyThemeToDocument(
     : '-apple-system, BlinkMacSystemFont, sans-serif';
 
   const monoStack = `${resolvedMonoFont}, ui-monospace, SFMono-Regular, monospace`;
-  const uiStack = isTerminal
+  const uiStack = isMonospaceChrome
     ? monoStack
     : `${sanitizeFontName(resolvedUIFontName) || `"${theme.fontUI}"`}, ${uiFallback}`;
 
   root.style.setProperty('--font-ui', uiStack);
   root.style.setProperty('--font-mono', monoStack);
+}
+
+export function saveBootPalette(theme: WorkspaceTheme): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const p = theme.palette;
+    localStorage.setItem(
+      'eay_workspace_boot_palette_v1',
+      JSON.stringify({
+        bg: p.bgCanvas,
+        surface: p.bgSurface,
+        borderSubtle: p.borderSubtle,
+        border: p.borderStrong,
+        text: p.textPrimary,
+        muted: p.textMuted,
+        accent: p.accent,
+        dark: theme.isDark,
+      })
+    );
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
 }
 
 export function loadCustomThemes(): WorkspaceTheme[] {
@@ -437,16 +482,68 @@ export function saveActiveThemeId(themeId: string): void {
 const APPEARANCE_KEY = 'eay_workspace_appearance_v2';
 const LEGACY_APPEARANCE_KEY = 'eay_workspace_appearance_v1';
 
+const VALID_TOAST_POSITIONS = new Set([
+  'top-left',
+  'top-center',
+  'top-right',
+  'bottom-left',
+  'bottom-center',
+  'bottom-right',
+]);
+const VALID_TOAST_SURFACES = new Set(['glass', 'solid', 'minimal']);
+const VALID_TOAST_ANIMATIONS = new Set(['slide-ease', 'spring-drop', 'scale-fade']);
+
+function normalizeToastPreferences(
+  raw?: Partial<AppearancePreferences['toast']>
+): AppearancePreferences['toast'] {
+  const base = DEFAULT_APPEARANCE.toast;
+  if (!raw || typeof raw !== 'object') return { ...base };
+  const blur =
+    typeof raw.blurPx === 'number' && Number.isFinite(raw.blurPx)
+      ? Math.max(0, Math.min(24, Math.round(raw.blurPx)))
+      : base.blurPx;
+  const duration =
+    typeof raw.durationMs === 'number' && Number.isFinite(raw.durationMs)
+      ? Math.max(1500, Math.min(9000, Math.round(raw.durationMs)))
+      : base.durationMs;
+  return {
+    position:
+      raw.position && VALID_TOAST_POSITIONS.has(raw.position)
+        ? raw.position
+        : base.position,
+    surface:
+      raw.surface && VALID_TOAST_SURFACES.has(raw.surface) ? raw.surface : base.surface,
+    animation:
+      raw.animation && VALID_TOAST_ANIMATIONS.has(raw.animation)
+        ? raw.animation
+        : base.animation,
+    blurPx: blur,
+    durationMs: duration,
+    showProgressBar:
+      typeof raw.showProgressBar === 'boolean'
+        ? raw.showProgressBar
+        : base.showProgressBar,
+  };
+}
+
 function normalizeAppearance(raw: Partial<AppearancePreferences>): AppearancePreferences {
   const validCurve = TRANSITION_CURVE_PRESETS.some((p) => p.id === raw.transitionCurve)
     ? (raw.transitionCurve as ThemeTransitionCurvePreset)
     : DEFAULT_APPEARANCE.transitionCurve;
+  const crtIntensity =
+    typeof raw.crtScanlineIntensity === 'number' && Number.isFinite(raw.crtScanlineIntensity)
+      ? Math.max(0, Math.min(100, Math.round(raw.crtScanlineIntensity)))
+      : DEFAULT_APPEARANCE.crtScanlineIntensity;
+
   return {
     ...DEFAULT_APPEARANCE,
     ...raw,
     transitionDurationMs: clampTransitionDuration(raw.transitionDurationMs),
     transitionCurve: validCurve,
     customTransitionBezier: sanitizeBezierTuple(raw.customTransitionBezier),
+    crtScanlineIntensity: crtIntensity,
+    crtVignette:
+      typeof raw.crtVignette === 'boolean' ? raw.crtVignette : DEFAULT_APPEARANCE.crtVignette,
     agentSoundOn:
       typeof raw.agentSoundOn === 'boolean'
         ? raw.agentSoundOn
@@ -455,6 +552,7 @@ function normalizeAppearance(raw: Partial<AppearancePreferences>): AppearancePre
       raw.agentSoundStyle === 'click' || raw.agentSoundStyle === 'ping'
         ? raw.agentSoundStyle
         : DEFAULT_APPEARANCE.agentSoundStyle,
+    toast: normalizeToastPreferences(raw.toast),
   };
 }
 

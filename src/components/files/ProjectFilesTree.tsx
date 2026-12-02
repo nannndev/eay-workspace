@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeftRight,
   FilePlus,
   Folder,
   FolderPlus,
@@ -42,6 +43,8 @@ interface Props {
   controller: ProjectWorkspaceFilesController;
   onSendToChat?: (payload: { prompt: string; title?: string }) => void;
   onOpenProjectModal?: () => void;
+  side?: 'left' | 'right';
+  onSwapSidebars?: () => void;
 }
 
 /** IDE-grade Project Explorer & Changes sidebar synced directly with Workspace file tabs. */
@@ -49,6 +52,8 @@ export const ProjectFilesTree: React.FC<Props> = ({
   controller,
   onSendToChat,
   onOpenProjectModal,
+  side = 'right',
+  onSwapSidebars,
 }) => {
   const [sidebarTab, setSidebarTab] = useState<'files' | 'search' | 'changes'>('files');
   const [filterQuery, setFilterQuery] = useState('');
@@ -563,6 +568,25 @@ export const ProjectFilesTree: React.FC<Props> = ({
               <RefreshCw
                 className={`w-3 h-3 ${loadingRoot || refreshingChanges ? 'animate-spin' : ''}`}
               />
+            </button>
+          )}
+          {onSwapSidebars && (
+            <button
+              type="button"
+              onClick={onSwapSidebars}
+              title={
+                side === 'left'
+                  ? 'Swap sidebars (move files to right & main sidebar to left)'
+                  : 'Swap sidebars (move files to left & main sidebar to right)'
+              }
+              aria-label={
+                side === 'left'
+                  ? 'Move files sidebar to right'
+                  : 'Move files sidebar to left'
+              }
+              className="p-1 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+            >
+              <ArrowLeftRight className="w-3 h-3" />
             </button>
           )}
         </div>

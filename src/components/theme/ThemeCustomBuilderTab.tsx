@@ -45,6 +45,32 @@ interface ThemeCustomBuilderTabProps {
   onSaveAsCustom: (e: React.MouseEvent<HTMLButtonElement>) => void;
 }
 
+const TOKEN_GROUPS: Array<{
+  title: string;
+  keys: Array<keyof ThemePalette>;
+}> = [
+  {
+    title: 'Surfaces & Borders',
+    keys: [
+      'bgCanvas',
+      'bgSurface',
+      'bgElevated',
+      'bgHover',
+      'bgCode',
+      'borderSubtle',
+      'borderStrong',
+    ],
+  },
+  {
+    title: 'Typography',
+    keys: ['textPrimary', 'textSecondary', 'textMuted'],
+  },
+  {
+    title: 'Accents & Ambient Glow',
+    keys: ['accent', 'accentSecondary', 'accentTertiary'],
+  },
+];
+
 export const ThemeCustomBuilderTab: React.FC<ThemeCustomBuilderTabProps> = ({
   draft,
   customName,
@@ -58,6 +84,8 @@ export const ThemeCustomBuilderTab: React.FC<ThemeCustomBuilderTabProps> = ({
   onExportFile,
   onSaveAsCustom,
 }) => {
+  const fieldByKey = new Map(COLOR_FIELDS.map((f) => [f.key, f]));
+
   return (
     <motion.div
       key="customize"
@@ -67,8 +95,8 @@ export const ThemeCustomBuilderTab: React.FC<ThemeCustomBuilderTabProps> = ({
       transition={{ duration: 0.16 }}
       className="space-y-6"
     >
-      {/* Theme name & fonts */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* Identity & Typography */}
+      <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
           <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
             Theme Name
@@ -110,14 +138,19 @@ export const ThemeCustomBuilderTab: React.FC<ThemeCustomBuilderTabProps> = ({
             />
           </div>
         </div>
-      </div>
+      </section>
 
       {/* Quick Auto-Harmony Seeds */}
-      <div className="p-3.5 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)]">
-            <Wand2 className="w-3.5 h-3.5 text-[var(--accent)]" />
-            <span>1-Click Palette Harmonies</span>
+      <section className="pt-5 border-t border-[var(--border-subtle)] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--text-primary)]">
+              <Wand2 className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <span>1-Click Palette Harmonies</span>
+            </div>
+            <div className="text-xs text-[var(--text-muted)]">
+              Seed balanced canvas, surface, border, and accent contrast instantly.
+            </div>
           </div>
           <button
             type="button"
@@ -130,7 +163,7 @@ export const ThemeCustomBuilderTab: React.FC<ThemeCustomBuilderTabProps> = ({
                 e
               )
             }
-            className="text-[11px] font-mono text-[var(--accent)] hover:underline"
+            className="text-[11.5px] font-mono text-[var(--accent)] hover:underline cursor-pointer"
           >
             Auto-balance from Canvas + Accent
           </button>
@@ -149,7 +182,7 @@ export const ThemeCustomBuilderTab: React.FC<ThemeCustomBuilderTabProps> = ({
                   e
                 )
               }
-              className="inline-flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors"
+              className="inline-flex items-center gap-2 px-3 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
             >
               <span
                 className="w-3.5 h-3.5 rounded-full border border-white/20 shrink-0"
@@ -163,10 +196,10 @@ export const ThemeCustomBuilderTab: React.FC<ThemeCustomBuilderTabProps> = ({
             </button>
           ))}
         </div>
-      </div>
+      </section>
 
-      {/* Density & Radius */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      {/* Geometry & Surface Material */}
+      <section className="pt-5 border-t border-[var(--border-subtle)] grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div>
           <span className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
             Corner Radius
@@ -177,7 +210,7 @@ export const ThemeCustomBuilderTab: React.FC<ThemeCustomBuilderTabProps> = ({
                 key={r}
                 type="button"
                 onClick={() => onUpdateStyleField('radius', r)}
-                className={`flex-1 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] capitalize transition-colors ${
+                className={`flex-1 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] capitalize transition-colors cursor-pointer ${
                   draft.radius === r
                     ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -199,7 +232,7 @@ export const ThemeCustomBuilderTab: React.FC<ThemeCustomBuilderTabProps> = ({
                 key={d}
                 type="button"
                 onClick={() => onUpdateStyleField('density', d)}
-                className={`flex-1 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] capitalize transition-colors ${
+                className={`flex-1 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] capitalize transition-colors cursor-pointer ${
                   draft.density === d
                     ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -210,52 +243,46 @@ export const ThemeCustomBuilderTab: React.FC<ThemeCustomBuilderTabProps> = ({
             ))}
           </div>
         </div>
-      </div>
 
-      {/* Surface Material (Solid vs Liquid Glass) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
-        <div className="min-w-0">
-          <div className="text-xs font-medium text-[var(--text-primary)]">
-            Liquid Glass Material
-          </div>
-          <div className="text-[11px] text-[var(--text-muted)]">
-            Enables translucent frosted glass panels, backdrop blur, and specular rim highlights
-          </div>
-        </div>
-        <div className="flex items-center gap-1 p-1 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] shrink-0">
-          {(
-            [
-              { glass: false, label: 'Solid' },
-              { glass: true, label: 'Liquid Glass' },
-            ] as const
-          ).map((opt) => {
-            const active = Boolean(draft.glass) === opt.glass;
-            return (
-              <button
-                key={opt.label}
-                type="button"
-                onClick={() => onUpdateStyleField('glass', opt.glass)}
-                aria-pressed={active}
-                className={`px-3 py-1 text-xs font-medium rounded-[var(--radius-sm)] transition-colors cursor-pointer whitespace-nowrap ${
-                  active
-                    ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Palette tokens */}
-      <div>
-        <div className="flex items-center justify-between mb-2.5">
-          <span className="text-xs font-medium text-[var(--text-secondary)] flex items-center gap-1.5">
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>Color Tokens (Live Preview)</span>
+        <div>
+          <span className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+            Surface Material
           </span>
+          <div className="flex items-center gap-1 p-1 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
+            {(
+              [
+                { glass: false, label: 'Solid' },
+                { glass: true, label: 'Liquid Glass' },
+              ] as const
+            ).map((opt) => {
+              const active = Boolean(draft.glass) === opt.glass;
+              return (
+                <button
+                  key={opt.label}
+                  type="button"
+                  onClick={() => onUpdateStyleField('glass', opt.glass)}
+                  aria-pressed={active}
+                  className={`flex-1 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] transition-colors cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Grouped Palette Color Tokens */}
+      <section className="pt-5 border-t border-[var(--border-subtle)] space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
+            <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--accent)]" />
+            <span>Color Tokens</span>
+          </div>
           <button
             type="button"
             onClick={(e) =>
@@ -264,49 +291,61 @@ export const ThemeCustomBuilderTab: React.FC<ThemeCustomBuilderTabProps> = ({
                 e
               )
             }
-            className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
+            className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3 h-3" />
             <span>Reset to Deep Obsidian</span>
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {COLOR_FIELDS.map(({ key, label, hint }) => {
-            const fieldVal = draft.palette[key] || draft.palette.accent;
-            return (
-              <div
-                key={key}
-                className="flex items-center justify-between gap-3 px-3 py-2 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]"
-              >
-                <div className="min-w-0">
-                  <div className="text-xs font-medium text-[var(--text-primary)]">
-                    {label}
-                  </div>
-                  <div className="text-[11px] text-[var(--text-muted)] truncate">
-                    {hint}
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <input
-                    type="color"
-                    value={fieldVal}
-                    onChange={(e) => onUpdatePaletteField(key, e.target.value)}
-                    aria-label={`${label} color`}
-                    className="w-7 h-7 rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-transparent cursor-pointer p-0"
-                  />
-                  <input
-                    type="text"
-                    value={fieldVal}
-                    onChange={(e) => onUpdatePaletteField(key, e.target.value)}
-                    className="w-20 px-2 py-1 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] uppercase outline-none"
-                  />
-                </div>
+        <div className="space-y-4">
+          {TOKEN_GROUPS.map((group) => (
+            <div key={group.title} className="space-y-2">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                {group.title}
               </div>
-            );
-          })}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {group.keys.map((key) => {
+                  const meta = fieldByKey.get(key);
+                  if (!meta) return null;
+                  const fieldVal = draft.palette[key] || draft.palette.accent;
+                  return (
+                    <div
+                      key={key}
+                      className="flex items-center justify-between gap-3 px-3 py-2 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium text-[var(--text-primary)]">
+                          {meta.label}
+                        </div>
+                        <div className="text-[11px] text-[var(--text-muted)] truncate">
+                          {meta.hint}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <input
+                          type="color"
+                          value={fieldVal}
+                          onChange={(e) => onUpdatePaletteField(key, e.target.value)}
+                          aria-label={`${meta.label} color`}
+                          className="w-7 h-7 rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-transparent cursor-pointer p-0"
+                        />
+                        <input
+                          type="text"
+                          value={fieldVal}
+                          onChange={(e) => onUpdatePaletteField(key, e.target.value)}
+                          aria-label={`${meta.label} hex value`}
+                          className="w-20 px-2 py-1 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] uppercase focus:border-[var(--accent)] outline-none"
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
-      </div>
+      </section>
 
       {/* Footer actions */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[var(--border-subtle)]">
@@ -314,7 +353,7 @@ export const ThemeCustomBuilderTab: React.FC<ThemeCustomBuilderTabProps> = ({
           <button
             type="button"
             onClick={onCopyJson}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             {copiedJson ? (
               <Check className="w-3.5 h-3.5" />
@@ -326,7 +365,7 @@ export const ThemeCustomBuilderTab: React.FC<ThemeCustomBuilderTabProps> = ({
           <button
             type="button"
             onClick={onExportFile}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Export</span>
@@ -336,7 +375,7 @@ export const ThemeCustomBuilderTab: React.FC<ThemeCustomBuilderTabProps> = ({
         <button
           type="button"
           onClick={onSaveAsCustom}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Check className="w-3.5 h-3.5" />
           <span>Save Custom Theme</span>

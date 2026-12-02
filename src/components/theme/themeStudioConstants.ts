@@ -37,6 +37,7 @@ export const TRANSITION_OPTIONS: Array<{
   desc: string;
 }> = [
   { id: 'random', label: 'Random Pattern', desc: 'Automatically shuffles a fresh whole-UI geometric pattern on every theme switch' },
+  { id: 'cross-fade', label: 'Silky Fade (GPU)', desc: '100% GPU-composited opacity dissolve — ultra-smooth 60/120fps on any hardware' },
   { id: 'diamond-burst', label: 'Diamond Prism', desc: 'Crisp rotated diamond expands the whole UI outward from click origin' },
   { id: 'hex-portal', label: 'Hexagon Aperture', desc: '6-sided hexagonal portal opens the entire workspace smoothly' },
   { id: 'star-burst', label: 'Starburst Facet', desc: '8-pointed geometric star sweeps the full UI into view' },
@@ -53,6 +54,7 @@ export const SURFACE_PATTERNS: Array<{ id: SurfacePattern; label: string }> = [
   { id: 'none', label: 'Clean' },
   { id: 'dots', label: 'Dot Matrix' },
   { id: 'grid', label: 'Tech Grid' },
+  { id: 'ascii-grid', label: 'ASCII Matrix' },
   { id: 'mesh', label: 'Ambient Mesh' },
   { id: 'aurora', label: 'Chromatic Aura' },
   { id: 'scanlines', label: 'Scanlines' },
