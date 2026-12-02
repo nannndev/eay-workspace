@@ -16,6 +16,7 @@ import { EayLogo } from '../ui/EayLogo';
 interface AboutAppModalProps {
   open: boolean;
   onClose: () => void;
+  onReplayWelcome?: () => void;
   health: GatewayHealth;
   updater?: DesktopUpdaterState;
 }
@@ -68,6 +69,7 @@ const COMMUNITY_LINKS = [
 export const AboutAppModal: React.FC<AboutAppModalProps> = ({
   open,
   onClose,
+  onReplayWelcome,
   health,
   updater,
 }) => {
@@ -163,6 +165,19 @@ export const AboutAppModal: React.FC<AboutAppModalProps> = ({
             Built by @Eay-Core
           </span>
           <div className="flex items-center gap-2">
+            {onReplayWelcome && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onReplayWelcome();
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent)]/60 cursor-pointer"
+              >
+                <BookOpen className="w-3 h-3" />
+                <span>Welcome Guide</span>
+              </button>
+            )}
             {updater && (
               <button
                 type="button"

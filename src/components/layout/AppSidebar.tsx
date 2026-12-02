@@ -83,6 +83,7 @@ interface AppSidebarProps {
   onDeleteGatewaySession: (id: string) => void;
   onOpenProjectModal: (project: GatewayProject | null) => void;
   onOpenThemeStudio: () => void;
+  onOpenWelcome?: () => void;
   onToggleTerminalMode: (origin: { x: number; y: number }) => void;
   onToggleAsciiMode?: (origin: { x: number; y: number }) => void;
   updater?: DesktopUpdaterState;
@@ -910,6 +911,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
       <AboutAppModal
         open={aboutOpen}
         onClose={() => setAboutOpen(false)}
+        onReplayWelcome={props.onOpenWelcome}
         health={health}
         updater={props.updater}
       />

@@ -46,6 +46,10 @@ import { AppTopBar } from './components/layout/AppTopBar';
 import { FloatingApprovalToast } from './components/layout/FloatingApprovalToast';
 import { DesktopUpdateBanner } from './components/layout/DesktopUpdateBanner';
 import { DesktopSplashOverlay } from './components/layout/DesktopSplashOverlay';
+import {
+  WelcomeOnboardingModal,
+  hasCompletedOnboarding,
+} from './components/layout/WelcomeOnboardingModal';
 import { FloatingQuestionPrompt } from './components/ui/FloatingQuestionPrompt';
 import { useDesktopUpdater } from './hooks/useDesktopUpdater';
 import { buildGlobalContextMenu } from './components/layout/buildGlobalContextMenu';
@@ -220,6 +224,7 @@ export default function App() {
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [quickOpenOpen, setQuickOpenOpen] = useState(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
+  const [welcomeOpen, setWelcomeOpen] = useState<boolean>(() => !hasCompletedOnboarding());
   const [projectModal, setProjectModal] = useState<{ open: boolean; editing: GatewayProject | null }>({
     open: false,
     editing: null,
@@ -652,6 +657,7 @@ export default function App() {
             }}
             onOpenProjectModal={openProjectModal}
             onOpenThemeStudio={() => setThemeModalOpen(true)}
+            onOpenWelcome={() => setWelcomeOpen(true)}
             onToggleTerminalMode={theme.toggleTerminalMode}
             onToggleAsciiMode={theme.toggleAsciiMode}
             updater={updater}
@@ -997,6 +1003,7 @@ export default function App() {
                 onToggleCanvas={() => setShowCanvas((v) => !v)}
                 onOpenThemeStudio={() => setThemeModalOpen(true)}
                 onOpenShortcutsModal={() => setShortcutsModalOpen(true)}
+                onOpenWelcome={() => setWelcomeOpen(true)}
                 onSelectTheme={theme.selectTheme}
                 onUpdateAppearance={theme.updateAppearance}
                 onUpdateActiveSession={updateActiveSession}
@@ -1047,6 +1054,20 @@ export default function App() {
               />
             </Suspense>
           )}
+
+          <WelcomeOnboardingModal
+            isOpen={welcomeOpen}
+            onComplete={() => setWelcomeOpen(false)}
+            onCreateFirstProject={() => openProjectModal(null)}
+            onOpenGateway={() => setNavSection('gateway')}
+            onRefreshGateway={refreshAll}
+            health={gw.health}
+            gatewayUrl={config.baseUrl}
+            activeTheme={theme.activeTheme}
+            appearance={appearance}
+            onSelectTheme={theme.selectTheme}
+            onUpdateAppearance={theme.updateAppearance}
+          />
 
           <QuickOpenFileModal
             isOpen={quickOpenOpen}

@@ -106,6 +106,7 @@ export interface CommandPaletteProps {
   onToggleCanvas: () => void;
   onOpenThemeStudio: () => void;
   onOpenShortcutsModal?: () => void;
+  onOpenWelcome?: () => void;
   onSelectTheme: (theme: WorkspaceTheme, origin?: { x: number; y: number }) => void;
   onUpdateAppearance: (
     patch: Partial<AppearancePreferences>,
@@ -198,6 +199,7 @@ export function buildCommandCatalog({
   onToggleCanvas,
   onOpenThemeStudio,
   onOpenShortcutsModal,
+  onOpenWelcome,
   onSelectTheme,
   onUpdateAppearance,
   onUpdateActiveSession,
@@ -430,6 +432,20 @@ export function buildCommandCatalog({
             icon: <Keyboard className="w-4 h-4" />,
             shortcut: 'Ctrl+/',
             onSelect: () => onOpenShortcutsModal(),
+          },
+        ]
+      : []),
+    ...(onOpenWelcome
+      ? [
+          {
+            id: 'action:welcome-guide',
+            title: 'Open Welcome & Setup Guide',
+            subtitle: 'Replay the interactive first-run introduction and quick setup tour',
+            category: 'Navigation & Actions' as const,
+            scope: 'settings' as const,
+            keywords: ['welcome', 'onboarding', 'intro', 'guide', 'tour', 'setup', 'getting started'],
+            icon: <Sparkles className="w-4 h-4" />,
+            onSelect: () => onOpenWelcome(),
           },
         ]
       : [])
