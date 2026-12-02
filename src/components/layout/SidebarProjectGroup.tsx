@@ -107,7 +107,6 @@ interface SidebarProjectGroupProps {
   allSessions: WorkspaceSession[];
   groupStatus: SessionStatusInfo;
   sessionStatusMap: Map<string, SessionStatusInfo>;
-  source: 'local' | 'gateway';
   filterMode: 'all' | 'active' | 'hidden';
   navSection: NavSection;
   activeSessionId: string;
@@ -145,7 +144,6 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
   allSessions,
   groupStatus,
   sessionStatusMap,
-  source,
   filterMode,
   navSection,
   activeSessionId,
@@ -176,7 +174,7 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
   onDragEndProject,
 }) => {
   const { openContextMenu } = useContextMenu();
-  const count = source === 'local' ? localRows.length : gwRows.length;
+  const count = localRows.length + gwRows.length;
   const isDraggable = Boolean(group.project && filterMode !== 'hidden');
   const isDropTarget = Boolean(
     group.project &&
@@ -269,16 +267,12 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
             subtitle: group.project?.root || `${count} session${count === 1 ? '' : 's'}`,
             headerIcon: <ProjectIcon project={group.project} isOpen={open} className="w-3.5 h-3.5" />,
             items: [
-              ...(source === 'local'
-                ? [
-                    {
-                      id: 'proj-new-chat',
-                      label: 'New Chat in Project',
-                      icon: <Plus className="w-3.5 h-3.5 text-[var(--accent)]" />,
-                      onSelect: () => onNewSession(group.id),
-                    },
-                  ]
-                : []),
+              {
+                id: 'proj-new-chat',
+                label: 'New Chat in Project',
+                icon: <Plus className="w-3.5 h-3.5 text-[var(--accent)]" />,
+                onSelect: () => onNewSession(group.id),
+              },
               ...(group.project && onOpenProjectTasks
                 ? [
                     {
@@ -377,7 +371,7 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
           {count > 0 && (
             <span
               className={`text-[10px] font-mono tabular-nums text-[var(--text-muted)] px-1 transition-opacity duration-150 ${
-                group.project || source === 'local' ? 'group-hover:opacity-0' : ''
+                'group-hover:opacity-0'
               }`}
             >
               {count}
@@ -413,7 +407,7 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
                 <Settings className="w-3 h-3" />
               </button>
             )}
-            {source === 'local' && !group.isHidden && (
+            {!group.isHidden && (
               <button
                 type="button"
                 onClick={() => onNewSession(group.id)}
@@ -457,15 +451,10 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
               )}
               {count === 0 && (
                 <div className="px-2 py-1 text-[11px] text-[var(--text-muted)]">
-                  {source === 'local'
-                    ? 'No chats yet'
-                    : health.status === 'ok'
-                    ? 'No gateway sessions'
-                    : 'Gateway offline'}
+                  {health.status === 'ok' ? 'No chats yet' : 'Gateway offline'}
                 </div>
               )}
-              {source === 'local'
-                ? localRows.map((sess) => {
+              {localRows.map((sess) => {
                     const key = `local:${sess.id}`;
                     const isSelected = navSection === 'workspace' && sess.id === activeSessionId;
                     const status = sessionStatusMap.get(sess.id) || { kind: 'idle' };
@@ -656,8 +645,8 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
                         </DraggableSidebarSessionRow>
                       </SafeDndProvider>
                     );
-                  })
-                : gwRows.map((gs) => {
+                  })}
+              {gwRows.map((gs) => {
                     const key = `gw:${gs.id}`;
                     const label = gs.title || gs.session || gs.id;
                     return (
@@ -672,6 +661,7 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
                             type="button"
                             onClick={() => onOpenGatewaySession(gs)}
                             onDoubleClick={() => onSetRenaming({ key, value: gs.title || '' })}
+                            title="Started outside this workspace. Opening it adds it to your chats."
                             className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer"
                           >
                             <Database
@@ -687,7 +677,8 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
                                 {label}
                               </div>
                               <div className="text-[9.5px] font-mono text-[var(--text-muted)] truncate tabular-nums mt-px leading-tight">
-                                {gs.message_count ?? gs.messages_count ?? 0} msgs
+                                {gs.owner === 'local' ? 'External' : 'API key'} ·{' '}
+                                {gs.messages ?? gs.message_count ?? gs.messages_count ?? 0} msgs
                                 {gs.team ? ` · ${gs.team}` : ''}
                               </div>
                             </div>
