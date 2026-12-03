@@ -102,6 +102,40 @@ describe('ThemeStudioModal & ThemeSwitcherDropdown', () => {
     expect(onSaveCustomTheme.mock.calls.at(-1)![0]).toMatchObject({ name: `${BUILTIN_THEMES[1].name} Copy`, isCustom: true });
   });
 
+  it('edits effects, randomizes with locks, and saves fx with the preset', () => {
+    const onSaveCustomTheme = vi.fn();
+    const onSelectTheme = vi.fn();
+    render(
+      <ToastProvider preferences={DEFAULT_APPEARANCE.toast}>
+        <ThemeStudioModal
+          isOpen
+          onClose={vi.fn()}
+          activeTheme={BUILTIN_THEMES[0]}
+          customThemes={[]}
+          appearance={DEFAULT_APPEARANCE}
+          onSelectTheme={onSelectTheme}
+          onUpdateAppearance={vi.fn()}
+          onPreviewTransition={vi.fn()}
+          onSaveCustomTheme={onSaveCustomTheme}
+          onDeleteCustomTheme={vi.fn()}
+        />
+      </ToastProvider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: /custom builder/i }));
+    fireEvent.click(screen.getByRole('radiogroup', { name: 'Pattern' }).querySelector('[role="radio"]:nth-child(4)')!);
+    fireEvent.click(screen.getByRole('radiogroup', { name: 'Shadow' }).querySelector('[role="radio"]:nth-child(3)')!);
+    expect(onSelectTheme).toHaveBeenLastCalledWith(expect.objectContaining({ fx: { pattern: 'blueprint', shadow: 'hard' } }), undefined, true);
+
+    fireEvent.click(screen.getByRole('button', { name: /^palette$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /randomize/i }));
+    const randomized = onSelectTheme.mock.calls.at(-1)![0];
+    expect(randomized.palette).toEqual(BUILTIN_THEMES[0].palette);
+    expect(randomized.fx).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /save as preset/i }));
+    expect(onSaveCustomTheme.mock.calls.at(-1)![0].fx).toEqual(randomized.fx);
+  });
+
   it('opens ThemeSwitcherDropdown visual grid, filters themes, and triggers Studio button', () => {
     const onOpenStudio = vi.fn();
     const onSelectTheme = vi.fn();

@@ -21,6 +21,7 @@ import {
   WorkspaceTheme,
 } from '../../types/theme';
 import { COLOR_FIELDS, QUICK_HARMONY_SEEDS } from './themeStudioConstants';
+import { ThemeFxSection } from './ThemeFxSection';
 
 interface ThemeCustomBuilderTabProps {
   draft: WorkspaceTheme;
@@ -46,6 +47,7 @@ interface ThemeCustomBuilderTabProps {
   onSaveAsNew: (e: React.MouseEvent<HTMLButtonElement>) => void;
   /** The draft is an existing saved preset, so the main button updates it in place. */
   isEditingSaved: boolean;
+  fxSection: React.ComponentProps<typeof ThemeFxSection>;
 }
 
 const TOKEN_GROUPS: Array<{
@@ -88,6 +90,7 @@ export const ThemeCustomBuilderTab: React.FC<ThemeCustomBuilderTabProps> = ({
   onSaveAsCustom,
   onSaveAsNew,
   isEditingSaved,
+  fxSection,
 }) => {
   const fieldByKey = new Map(COLOR_FIELDS.map((f) => [f.key, f]));
 
@@ -351,6 +354,8 @@ export const ThemeCustomBuilderTab: React.FC<ThemeCustomBuilderTabProps> = ({
           ))}
         </div>
       </section>
+
+      <ThemeFxSection {...fxSection} />
 
       {/* Footer actions */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[var(--border-subtle)]">
