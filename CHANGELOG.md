@@ -2,6 +2,16 @@
 
 All notable changes to **EAY Workspace** (`eay-workspace`) are documented in this file.
 
+## [0.5.0] - 2026-12-03
+
+### Added
+- **ASCII Interface Mode & Sidebar Swapping**: added an ASCII visual interface mode (`EayAsciiLogo`, custom terminal styling, Theme Studio Terminal tab, Theme Mini Preview, Toast settings, and animated theme transitions) plus left/right sidebar position swapping persisted in local storage.
+- **Interactive Welcome Onboarding Modal**: first-run guided onboarding walkthrough for new users, replayable anytime from the Command Palette or About modal.
+- **Unified Sidebar Sessions**: workspace chats and external gateway sessions (CLI, scripts, API keys) now appear together under each project with `External` / `API key` badges and automatic deduplication, removing the separate local/gateway toggle.
+
+### Changed
+- Bundled `eay-core` sidecar updated to `v0.14.1`.
+
 ## [0.4.0] - 2026-12-01
 
 ### Added
