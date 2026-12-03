@@ -13,6 +13,7 @@ import {
   getExecutionModeMeta,
 } from '../../lib/workspace/executionModes';
 import { AnchoredPopover } from '../ui/AnchoredPopover';
+import { BATTLE_ENABLED } from '../../lib/workspace/battleLink';
 
 export type ComposerBarMode = 'clean' | 'pro';
 
@@ -279,19 +280,21 @@ export const ComposerToolsPopover: React.FC<ComposerToolsPopoverProps> = ({
               <span className="text-[10px] font-mono text-[var(--text-muted)]">x-eay</span>
             </button>
 
-            <a
-              href={battleHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={onClose}
-              className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-[var(--radius-sm)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors no-underline"
-            >
-              <span className="inline-flex items-center gap-2">
-                <Swords className="w-3.5 h-3.5 text-[var(--icon-accent)]" />
-                <span>Compare in Battle</span>
-              </span>
-              <span className="text-[10px] font-mono text-[var(--text-muted)]">eay-battle</span>
-            </a>
+            {BATTLE_ENABLED && (
+              <a
+                href={battleHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={onClose}
+                className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-[var(--radius-sm)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors no-underline"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Swords className="w-3.5 h-3.5 text-[var(--icon-accent)]" />
+                  <span>Compare in Battle</span>
+                </span>
+                <span className="text-[10px] font-mono text-[var(--text-muted)]">eay-battle</span>
+              </a>
+            )}
           </div>
       </AnchoredPopover>
     </div>

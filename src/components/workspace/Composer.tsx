@@ -36,7 +36,7 @@ import {
   WorkspaceSession,
 } from '../../types/gateway';
 import { CustomSelect } from '../ui/CustomSelect';
-import { buildBattlePromptUrl } from '../../lib/workspace/battleLink';
+import { BATTLE_ENABLED, buildBattlePromptUrl } from '../../lib/workspace/battleLink';
 import { ProjectWorkspaceFilesController } from '../../hooks/files/useProjectWorkspaceFiles';
 import { buildTaskMarkdown, useProjectTasks } from '../../hooks/tasks/useProjectTasks';
 import { useCortexStatus } from '../../hooks/projects/useProjectCortex';
@@ -1228,17 +1228,19 @@ export const Composer: React.FC<ComposerProps> = ({
                           </button>
 
                           {/* Deep Link to eay-battle */}
-                          <a
-                            href={battleHref}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title="Compare prompt in eay-battle"
-                            aria-label="Compare in eay-battle"
-                            className="inline-flex items-center gap-1 px-2 py-1.5 rounded-[var(--radius-sm)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors no-underline"
-                          >
-                            <Swords className="w-3.5 h-3.5 text-[var(--icon-accent)]" />
-                            <span className="hidden sm:inline">Battle</span>
-                          </a>
+                          {BATTLE_ENABLED && (
+                            <a
+                              href={battleHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Compare prompt in eay-battle"
+                              aria-label="Compare in eay-battle"
+                              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-[var(--radius-sm)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors no-underline"
+                            >
+                              <Swords className="w-3.5 h-3.5 text-[var(--icon-accent)]" />
+                              <span className="hidden sm:inline">Battle</span>
+                            </a>
+                          )}
 
                           <button
                             type="button"
