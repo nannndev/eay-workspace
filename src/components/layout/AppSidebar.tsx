@@ -8,7 +8,6 @@ import {
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
-  Database,
   FolderPlus,
   GitBranch,
   Info,
@@ -46,6 +45,7 @@ import {
 } from './sidebarStatus';
 import { SidebarProjectGroup, SidebarProjectGroupItem } from './SidebarProjectGroup';
 import { SidebarMiniRail } from './SidebarMiniRail';
+import { externalGatewaySessions } from '../../lib/workspace/sessionSync';
 import { AboutAppModal } from './AboutAppModal';
 
 interface AppSidebarProps {
@@ -114,7 +114,11 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
     activeRunsBySession = {},
   } = props;
   const [query, setQuery] = useState('');
-  const [source, setSource] = useState<'local' | 'gateway'>('local');
+  // One list per project: workspace chats plus gateway sessions started elsewhere (CLI, scripts).
+  const externalSessions = useMemo(
+    () => externalGatewaySessions(props.gatewaySessions, props.sessions),
+    [props.gatewaySessions, props.sessions]
+  );
   const [filterMode, setFilterMode] = useState<'all' | 'active' | 'hidden'>('all');
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [renaming, setRenaming] = useState<{ key: string; value: string } | null>(null);
@@ -271,7 +275,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
 
       const projectMatchesQuery = !q || group.name.toLowerCase().includes(q);
       const allLocalRows = props.sessions.filter((x) => (x.projectId ?? null) === group.id);
-      const allGwRows = props.gatewaySessions.filter((x) => (x.project ?? null) === group.id);
+      const allGwRows = externalSessions.filter((x) => (x.project ?? null) === group.id);
 
       let localRows = allLocalRows.filter(
         (s) =>
@@ -292,17 +296,17 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
           const st = sessionStatusMap.get(s.id);
           return st?.kind === 'running' || st?.kind === 'approval';
         });
-        if (source === 'local' && localRows.length === 0) continue;
+        if (localRows.length === 0) continue;
       }
 
-      const count = source === 'local' ? localRows.length : gwRows.length;
+      const count = localRows.length + (filterMode === 'active' ? 0 : gwRows.length);
       if (q && !projectMatchesQuery && count === 0) continue;
       if (group.id === null && count === 0) continue;
 
       keys.push(group.id ?? '');
     }
     return keys;
-  }, [groups, filterMode, q, props.sessions, props.gatewaySessions, sessionStatusMap, source]);
+  }, [groups, filterMode, q, props.sessions, externalSessions, sessionStatusMap]);
 
   const allProjectsCollapsed =
     visibleGroupKeys.length > 0 && visibleGroupKeys.every((k) => collapsed[k] === true);
@@ -348,9 +352,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
         activeProjectId={activeProjectId}
         sessions={props.sessions}
         activeSessionId={props.activeSessionId}
-        gatewaySessions={props.gatewaySessions}
-        source={source}
-        onToggleSource={() => setSource((s) => (s === 'local' ? 'gateway' : 'local'))}
+        gatewaySessions={externalSessions}
         sessionStatusMap={sessionStatusMap}
         onSelectProject={props.onSelectProject}
         onSelectSession={props.onSelectSession}
@@ -572,25 +574,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
 
       {/* Projects → sessions */}
       <div className="flex-1 flex flex-col min-h-0 px-2.5 pt-3 pb-2">
-        {/* Section header: cleanly aligned title + source toggle + add folder button */}
+        {/* Section header: title + collapse all + add folder button */}
         <div className="flex items-center justify-between gap-2 px-1 mb-2.5">
           <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
             {props.isAscii ? '+-- PROJECTS --+' : 'Projects'}
           </span>
           <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setSource(source === 'local' ? 'gateway' : 'local')}
-              title={
-                source === 'local'
-                  ? 'Showing chats saved in this browser (click for gateway sessions)'
-                  : 'Showing sessions saved on the gateway (click for local chats)'
-              }
-              className="inline-flex items-center gap-1.5 px-2 py-1 text-[10px] font-mono rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Database className="w-3 h-3 shrink-0" style={{ color: 'var(--icon-db)' }} />
-              <span>{source}</span>
-            </button>
             <button
               type="button"
               onClick={toggleCollapseAllProjects}
@@ -693,7 +682,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
 
             const projectMatchesQuery = !q || group.name.toLowerCase().includes(q);
             const allLocalRows = props.sessions.filter((x) => (x.projectId ?? null) === group.id);
-            const allGwRows = props.gatewaySessions.filter((x) => (x.project ?? null) === group.id);
+            const allGwRows = externalSessions.filter((x) => (x.project ?? null) === group.id);
 
             let localRows = allLocalRows.filter(
               (s) =>
@@ -727,10 +716,10 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
                 const st = sessionStatusMap.get(s.id);
                 return st?.kind === 'running' || st?.kind === 'approval';
               });
-              if (source === 'local' && localRows.length === 0) return null;
+              if (localRows.length === 0) return null;
             }
 
-            const count = source === 'local' ? localRows.length : gwRows.length;
+            const count = localRows.length + (filterMode === 'active' ? 0 : gwRows.length);
             if (q && !projectMatchesQuery && count === 0) return null;
             if (group.id === null && count === 0) return null;
 
@@ -742,11 +731,10 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
                 key={group.id ?? 'none'}
                 group={group}
                 localRows={localRows}
-                gwRows={gwRows}
+                gwRows={filterMode === 'active' ? [] : gwRows}
                 allSessions={props.sessions}
                 groupStatus={groupStatus}
                 sessionStatusMap={sessionStatusMap}
-                source={source}
                 filterMode={filterMode}
                 navSection={navSection}
                 activeSessionId={props.activeSessionId}

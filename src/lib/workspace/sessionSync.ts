@@ -1,4 +1,4 @@
-import { WorkspaceSession } from '../../types/gateway';
+import { GatewaySessionSummary, WorkspaceSession } from '../../types/gateway';
 
 const SYNCED_IDS_KEY = 'eay_workspace_synced_ids_v1';
 
@@ -63,4 +63,17 @@ export function mergeSessions(
     .filter((r) => !localIds.has(r.id))
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   return { sessions: [...remoteOnly, ...kept], toUpload };
+}
+
+/**
+ * Gateway sessions that are not already workspace chats. Workspace chats send their own id as
+ * `x-eay-session-id`, so a gateway session named after a workspace chat is the same conversation.
+ * What remains was started elsewhere (CLI, scripts, other apps) and is listed beside the chats.
+ */
+export function externalGatewaySessions(
+  gateway: GatewaySessionSummary[],
+  workspace: Pick<WorkspaceSession, 'id'>[],
+): GatewaySessionSummary[] {
+  const known = new Set(workspace.map((s) => s.id));
+  return gateway.filter((g) => !known.has(g.session) && !known.has(g.id));
 }

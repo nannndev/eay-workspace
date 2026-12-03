@@ -68,8 +68,6 @@ interface SidebarMiniRailProps {
   sessions: WorkspaceSession[];
   activeSessionId: string;
   gatewaySessions: GatewaySessionSummary[];
-  source: 'local' | 'gateway';
-  onToggleSource: () => void;
   sessionStatusMap: Map<string, SessionStatusInfo>;
   onSelectProject: (id: string | null) => void;
   onSelectSession: (projectId: string | null, sessionId: string) => void;
@@ -114,8 +112,6 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
   sessions,
   activeSessionId,
   gatewaySessions,
-  source,
-  onToggleSource,
   sessionStatusMap,
   onSelectProject,
   onSelectSession,
@@ -135,14 +131,13 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
       if (g.isHidden) return false;
       if (g.id === null) {
         const count =
-          source === 'local'
-            ? sessions.filter((s) => (s.projectId ?? null) === null).length
-            : gatewaySessions.filter((s) => (s.project ?? null) === null).length;
+          sessions.filter((s) => (s.projectId ?? null) === null).length +
+          gatewaySessions.filter((s) => (s.project ?? null) === null).length;
         return count > 0;
       }
       return true;
     });
-  }, [groups, source, sessions, gatewaySessions]);
+  }, [groups, sessions, gatewaySessions]);
 
   const cancelClose = () => {
     if (closeTimerRef.current !== null) {
@@ -244,10 +239,10 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
       })
       .filter(({ localRows, gwRows, projectMatches }) => {
         if (!q) return true;
-        const count = source === 'local' ? localRows.length : gwRows.length;
+        const count = localRows.length + gwRows.length;
         return projectMatches || count > 0;
       });
-  }, [flyout, visibleGroups, q, sessions, gatewaySessions, source]);
+  }, [flyout, visibleGroups, q, sessions, gatewaySessions]);
 
   const focusedProjectGroup =
     flyout?.kind === 'project'
@@ -350,19 +345,6 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
                         <>
                           <button
                             type="button"
-                            onClick={onToggleSource}
-                            title={
-                              source === 'local'
-                                ? 'Switch to gateway sessions'
-                                : 'Switch to local chats'
-                            }
-                            className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-mono rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-                          >
-                            <Database className="w-3 h-3" style={{ color: 'var(--icon-db)' }} />
-                            <span>{source}</span>
-                          </button>
-                          <button
-                            type="button"
                             onClick={() => {
                               onOpenProjectModal(null);
                               closeNow();
@@ -416,7 +398,6 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
                       </div>
                     ) : (
                       flyoutGroups.map(({ group, localRows, gwRows }) => {
-                        const rows = source === 'local' ? localRows : gwRows;
                         return (
                           <div key={group.id ?? 'none'} className="space-y-0.5">
                             {flyout.kind === 'all' && (
@@ -453,7 +434,7 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
                               </div>
                             )}
 
-                            {rows.length === 0 ? (
+                            {localRows.length + gwRows.length === 0 ? (
                               <div className="px-2 py-2 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
                                 <span>No chats yet</span>
                                 <button
@@ -467,8 +448,9 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
                                   Start chat
                                 </button>
                               </div>
-                            ) : source === 'local' ? (
-                              localRows.map((s) => {
+                            ) : (
+                              <>
+                              {localRows.map((s) => {
                                 const isCurrent =
                                   navSection === 'workspace' && s.id === activeSessionId;
                                 const modeMeta =
@@ -506,9 +488,8 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
                                     )}
                                   </button>
                                 );
-                              })
-                            ) : (
-                              gwRows.map((g) => (
+                              })}
+                              {gwRows.map((g) => (
                                 <button
                                   key={g.id}
                                   type="button"
@@ -533,7 +514,8 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
                                     )}
                                   </div>
                                 </button>
-                              ))
+                              ))}
+                              </>
                             )}
                           </div>
                         );
@@ -677,9 +659,8 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
             flyout?.kind === 'project' && flyout.projectId === group.id;
           const status = getGroupStatus(group.id);
           const count =
-            source === 'local'
-              ? sessions.filter((s) => (s.projectId ?? null) === group.id).length
-              : gatewaySessions.filter((s) => (s.project ?? null) === group.id).length;
+            sessions.filter((s) => (s.projectId ?? null) === group.id).length +
+            gatewaySessions.filter((s) => (s.project ?? null) === group.id).length;
 
           return (
             <button

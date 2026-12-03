@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeSessions } from './sessionSync';
+import { externalGatewaySessions, mergeSessions } from './sessionSync';
 import { createSession } from './workspaceStore';
 import { WorkspaceMessage } from '../../types/gateway';
 
@@ -22,5 +22,17 @@ describe('mergeSessions', () => {
     const { sessions, toUpload } = mergeSessions([s('gone', 1), s('keep', 1)], [s('keep', 1)], new Set(['gone', 'keep']));
     expect(sessions.map((x) => x.id)).toEqual(['keep']);
     expect(toUpload).toEqual([]);
+  });
+});
+
+describe('externalGatewaySessions', () => {
+  it('hides gateway sessions that are already workspace chats', () => {
+    const gw = [
+      { id: 'local:chat-1', session: 'chat-1', owner: 'local' },
+      { id: 'key:k1:bench-9', session: 'bench-9', owner: 'key:k1' },
+      { id: 'local:imported', session: 'imported', owner: 'local' },
+    ];
+    const ws = [{ id: 'chat-1' }, { id: 'local:imported' }];
+    expect(externalGatewaySessions(gw, ws).map((g) => g.session)).toEqual(['bench-9']);
   });
 });
