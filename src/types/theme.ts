@@ -276,6 +276,39 @@ export interface ThemePalette {
   accentTertiary?: string;
 }
 
+/** Per-theme effects; every field is optional and an unset one falls back to Appearance / defaults. */
+export type FxPattern =
+  | 'none' | 'dots' | 'grid' | 'blueprint' | 'stripes' | 'crosshatch' | 'checker'
+  | 'waves' | 'halftone' | 'topo' | 'scanlines' | 'noise';
+export type FxGradient = 'solid' | 'linear' | 'radial' | 'conic' | 'mesh';
+export type FxBorderStyle = 'solid' | 'dashed' | 'glow';
+export type FxShadow = 'flat' | 'soft' | 'hard' | 'glow';
+export type FxIconStyle = 'colorful' | 'monochrome' | 'accent' | 'duotone';
+export type FxIconStroke = 'thin' | 'regular' | 'bold';
+export type FxScrollbar = 'thin' | 'accent' | 'hidden';
+export type FxFocusRing = 'accent' | 'glow';
+/** `accent`, `border`, or a #rrggbb color. */
+export type FxColor = string;
+
+export interface ThemeFx {
+  pattern?: FxPattern;
+  patternSize?: number;
+  patternOpacity?: number;
+  patternColor?: FxColor;
+  gradient?: FxGradient;
+  gradientAngle?: number;
+  gradientIntensity?: number;
+  borderWidth?: 0 | 1 | 2;
+  borderStyle?: FxBorderStyle;
+  shadow?: FxShadow;
+  iconStyle?: FxIconStyle;
+  iconStroke?: FxIconStroke;
+  selection?: FxColor;
+  caret?: FxColor;
+  scrollbar?: FxScrollbar;
+  focusRing?: FxFocusRing;
+}
+
 export interface WorkspaceTheme {
   id: string;
   name: string;
@@ -291,6 +324,7 @@ export interface WorkspaceTheme {
   radius: ThemeRadius;
   fontUI: ThemeFontUI;
   fontMono: ThemeFontMono;
+  fx?: ThemeFx;
 }
 
 export { BUILTIN_THEMES } from '../lib/theme/themePresets';

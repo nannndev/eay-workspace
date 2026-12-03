@@ -8,6 +8,7 @@ import {
   TRANSITION_CURVE_PRESETS,
   WorkspaceTheme,
 } from '../../types/theme';
+import { applyThemeFx, sanitizeFx } from './themeFx';
 import {
   clampTransitionDuration,
   sanitizeBezierTuple,
@@ -400,6 +401,11 @@ export function applyThemeToDocument(
     }
   }
 
+  // Per-theme effects win over the Appearance pattern / icon style while the theme sets them.
+  const fx = applyThemeFx(root, theme.fx, p, !isMonospaceChrome);
+  if (fx.iconStyle === 'monochrome') root.dataset.iconStyle = 'monochrome';
+  else if (fx.iconStyle) root.dataset.iconStyle = 'colorful';
+
   const sanitizeFontName = (raw?: string): string => {
     const trimmed = (raw || '').trim().replace(/[;{}<>]/g, '');
     if (!trimmed) return '';
@@ -461,7 +467,13 @@ export function loadCustomThemes(): WorkspaceTheme[] {
     const raw = localStorage.getItem(CUSTOM_THEMES_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    // fx feeds CSS, and custom themes arrive via sync and the assistant, so keep only the known shape.
+    return parsed.map((t: WorkspaceTheme) => {
+      const fx = sanitizeFx(t?.fx);
+      const { fx: _drop, ...rest } = t || ({} as WorkspaceTheme);
+      return fx ? { ...rest, fx } : (rest as WorkspaceTheme);
+    });
   } catch {
     return [];
   }
