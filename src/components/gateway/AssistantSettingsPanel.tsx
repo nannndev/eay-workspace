@@ -1,15 +1,16 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Cpu, ShieldAlert, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { ShieldAlert } from 'lucide-react';
 import { useGateway } from '../../hooks/gateway/useGatewayConnection';
-import { gwKey, useAssistantSettings, useCombos, useModels } from '../../hooks/gateway/gatewayQueries';
+import { gwKey, useAssistantSettings } from '../../hooks/gateway/gatewayQueries';
 import {
   AssistantApproval,
   AssistantMode,
   AssistantSettings,
   updateAssistantSettings,
 } from '../../lib/gateway';
-import { CustomSelect, SelectOption } from '../ui/CustomSelect';
+import { CustomSelect } from '../ui/CustomSelect';
+import { AssistantModelPicker } from '../assistant/AssistantModelPicker';
 import { COPILOT_NAME, EyaCharacter } from '../assistant/EyaCharacter';
 
 const MODES: { value: AssistantMode; label: string; sublabel: string }[] = [
@@ -33,28 +34,10 @@ export const AssistantSettingsPanel: React.FC<AssistantSettingsPanelProps> = ({ 
   const { config } = useGateway();
   const queryClient = useQueryClient();
   const { data: settings } = useAssistantSettings();
-  const { data: models = [] } = useModels();
-  const { data: combos = {} } = useCombos();
   const [confirmGod, setConfirmGod] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const modelOptions: SelectOption[] = useMemo(
-    () => [
-      { value: 'auto', label: 'auto (Gateway Default)', sublabel: 'Follows your routing preset', icon: <Sparkles className="w-3.5 h-3.5 text-[var(--accent-secondary)]" /> },
-      ...Object.keys(combos).map((c) => ({
-        value: `auto/${c}`,
-        label: `auto/${c}`,
-        sublabel: 'Saved Model Combo',
-        icon: <SlidersHorizontal className="w-3.5 h-3.5 text-[#38bdf8]" />,
-      })),
-      ...models
-        .filter((m) => m.enabled !== false)
-        .map((m) => ({ value: m.id, label: m.id, sublabel: m.owned_by || 'Provider model', icon: <Cpu className="w-3.5 h-3.5 text-[var(--text-muted)]" /> })),
-    ],
-    [models, combos]
-  );
-
-  const save = async (patch: Partial<Pick<AssistantSettings, 'mode' | 'approval' | 'model'>>, msg: string) => {
+  const save = async (patch: Partial<Pick<AssistantSettings, 'mode' | 'approval'>>, msg: string) => {
     setSaving(true);
     try {
       const next = await updateAssistantSettings(config, patch);
@@ -93,13 +76,7 @@ export const AssistantSettingsPanel: React.FC<AssistantSettingsPanelProps> = ({ 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
         <div className={card}>
           <span className="text-[12.5px] font-semibold text-[var(--text-primary)] block">Model</span>
-          <CustomSelect
-            value={settings.model}
-            onChange={(v) => void save({ model: v }, `Assistant model set to ${v}`)}
-            options={modelOptions}
-            mono
-            ariaLabel="Assistant model"
-          />
+          <AssistantModelPicker variant="field" direction="down" onNotice={onNotice} />
         </div>
         <div className={card}>
           <span className="text-[12.5px] font-semibold text-[var(--text-primary)] block">Access mode</span>
