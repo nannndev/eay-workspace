@@ -36,6 +36,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { useThemeState } from './hooks/theme/useThemeState';
 import { newUiActions, type UiAction } from './lib/workspace/uiAction';
+import { AssistantPanel } from './components/assistant/AssistantPanel';
 import { hydrateWorkspacePrefs } from './lib/workspace/prefSync';
 import { BUILTIN_THEMES } from './lib/theme/themePresets';
 import { useWorkspaceSessions } from './hooks/workspace/useWorkspaceSessions';
@@ -190,6 +191,7 @@ export default function App() {
   );
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const [showCanvas, setShowCanvas] = useState(false);
   const [showFiles, setShowFiles] = useState(false);
   const [sidebarsSwapped, setSidebarsSwapped] = useState<boolean>(() => {
@@ -332,6 +334,9 @@ export default function App() {
           break;
         case 'shortcuts-help':
           setShortcutsModalOpen((v) => !v);
+          break;
+        case 'assistant':
+          setAssistantOpen((v) => !v);
           break;
         case 'nav-1':
           setNavSection('workspace');
@@ -806,6 +811,7 @@ export default function App() {
               onToggleTerminalMode={theme.toggleTerminalMode}
               onToggleAsciiMode={theme.toggleAsciiMode}
               onSelectTransitionPattern={(pattern) => theme.updateAppearance({ themeTransition: pattern })}
+              onToggleAssistant={() => setAssistantOpen((v) => !v)}
             />
 
             <div className="flex-1 flex min-h-0">
@@ -1119,6 +1125,21 @@ export default function App() {
               setNavSection('workspace');
               void workspaceFiles.openFile(path, { activateTab: true });
             }}
+          />
+
+          <AssistantPanel
+            open={assistantOpen}
+            onClose={() => setAssistantOpen(false)}
+            uiContext={{
+              page: navSection,
+              projectId: activeProject?.id ?? null,
+              projectName: activeProject?.name,
+              theme: theme.activeTheme.id,
+              themes: [...BUILTIN_THEMES, ...theme.customThemes].map((t) => ({ id: t.id, name: t.name })),
+            }}
+            approvals={approvals}
+            onApprovalAnswered={() => void queryClient.invalidateQueries({ queryKey: gwKey(config, 'approvals') })}
+            onOpenSettings={() => navigate('/gateway/assistant')}
           />
 
           <FloatingApprovalToast

@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Bot,
   Command,
   Copy,
   FolderOpen,
@@ -73,6 +74,7 @@ interface AppTopBarProps {
   onToggleTerminalMode: (origin?: { x: number; y: number }) => void;
   onToggleAsciiMode?: (origin?: { x: number; y: number }) => void;
   onSelectTransitionPattern: (pattern: ThemeTransitionPattern) => void;
+  onToggleAssistant?: () => void;
 }
 
 export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
@@ -245,6 +247,20 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
             <Search className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
             <kbd className="text-[10.5px] font-mono leading-none text-[var(--text-muted)] tracking-tight">
               {isMac ? '⌘⇧P' : 'Ctrl⇧P'}
+            </kbd>
+          </button>
+        )}
+        {props.onToggleAssistant && (
+          <button
+            type="button"
+            onClick={props.onToggleAssistant}
+            title={`Workspace Assistant (${isMac ? '⌘J' : 'Ctrl+J'})`}
+            aria-label={`Workspace Assistant (${isMac ? '⌘J' : 'Ctrl+J'})`}
+            className="inline-flex items-center gap-1 h-7 px-2 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Bot className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+            <kbd className="text-[10.5px] font-mono leading-none text-[var(--text-muted)] tracking-tight">
+              {isMac ? '⌘J' : 'Ctrl+J'}
             </kbd>
           </button>
         )}
