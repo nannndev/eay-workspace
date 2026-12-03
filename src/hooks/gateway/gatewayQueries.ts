@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { GatewayConfig } from '../../types/gateway';
 import {
   getAccountsUsage,
+  getAssistantSettings,
   getGatewayAnalytics,
   getGatewayStats,
   getRoutingSettings,
@@ -60,6 +61,7 @@ export const useAccountUsage = () => {
     refetchOnMount: 'always',
   });
 };
+export const useAssistantSettings = () => useGatewayResource('assistant', getAssistantSettings);
 export const useRoutingSettings = () => useGatewayResource('routingSettings', getRoutingSettings);
 export const useSubagentTree = () => useGatewayResource('subagentTree', getSubagentTree);
 export const useApprovals = () => useGatewayResource('approvals', listApprovals);
