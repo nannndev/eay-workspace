@@ -209,10 +209,11 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
     onSelectTheme(nextTheme, undefined, true);
   };
 
-  const handleSaveAsCustom = (e: React.MouseEvent<HTMLButtonElement>) => {
+  /** Saves the draft over the preset it was opened from, or as a new preset when `asNew`. */
+  const handleSaveAsCustom = (e: React.MouseEvent<HTMLButtonElement>, asNew = false) => {
     const name = customName.trim() || 'Custom Theme';
     const id =
-      draft.isCustom && draft.name === name
+      !asNew && draft.isCustom && customThemes.some((t) => t.id === draft.id)
         ? draft.id
         : `custom-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36).slice(-4)}`;
 
@@ -233,6 +234,14 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
     setDraft(saved);
     setTab('presets');
     emitToast(`Saved "${saved.name}" theme`, 'success');
+  };
+
+  const openInBuilder = (theme: WorkspaceTheme, asCopy: boolean) => {
+    const base = asCopy ? { ...theme, id: `${theme.id}-copy`, isCustom: false } : theme;
+    setDraft({ ...base, palette: { ...theme.palette } });
+    setCustomName(asCopy || !theme.isCustom ? `${theme.name} Copy` : theme.name);
+    if (!asCopy) onSelectTheme(theme, undefined, true);
+    setTab('customize');
   };
 
   const handleDeleteCustom = (id: string) => {
@@ -535,6 +544,8 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
                       onImportJson={handleImportJson}
                       onSelectPreset={handleSelectPreset}
                       onDeleteCustomTheme={handleDeleteCustom}
+                      onEditPreset={(t) => openInBuilder(t, false)}
+                      onDuplicatePreset={(t) => openInBuilder(t, true)}
                       onOpenCustomizeTab={() => {
                         setDraft({ ...activeTheme, palette: { ...activeTheme.palette } });
                         setCustomName(
@@ -577,6 +588,8 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
                       onCopyJson={handleCopyJson}
                       onExportFile={handleExportFile}
                       onSaveAsCustom={handleSaveAsCustom}
+                      onSaveAsNew={(e) => handleSaveAsCustom(e, true)}
+                      isEditingSaved={Boolean(draft.isCustom && customThemes.some((t) => t.id === draft.id))}
                     />
                   )}
                 </AnimatePresence>

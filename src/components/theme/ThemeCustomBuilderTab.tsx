@@ -43,6 +43,9 @@ interface ThemeCustomBuilderTabProps {
   onCopyJson: () => void;
   onExportFile: () => void;
   onSaveAsCustom: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  onSaveAsNew: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  /** The draft is an existing saved preset, so the main button updates it in place. */
+  isEditingSaved: boolean;
 }
 
 const TOKEN_GROUPS: Array<{
@@ -83,6 +86,8 @@ export const ThemeCustomBuilderTab: React.FC<ThemeCustomBuilderTabProps> = ({
   onCopyJson,
   onExportFile,
   onSaveAsCustom,
+  onSaveAsNew,
+  isEditingSaved,
 }) => {
   const fieldByKey = new Map(COLOR_FIELDS.map((f) => [f.key, f]));
 
@@ -372,13 +377,23 @@ export const ThemeCustomBuilderTab: React.FC<ThemeCustomBuilderTabProps> = ({
           </button>
         </div>
 
+        {isEditingSaved && (
+          <button
+            type="button"
+            onClick={onSaveAsNew}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Copy className="w-3.5 h-3.5" />
+            <span>Save as New</span>
+          </button>
+        )}
         <button
           type="button"
           onClick={onSaveAsCustom}
           className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Check className="w-3.5 h-3.5" />
-          <span>Save Custom Theme</span>
+          <span>{isEditingSaved ? 'Update Preset' : 'Save as Preset'}</span>
         </button>
       </div>
     </motion.div>
