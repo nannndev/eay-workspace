@@ -35,6 +35,9 @@ import {
 } from './hooks/gateway/gatewayQueries';
 import { useQueryClient } from '@tanstack/react-query';
 import { useThemeState } from './hooks/theme/useThemeState';
+import { newUiActions, type UiAction } from './lib/workspace/uiAction';
+import { hydrateWorkspacePrefs } from './lib/workspace/prefSync';
+import { BUILTIN_THEMES } from './lib/theme/themePresets';
 import { useWorkspaceSessions } from './hooks/workspace/useWorkspaceSessions';
 import { useProjectWorkspaceFiles } from './hooks/files/useProjectWorkspaceFiles';
 import { useChatStream } from './hooks/workspace/useChatStream';
@@ -166,6 +169,8 @@ export default function App() {
 
   const sessionsRef = useRef(ws.sessions);
   sessionsRef.current = ws.sessions;
+  const uiActionCursorRef = useRef(Date.now() / 1000);
+  const uiActionHandlerRef = useRef<(action: UiAction) => void>(() => {});
 
   const openSession = useCallback(
     (id: string) => {
@@ -380,6 +385,43 @@ export default function App() {
     openSession(createdId);
     return createdId;
   };
+
+  // Workspace Assistant: apply the UI actions its eay_control tools send over /gateway/events.
+  uiActionHandlerRef.current = (action: UiAction) => {
+    switch (action.kind) {
+      case 'set_theme': {
+        const next = [...BUILTIN_THEMES, ...theme.customThemes].find((t) => t.id === action.theme);
+        if (next) theme.selectTheme(next);
+        break;
+      }
+      case 'navigate':
+        navigate(action.path, { flushSync: true });
+        break;
+      case 'open_project':
+        if (projects.some((p) => p.id === action.projectId)) {
+          setActiveProjectId(action.projectId);
+          newSession(undefined, { projectId: action.projectId });
+        }
+        break;
+      case 'open_session':
+        openSession(action.sessionId);
+        break;
+      case 'reload_prefs':
+        void hydrateWorkspacePrefs(config).then((changed) => {
+          if (changed.includes('eay_workspace_custom_themes_v1')) theme.reloadCustomThemes();
+        });
+        break;
+      case 'reload_data':
+        void queryClient.invalidateQueries({ queryKey: gwKey(config, action.what === 'projects' ? 'projects' : 'gatewaySessions') });
+        if (action.what === 'sessions') void ws.refreshFromGateway();
+        break;
+    }
+  };
+  useEffect(() => {
+    const { actions, lastTs } = newUiActions(gw.liveEvents, uiActionCursorRef.current);
+    uiActionCursorRef.current = lastTs;
+    actions.forEach((a) => uiActionHandlerRef.current(a));
+  }, [gw.liveEvents]);
 
   const launchChat = (model: string, teamId?: string | null) =>
     newSession(activeSession.mode, {

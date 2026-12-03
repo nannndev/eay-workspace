@@ -185,9 +185,13 @@ export function useThemeState() {
     [activeTheme.id]
   );
 
+  /** Re-read custom themes after something outside this hook (gateway sync) changed them. */
+  const reloadCustomThemes = useCallback(() => setCustomThemes(loadCustomThemes()), []);
+
   return {
     activeTheme,
     customThemes,
+    reloadCustomThemes,
     appearance,
     isTerminal: appearance.interfaceMode === 'terminal',
     isAscii: appearance.interfaceMode === 'ascii',
