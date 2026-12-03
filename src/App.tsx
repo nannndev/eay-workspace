@@ -665,6 +665,14 @@ export default function App() {
             activeSessionId={activeSession.id}
             gatewaySessions={gatewaySessions}
             onSelectProject={selectProject}
+            onOpenProjectDetail={(projectId) => openProjectPage(projectId)}
+            activeProjectDetailId={
+              navSection === 'projects' &&
+              projectRouteMatch?.params.projectId &&
+              !location.pathname.endsWith('/tasks')
+                ? projectRouteMatch.params.projectId
+                : null
+            }
             onOpenProjectTasks={(projectId) => {
               setActiveProjectId(projectId);
               navigate(`/tasks/${projectId}`, { flushSync: true });
@@ -812,6 +820,8 @@ export default function App() {
               onToggleAsciiMode={theme.toggleAsciiMode}
               onSelectTransitionPattern={(pattern) => theme.updateAppearance({ themeTransition: pattern })}
               onToggleAssistant={() => setAssistantOpen((v) => !v)}
+              assistantOpen={assistantOpen}
+              assistantPendingCount={approvals.filter((a) => a.agent === 'eay-assistant').length}
             />
 
             <div className="flex-1 flex min-h-0">
@@ -1138,6 +1148,9 @@ export default function App() {
               themes: [...BUILTIN_THEMES, ...theme.customThemes].map((t) => ({ id: t.id, name: t.name })),
             }}
             approvals={approvals}
+            liveEvents={gw.liveEvents}
+            isAscii={theme.isAscii}
+            motionPreset={appearance.motionPreset}
             onApprovalAnswered={() => void queryClient.invalidateQueries({ queryKey: gwKey(config, 'approvals') })}
             onOpenSettings={() => {
               setAssistantOpen(false);

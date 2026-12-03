@@ -1,10 +1,11 @@
 import React from 'react';
 import {
-  Bot,
+  ArrowUpRight,
   Command,
   Copy,
   FolderOpen,
   Keyboard,
+  LayoutDashboard,
   LayoutPanelTop,
   Palette,
   PanelLeftOpen,
@@ -19,6 +20,7 @@ import { isMacPlatform } from '../../lib/workspace/keyboardShortcuts';
 import { ThemeSwitcherDropdown } from '../theme/ThemeSwitcherDropdown';
 import { useContextMenu } from '../ui/ContextMenuProvider';
 import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
+import { COPILOT_NAME, EyaCharacter } from '../assistant/EyaCharacter';
 
 const SECTION_TITLES: Record<Exclude<NavSection, 'workspace'>, string> = {
   tasks: 'Project Tasks',
@@ -75,6 +77,8 @@ interface AppTopBarProps {
   onToggleAsciiMode?: (origin?: { x: number; y: number }) => void;
   onSelectTransitionPattern: (pattern: ThemeTransitionPattern) => void;
   onToggleAssistant?: () => void;
+  assistantOpen?: boolean;
+  assistantPendingCount?: number;
 }
 
 export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
@@ -89,6 +93,16 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
       subtitle: props.projectName ? `${props.projectName} / ${titleLabel}` : titleLabel,
       headerIcon: <LayoutPanelTop className="w-3.5 h-3.5 text-[var(--accent)]" />,
       items: [
+        ...(props.projectName && props.onOpenProjectPage
+          ? [
+              {
+                id: 'topbar-open-project-details',
+                label: `Open ${props.projectName} Details`,
+                icon: <LayoutDashboard className="w-3.5 h-3.5 text-[var(--accent)]" />,
+                onSelect: props.onOpenProjectPage,
+              },
+            ]
+          : []),
         ...(props.onOpenGlobalSearch
           ? [
               {
@@ -203,10 +217,18 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
                 <button
                   type="button"
                   onClick={props.onOpenProjectPage}
-                  title={`Open ${props.projectName} details & settings`}
-                  className={`text-[var(--text-muted)] hover:text-[var(--text-primary)] truncate max-w-[160px] transition-colors cursor-pointer ${NAME_PRIVACY_CLASS}`}
+                  title={`Open ${props.projectName} details (Overview, Coretext, Files & Usage)`}
+                  className={`group inline-flex items-center gap-1.5 h-7 px-2 -ml-1 rounded-[var(--radius-sm)] border text-xs font-medium transition-colors whitespace-nowrap min-w-0 max-w-[196px] cursor-pointer ${
+                    navSection === 'projects'
+                      ? 'border-[var(--accent)]/50 bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]'
+                  }`}
                 >
-                  {props.isAscii ? `~/${props.projectName}` : props.projectName}
+                  <FolderOpen className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                  <span className={`truncate ${NAME_PRIVACY_CLASS}`}>
+                    {props.isAscii ? `~/${props.projectName}` : props.projectName}
+                  </span>
+                  <ArrowUpRight className="w-3 h-3 text-[var(--text-muted)] group-hover:text-[var(--accent)] shrink-0 transition-colors" />
                 </button>
               ) : (
                 <span className={`text-[var(--text-muted)] truncate max-w-[160px] ${NAME_PRIVACY_CLASS}`}>
@@ -254,14 +276,39 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
           <button
             type="button"
             onClick={props.onToggleAssistant}
-            title={`Workspace Assistant (${isMac ? '⌘J' : 'Ctrl+J'})`}
+            aria-pressed={Boolean(props.assistantOpen)}
+            title={`${COPILOT_NAME} · Workspace Copilot (${isMac ? '⌘J' : 'Ctrl+J'})${
+              props.assistantPendingCount ? ` · ${props.assistantPendingCount} approval waiting` : ''
+            }`}
             aria-label={`Workspace Assistant (${isMac ? '⌘J' : 'Ctrl+J'})`}
-            className="inline-flex items-center gap-1 h-7 px-2 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className={`inline-flex items-center gap-1.5 h-7 px-2 text-xs rounded-[var(--radius-sm)] border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              props.assistantOpen
+                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+            }`}
           >
-            <Bot className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-            <kbd className="text-[10.5px] font-mono leading-none text-[var(--text-muted)] tracking-tight">
-              {isMac ? '⌘J' : 'Ctrl+J'}
-            </kbd>
+            <EyaCharacter
+              size="xs"
+              mood={
+                props.assistantPendingCount && props.assistantPendingCount > 0
+                  ? 'approval'
+                  : props.assistantOpen
+                  ? 'happy'
+                  : 'idle'
+              }
+              isAscii={props.isAscii}
+              reducedMotion={props.appearance.motionPreset === 'reduced'}
+            />
+            <span className="font-medium text-[11.5px]">{COPILOT_NAME}</span>
+            {props.assistantPendingCount && props.assistantPendingCount > 0 ? (
+              <span className="text-[10.5px] font-mono tabular-nums font-semibold text-[var(--status-warn)]">
+                {props.assistantPendingCount}
+              </span>
+            ) : (
+              <kbd className="text-[10.5px] font-mono leading-none text-[var(--text-muted)] tracking-tight">
+                {isMac ? '⌘J' : 'Ctrl+J'}
+              </kbd>
+            )}
           </button>
         )}
         <button

@@ -483,9 +483,11 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
                                         {s.model}
                                       </div>
                                     </div>
-                                    {statusInfo && statusInfo.kind !== 'idle' && (
-                                      <StatusIndicator status={statusInfo} compact />
-                                    )}
+                                    <StatusIndicator
+                                      status={statusInfo || { kind: 'idle' }}
+                                      compact
+                                      showIdle
+                                    />
                                   </button>
                                 );
                               })}
@@ -513,6 +515,17 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
                                       </div>
                                     )}
                                   </div>
+                                  <StatusIndicator
+                                    status={{
+                                      kind: 'idle',
+                                      label:
+                                        health.status === 'ok'
+                                          ? 'External gateway session · Ready'
+                                          : 'Gateway offline',
+                                    }}
+                                    compact
+                                    showIdle
+                                  />
                                 </button>
                               ))}
                               </>

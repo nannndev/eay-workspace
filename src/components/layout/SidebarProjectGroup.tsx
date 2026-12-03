@@ -14,6 +14,7 @@ import {
   GitBranch,
   GripVertical,
   KanbanSquare,
+  LayoutDashboard,
   MessageSquare,
   Pencil,
   PenLine,
@@ -120,6 +121,8 @@ interface SidebarProjectGroupProps {
   onCommitRename: () => void;
   onToggleCollapse: () => void;
   onSelectProject: (id: string | null) => void;
+  onOpenProjectDetail?: (projectId: string) => void;
+  isDetailActive?: boolean;
   onOpenProjectTasks?: (projectId: string) => void;
   isTasksActive?: boolean;
   onToggleHideProject: (projectId: string) => void;
@@ -157,6 +160,8 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
   onCommitRename,
   onToggleCollapse,
   onSelectProject,
+  onOpenProjectDetail,
+  isDetailActive = false,
   onOpenProjectTasks,
   isTasksActive = false,
   onToggleHideProject,
@@ -273,6 +278,16 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
                 icon: <Plus className="w-3.5 h-3.5 text-[var(--accent)]" />,
                 onSelect: () => onNewSession(group.id),
               },
+              ...(group.project && onOpenProjectDetail
+                ? [
+                    {
+                      id: 'proj-details',
+                      label: 'Open Project Details',
+                      icon: <LayoutDashboard className="w-3.5 h-3.5 text-[var(--accent)]" />,
+                      onSelect: () => onOpenProjectDetail(group.project!.id),
+                    },
+                  ]
+                : []),
               ...(group.project && onOpenProjectTasks
                 ? [
                     {
@@ -287,7 +302,7 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
                 ? [
                     {
                       id: 'proj-settings',
-                      label: 'Project Settings & Instructions',
+                      label: 'Quick Edit Project',
                       icon: <Settings className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
                       onSelect: () => onOpenProjectModal(group.project),
                     },
@@ -323,10 +338,13 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
             ],
           });
         }}
-        className={`group relative flex items-center gap-1 px-1.5 py-1.5 rounded-[var(--radius-sm)] transition-colors ${
+        data-sticky-project-header="true"
+        className={`group sticky top-0 z-30 flex items-center gap-1 px-1.5 py-1.5 rounded-[var(--radius-sm)] transition-colors backdrop-blur-md ${
+          open && !group.isHidden ? 'border-b border-[var(--border-subtle)]/70' : ''
+        } ${
           isActiveGroup
-            ? 'text-[var(--text-primary)] bg-[var(--bg-hover)]/55'
-            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]/80 hover:text-[var(--text-primary)]'
+            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+            : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
         }`}
       >
         {isDraggable && (
@@ -381,7 +399,7 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
             className={`flex items-center gap-0.5 transition-opacity duration-150 ${
               group.isHidden
                 ? 'opacity-100'
-                : 'absolute right-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100'
+                : 'absolute right-0 pl-2 pr-0.5 py-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-elevated)]/95 backdrop-blur-[2px] opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto'
             }`}
           >
             {group.project && (
@@ -396,12 +414,23 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
                 {group.isHidden ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
               </button>
             )}
+            {group.project && !group.isHidden && onOpenProjectDetail && (
+              <button
+                type="button"
+                onClick={() => onOpenProjectDetail(group.project!.id)}
+                aria-label={`Open project details for ${group.name}`}
+                title={`Open ${group.name} Overview & Details`}
+                className="p-1 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:bg-[var(--bg-canvas)]/80 transition-colors cursor-pointer"
+              >
+                <LayoutDashboard className="w-3 h-3" />
+              </button>
+            )}
             {group.project && !group.isHidden && (
               <button
                 type="button"
                 onClick={() => onOpenProjectModal(group.project)}
                 aria-label={`Project settings for ${group.name}`}
-                title="Project details & settings"
+                title="Quick edit project"
                 className="p-1 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--icon-edit)] hover:bg-[var(--bg-canvas)]/80 transition-colors cursor-pointer"
               >
                 <Settings className="w-3 h-3" />
@@ -435,19 +464,43 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
             className="overflow-hidden"
           >
             <div className="ml-7 pl-2.5 mt-0.5 pb-1 border-l border-[var(--border-subtle)]/80 space-y-0.5">
-              {group.project && onOpenProjectTasks && (
-                <button
-                  type="button"
-                  onClick={() => onOpenProjectTasks(group.project!.id)}
-                  className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-[var(--radius-sm)] text-left text-[12px] font-medium transition-colors cursor-pointer ${
-                    isTasksActive
-                      ? 'bg-[var(--accent-secondary-soft)] text-[var(--text-primary)] border border-[var(--accent-secondary)]/35'
-                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]/80 hover:text-[var(--text-primary)] border border-transparent'
+              {group.project && (onOpenProjectDetail || onOpenProjectTasks) && (
+                <div
+                  className={`grid gap-1 mb-1 ${
+                    onOpenProjectDetail && onOpenProjectTasks ? 'grid-cols-2' : 'grid-cols-1'
                   }`}
                 >
-                  <KanbanSquare className="w-3.5 h-3.5 shrink-0 text-[var(--accent-secondary)]" />
-                  <span className="truncate">Tasks</span>
-                </button>
+                  {onOpenProjectDetail && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenProjectDetail(group.project!.id)}
+                      title={`Open ${group.name} overview, Coretext, files & usage`}
+                      className={`flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-[var(--radius-sm)] text-[11.5px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                        isDetailActive
+                          ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] border border-[var(--accent)]/45'
+                          : 'bg-[var(--bg-canvas)]/60 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]/80 hover:text-[var(--text-primary)] border border-[var(--border-subtle)]/70'
+                      }`}
+                    >
+                      <LayoutDashboard className="w-3.5 h-3.5 shrink-0 text-[var(--accent)]" />
+                      <span className="truncate">Overview</span>
+                    </button>
+                  )}
+                  {onOpenProjectTasks && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenProjectTasks(group.project!.id)}
+                      title={`Open ${group.name} tasks board`}
+                      className={`flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-[var(--radius-sm)] text-[11.5px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                        isTasksActive
+                          ? 'bg-[var(--accent-secondary-soft)] text-[var(--text-primary)] border border-[var(--accent-secondary)]/45'
+                          : 'bg-[var(--bg-canvas)]/60 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]/80 hover:text-[var(--text-primary)] border border-[var(--border-subtle)]/70'
+                      }`}
+                    >
+                      <KanbanSquare className="w-3.5 h-3.5 shrink-0 text-[var(--accent-secondary)]" />
+                      <span className="truncate">Tasks</span>
+                    </button>
+                  )}
+                </div>
               )}
               {count === 0 && (
                 <div className="px-2 py-1 text-[11px] text-[var(--text-muted)]">
@@ -628,11 +681,9 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
                                 )}
                               </div>
                             </div>
-                            {status.kind !== 'idle' && (
-                              <span className="shrink-0 flex items-center justify-center group-hover:opacity-0 transition-opacity duration-150">
-                                <StatusIndicator status={status} />
-                              </span>
-                            )}
+                            <span className="shrink-0 flex items-center justify-center group-hover:opacity-0 transition-opacity duration-150">
+                              <StatusIndicator status={status} showIdle />
+                            </span>
                           </button>
                         )}
                         {renaming?.key !== key && (
@@ -682,6 +733,18 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
                                 {gs.team ? ` · ${gs.team}` : ''}
                               </div>
                             </div>
+                            <span className="shrink-0 flex items-center justify-center group-hover:opacity-0 transition-opacity duration-150">
+                              <StatusIndicator
+                                status={{
+                                  kind: 'idle',
+                                  label:
+                                    health.status === 'ok'
+                                      ? 'External gateway session · Ready'
+                                      : 'Gateway offline',
+                                }}
+                                showIdle
+                              />
+                            </span>
                           </button>
                         )}
                         {renaming?.key !== key && (

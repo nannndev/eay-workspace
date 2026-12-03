@@ -725,6 +725,75 @@ html[data-density="compact"] .density-pad {
   animation: heartbeatBeacon var(--hb-duration, 1.4s) cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
+/* Subtle concentric pulse for active session health indicators */
+@keyframes sessionHealthPulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  70% {
+    transform: scale(2.25);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.25);
+    opacity: 0;
+  }
+}
+
+.animate-session-health-pulse {
+  animation: sessionHealthPulse 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+/* Interactive Eya copilot character micro-animations */
+@keyframes eyaFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+@keyframes eyaBlink {
+  0%, 92%, 100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.08);
+  }
+}
+
+@keyframes eyaSleepZ {
+  0% {
+    transform: translate(0, 0) scale(0.8);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(5px, -9px) scale(1.05);
+    opacity: 0;
+  }
+}
+
+.eya-float {
+  animation: eyaFloat 3.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.eya-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: eyaBlink 4.6s ease-in-out infinite;
+}
+
+.eya-sleep-z {
+  animation: eyaSleepZ 2.6s ease-out infinite;
+}
+
 /* Smooth loading shimmer skeleton */
 @keyframes shimmerSweep {
   0% {

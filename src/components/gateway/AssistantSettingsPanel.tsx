@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bot, Cpu, ShieldAlert, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { Cpu, ShieldAlert, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { useGateway } from '../../hooks/gateway/useGatewayConnection';
 import { gwKey, useAssistantSettings, useCombos, useModels } from '../../hooks/gateway/gatewayQueries';
 import {
@@ -10,6 +10,7 @@ import {
   updateAssistantSettings,
 } from '../../lib/gateway';
 import { CustomSelect, SelectOption } from '../ui/CustomSelect';
+import { COPILOT_NAME, EyaCharacter } from '../assistant/EyaCharacter';
 
 const MODES: { value: AssistantMode; label: string; sublabel: string }[] = [
   { value: 'read_only', label: 'Read only', sublabel: 'Looks at everything; may only switch theme and pages' },
@@ -73,12 +74,18 @@ export const AssistantSettingsPanel: React.FC<AssistantSettingsPanelProps> = ({ 
   const card = 'space-y-2 p-3.5 rounded-[10px] bg-[var(--bg-elevated)]/60 border border-[var(--border-subtle)]';
   return (
     <section className="rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-5">
-      <div className="flex items-center gap-2 pb-3 border-b border-[var(--border-subtle)]">
-        <Bot className="w-4 h-4 text-[var(--accent-secondary)]" />
+      <div className="flex items-center gap-3 pb-3 border-b border-[var(--border-subtle)]">
+        <EyaCharacter
+          size="sm"
+          mood={settings.mode === 'god' ? 'approval' : 'idle'}
+          interactive
+        />
         <div>
-          <h3 className="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">Workspace Assistant</h3>
+          <h3 className="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">
+            {COPILOT_NAME} · Workspace Copilot
+          </h3>
           <p className="text-[11.5px] text-[var(--text-muted)] m-0">
-            What the assistant may do. The gateway enforces this on every run; the assistant can never change it itself.
+            What {COPILOT_NAME} may do. The gateway enforces this on every run; {COPILOT_NAME} can never change it itself.
           </p>
         </div>
       </div>

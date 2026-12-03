@@ -71,6 +71,8 @@ interface AppSidebarProps {
   activeSessionId: string;
   gatewaySessions: GatewaySessionSummary[];
   onSelectProject: (id: string | null) => void;
+  onOpenProjectDetail?: (projectId: string) => void;
+  activeProjectDetailId?: string | null;
   onOpenProjectTasks?: (projectId: string) => void;
   activeProjectTasksId?: string | null;
   onSelectSession: (projectId: string | null, sessionId: string) => void;
@@ -698,7 +700,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
                 )
             );
 
-            // Compute rolled-up project live status
+            // Compute rolled-up project live status (approval > running > error)
             let groupStatus: SessionStatusInfo = { kind: 'idle' };
             for (const s of allLocalRows) {
               const st = sessionStatusMap.get(s.id);
@@ -707,6 +709,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
                 break;
               }
               if (st?.kind === 'running' && groupStatus.kind !== 'running') {
+                groupStatus = st;
+              } else if (st?.kind === 'error' && groupStatus.kind === 'idle') {
                 groupStatus = st;
               }
             }
@@ -750,6 +754,10 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
                   setCollapsed((c) => ({ ...c, [group.id ?? '']: open }))
                 }
                 onSelectProject={props.onSelectProject}
+                onOpenProjectDetail={props.onOpenProjectDetail}
+                isDetailActive={Boolean(
+                  group.project && props.activeProjectDetailId === group.project.id
+                )}
                 onOpenProjectTasks={props.onOpenProjectTasks}
                 isTasksActive={Boolean(
                   group.project && props.activeProjectTasksId === group.project.id

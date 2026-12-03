@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { buildAssistantMessages, latestAssistantThread, newAssistantThread, uiContextMessage } from './assistantThread';
+import {
+  buildAssistantMessages,
+  buildAssistantQuickPrompts,
+  deriveAssistantTitle,
+  extractAssistantRunSteps,
+  latestAssistantThread,
+  newAssistantThread,
+  sortAssistantThreads,
+  uiContextMessage,
+} from './assistantThread';
 
 const ctx = {
   page: 'skills',
@@ -37,6 +46,32 @@ describe('assistantThread', () => {
       { id: 'c', messages: [], updatedAt: 9 },
     ];
     expect(latestAssistantThread(sessions)?.id).toBe('b');
+    expect(sortAssistantThreads(sessions).map((t) => t.id)).toEqual(['b', 'a']);
     expect(latestAssistantThread([{ id: 'c', messages: [] }])).toBeNull();
+  });
+
+  it('derives clean titles and context-aware quick prompts', () => {
+    expect(deriveAssistantTitle('  switch   theme to paper  ')).toBe('switch theme to paper');
+    expect(deriveAssistantTitle('x'.repeat(80)).endsWith('…')).toBe(true);
+
+    const prompts = buildAssistantQuickPrompts(ctx);
+    expect(prompts).toHaveLength(4);
+    expect(prompts[0].label).toContain('Alpha');
+    expect(prompts.some((p) => p.label.includes('Ocean'))).toBe(true);
+  });
+
+  it('extracts chronological tool calls and ui_action steps for an active run', () => {
+    const steps = extractAssistantRunSteps(
+      [
+        { id: 'e3', run_id: 'run-1', phase: 'ui_action', meta: { ui: { kind: 'set_theme', theme: 'paper-studio' } } },
+        { id: 'e2', run_id: 'run-1', phase: 'tool_done', tool: 'mcp__eay_control__set_theme', message: 'Applied' },
+        { id: 'e1', run_id: 'run-1', phase: 'tool_start', tool: 'mcp__eay_control__set_theme' },
+        { id: 'e0', run_id: 'other-run', phase: 'tool_start', tool: 'mcp__eay_control__ignored' },
+      ],
+      'run-1'
+    );
+    expect(steps).toHaveLength(2);
+    expect(steps[0]).toMatchObject({ label: 'set theme', status: 'done', kind: 'tool' });
+    expect(steps[1]).toMatchObject({ label: 'set theme', detail: 'paper-studio', kind: 'ui_action' });
   });
 });

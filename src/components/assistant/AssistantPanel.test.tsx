@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AssistantPanel } from './AssistantPanel';
@@ -50,5 +50,91 @@ describe('AssistantPanel', () => {
     expect(screen.getByText('toggle_skill')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: /Allow/ }));
     await waitFor(() => expect(calls.find((c) => c.path === '/gateway/approvals/ap1')?.body).toEqual({ approve: true }));
+  });
+
+  it('dispatches context-aware quick prompts, supports retry, and closes on Escape', async () => {
+    const onClose = vi.fn();
+    let count = 0;
+    const calls = mockGateway({
+      'GET /gateway/workspace/sessions': { body: { sessions: [] } },
+      'POST /v1/chat/completions': () => {
+        count += 1;
+        return { body: { choices: [{ message: { role: 'assistant', content: `Answer #${count}` } }] } };
+      },
+    });
+    renderWithGateway(
+      <AssistantPanel
+        open
+        onClose={onClose}
+        uiContext={ctx}
+        approvals={[]}
+        onApprovalAnswered={() => {}}
+        onOpenSettings={() => {}}
+        motionPreset="reduced"
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: /Check providers & model routing/i }));
+    expect(await screen.findByText('Answer #1')).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Retry response' }));
+    expect(await screen.findByText('Answer #2')).toBeTruthy();
+    expect(calls.filter((c) => c.path === '/v1/chat/completions')).toHaveLength(2);
+
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens thread history drawer to switch and delete saved conversations', async () => {
+    const calls = mockGateway({
+      'GET /gateway/workspace/sessions': {
+        body: {
+          sessions: [
+            {
+              id: 'assistant-2',
+              kind: 'assistant',
+              title: 'Recent Theme Change',
+              projectId: null,
+              updatedAt: 2000,
+              messages: [{ id: 'm1', role: 'user', content: 'Switch theme', createdAt: 2000 }],
+            },
+            {
+              id: 'assistant-1',
+              kind: 'assistant',
+              title: 'Earlier Providers Audit',
+              projectId: null,
+              updatedAt: 1000,
+              messages: [{ id: 'm0', role: 'user', content: 'List providers', createdAt: 1000 }],
+            },
+          ],
+        },
+      },
+      'DELETE /gateway/workspace/sessions/assistant-1': { body: {} },
+    });
+
+    renderWithGateway(
+      <AssistantPanel
+        open
+        onClose={() => {}}
+        uiContext={ctx}
+        approvals={[]}
+        onApprovalAnswered={() => {}}
+        onOpenSettings={() => {}}
+        motionPreset="reduced"
+      />
+    );
+
+    expect(await screen.findByText('Switch theme')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Conversation history' }));
+    expect(await screen.findByText('Earlier Providers Audit')).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: /^Earlier Providers Audit/i }));
+    expect(await screen.findByText('List providers')).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Conversation history' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete conversation Earlier Providers Audit' }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === 'DELETE' && c.path === '/gateway/workspace/sessions/assistant-1')).toBe(true)
+    );
   });
 });

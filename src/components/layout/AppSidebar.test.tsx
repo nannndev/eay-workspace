@@ -123,4 +123,65 @@ describe('AppSidebar collapsible navigation & side swap', () => {
     // ASCII Palette bar removed so ASCII mode adapts to active theme preference
     expect(screen.queryByText('ASCII PALETTE')).toBeNull();
   });
+
+  it('renders sticky project headers and exposes Overview & Tasks shortcuts for project detail discoverability', () => {
+    const onOpenProjectDetail = vi.fn();
+    const onOpenProjectTasks = vi.fn();
+    const s1 = createSession('vibe', 'p1', { title: 'Session One', model: 'auto' });
+
+    const { container } = renderSidebar({
+      projects: [{ id: 'p1', name: 'Eay Core', instructions: '', metadata: {} }],
+      sessions: [s1],
+      activeSessionId: s1.id,
+      onOpenProjectDetail,
+      onOpenProjectTasks,
+    });
+
+    const stickyHeaders = container.querySelectorAll('[data-sticky-project-header="true"]');
+    expect(stickyHeaders.length).toBeGreaterThan(0);
+    expect(stickyHeaders[0].className).toContain('sticky');
+    expect(stickyHeaders[0].className).toContain('top-0');
+
+    // Compact Overview & Tasks shortcuts visible inside expanded project folder
+    fireEvent.click(screen.getByRole('button', { name: 'Overview' }));
+    expect(onOpenProjectDetail).toHaveBeenCalledWith('p1');
+
+    fireEvent.click(screen.getByTitle('Open Eay Core tasks board'));
+    expect(onOpenProjectTasks).toHaveBeenCalledWith('p1');
+
+    // Header hover action also opens Project Details directly
+    fireEvent.click(screen.getByRole('button', { name: 'Open project details for Eay Core' }));
+    expect(onOpenProjectDetail).toHaveBeenCalledTimes(2);
+  });
+
+  it('displays color-coded visual health indicators on every session entry with pulsing for active runs', () => {
+    const now = Date.now();
+    const sActive = createSession('vibe', 'p1', { title: 'Streaming Chat', model: 'auto' });
+    const sErr = createSession('vibe', 'p1', { title: 'Errored Chat', model: 'auto' });
+    sErr.messages.push({
+      id: 'err-1',
+      role: 'assistant',
+      content: '',
+      error: '502 upstream error',
+      createdAt: now - 4000,
+    });
+    const sIdle = createSession('vibe', 'p1', { title: 'Idle Chat', model: 'auto' });
+    sIdle.updatedAt = now - 600_000;
+
+    const { container } = renderSidebar({
+      projects: [{ id: 'p1', name: 'Eay Core', instructions: '', metadata: {} }],
+      sessions: [sActive, sErr, sIdle],
+      activeSessionId: sActive.id,
+      activeRunsBySession: { [sActive.id]: 'run-live' },
+    });
+
+    const runningIndicators = container.querySelectorAll('[data-session-health="running"]');
+    const errorIndicators = container.querySelectorAll('[data-session-health="error"]');
+    const idleIndicators = container.querySelectorAll('[data-session-health="idle"]');
+
+    expect(runningIndicators.length).toBeGreaterThan(0);
+    expect(runningIndicators[0].querySelector('[data-health-pulse="true"]')).toBeTruthy();
+    expect(errorIndicators.length).toBe(1);
+    expect(idleIndicators.length).toBe(1);
+  });
 });

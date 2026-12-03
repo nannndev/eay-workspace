@@ -1,5 +1,4 @@
 import React from 'react';
-import { Loader2, ShieldAlert } from 'lucide-react';
 import {
   GatewayApproval,
   GatewayEvent,
@@ -19,6 +18,8 @@ export interface LiveAgentActivity {
   approvalRunIds: Set<string>;
   activeRunPhaseByAgent: Map<string, string>;
   activeRunPhaseById: Map<string, string>;
+  errorRunIds: Set<string>;
+  errorAgents: Set<string>;
 }
 
 export const PROJECT_ORDER_KEY = 'eay_project_order_v1';
@@ -34,6 +35,8 @@ export const TERMINAL_PHASES = new Set([
   'canceled',
   'timeout',
 ]);
+
+const ERROR_PHASES = new Set(['error', 'failed', 'tool_error', 'timeout']);
 
 export function loadStringArray(key: string): string[] {
   try {
@@ -83,29 +86,46 @@ export function computeLiveAgentActivity(
 
   const activeRunPhaseByAgent = new Map<string, string>();
   const activeRunPhaseById = new Map<string, string>();
-  const activeRuns = flattenRuns(subagentTree).filter((r) => {
+  const errorRunIds = new Set<string>();
+  const errorAgents = new Set<string>();
+
+  const allRuns = flattenRuns(subagentTree);
+  for (const r of allRuns) {
     const st = (r.status || r.phase || '').toLowerCase();
-    return st && !TERMINAL_PHASES.has(st);
-  });
-  for (const r of activeRuns) {
-    const phase = shortPhaseLabel(r.phase || r.status);
     const ag = r.agent || r.role || '';
+    if (Boolean(r.error) || ERROR_PHASES.has(st)) {
+      if (r.id) errorRunIds.add(r.id);
+      if (ag) errorAgents.add(ag);
+      continue;
+    }
+    if (!st || TERMINAL_PHASES.has(st)) continue;
+    const phase = shortPhaseLabel(r.phase || r.status);
     if (ag) activeRunPhaseByAgent.set(ag, phase);
     if (r.id) activeRunPhaseById.set(r.id, phase);
   }
 
-  // Also inspect latest SSE event per run_id (within last 25s)
+  // Also inspect latest SSE event per run_id (liveEvents is newest-first)
   const now = Date.now();
   const latestEventByRun = new Map<string, GatewayEvent>();
   for (const ev of liveEvents) {
     const rid = ev.run_id || ev.id;
-    if (!rid) continue;
+    if (!rid || latestEventByRun.has(rid)) continue;
     latestEventByRun.set(rid, ev);
   }
   for (const [rid, ev] of latestEventByRun.entries()) {
     const phase = (ev.phase || '').toLowerCase();
-    if (!phase || TERMINAL_PHASES.has(phase)) continue;
+    if (!phase) continue;
     const evTs = ev.ts ? (ev.ts < 1e12 ? ev.ts * 1000 : ev.ts) : now;
+
+    if (ERROR_PHASES.has(phase)) {
+      if (now - evTs <= 120_000) {
+        errorRunIds.add(rid);
+        if (ev.agent) errorAgents.add(ev.agent);
+      }
+      continue;
+    }
+
+    if (TERMINAL_PHASES.has(phase)) continue;
     if (now - evTs > 25_000) continue;
     const label = shortPhaseLabel(phase);
     activeRunPhaseById.set(rid, label);
@@ -114,7 +134,14 @@ export function computeLiveAgentActivity(
     }
   }
 
-  return { approvalAgents, approvalRunIds, activeRunPhaseByAgent, activeRunPhaseById };
+  return {
+    approvalAgents,
+    approvalRunIds,
+    activeRunPhaseByAgent,
+    activeRunPhaseById,
+    errorRunIds,
+    errorAgents,
+  };
 }
 
 export function computeSessionStatusMap(
@@ -132,6 +159,10 @@ export function computeSessionStatusMap(
     const localActiveRunId = activeRunsBySession[sess.id];
     const activeRunId = localActiveRunId || lastMsg?.runId;
     const isLocallyStreaming = Boolean(localActiveRunId);
+    const lastToolEvent = lastMsg?.toolEvents?.[lastMsg.toolEvents.length - 1];
+    const hasToolError = Boolean(
+      lastToolEvent && ERROR_PHASES.has((lastToolEvent.phase || '').toLowerCase())
+    );
     const isLocallyFinished =
       !isLocallyStreaming &&
       lastMsg?.role === 'assistant' &&
@@ -143,10 +174,15 @@ export function computeSessionStatusMap(
         !lastMsg.error &&
         now - lastMsg.createdAt < 120_000);
 
+    const hasUnscopedApproval =
+      approvalsCount > 0 &&
+      liveAgentActivity.approvalRunIds.size === 0 &&
+      liveAgentActivity.approvalAgents.size === 0;
+
     if (
       (!isLocallyFinished && activeRunId && liveAgentActivity.approvalRunIds.has(activeRunId)) ||
       (!isLocallyFinished && agentName && liveAgentActivity.approvalAgents.has(agentName)) ||
-      (isInFlightAssistant && approvalsCount > 0)
+      (isInFlightAssistant && hasUnscopedApproval)
     ) {
       map.set(sess.id, { kind: 'approval', label: 'approval' });
       continue;
@@ -161,8 +197,7 @@ export function computeSessionStatusMap(
     }
 
     if (isInFlightAssistant) {
-      const lastTool = lastMsg?.toolEvents?.[lastMsg.toolEvents.length - 1];
-      const phase = lastTool ? shortPhaseLabel(lastTool.phase) : 'streaming';
+      const phase = lastToolEvent ? shortPhaseLabel(lastToolEvent.phase) : 'streaming';
       map.set(sess.id, { kind: 'running', label: phase });
       continue;
     }
@@ -180,68 +215,106 @@ export function computeSessionStatusMap(
       continue;
     }
 
-    if (lastMsg?.role === 'assistant' && lastMsg.error) {
-      map.set(sess.id, { kind: 'error', label: 'err' });
+    if (
+      (lastMsg?.role === 'assistant' && (Boolean(lastMsg.error) || hasToolError)) ||
+      (activeRunId && liveAgentActivity.errorRunIds.has(activeRunId))
+    ) {
+      map.set(sess.id, {
+        kind: 'error',
+        label: lastMsg?.error ? 'run error' : hasToolError ? 'tool error' : 'error',
+      });
       continue;
     }
 
     if (lastMsg?.role === 'assistant' && now - sess.updatedAt < 120_000) {
-      map.set(sess.id, { kind: 'done' });
+      map.set(sess.id, { kind: 'done', label: 'healthy' });
       continue;
     }
 
-    map.set(sess.id, { kind: 'idle' });
+    map.set(sess.id, { kind: 'idle', label: 'idle' });
   }
   return map;
 }
 
-export const StatusIndicator: React.FC<{ status: SessionStatusInfo; compact?: boolean }> = ({
-  status,
-  compact = false,
-}) => {
-  if (status.kind === 'idle') return null;
-
-  if (status.kind === 'approval') {
-    return (
-      <span
-        className="inline-flex items-center justify-center shrink-0 text-amber-400"
-        title="Waiting for tool approval"
-      >
-        <ShieldAlert className={compact ? 'w-3 h-3 animate-pulse' : 'w-3.5 h-3.5 animate-pulse'} />
-      </span>
-    );
+const HEALTH_META: Record<
+  SessionStatusKind,
+  {
+    dotClass: string;
+    pulseClass?: string;
+    ringClass?: string;
+    defaultTitle: string;
   }
+> = {
+  running: {
+    dotClass: 'bg-sky-500 dark:bg-sky-400',
+    pulseClass: 'bg-sky-400/75',
+    defaultTitle: 'Active session',
+  },
+  approval: {
+    dotClass: 'bg-amber-500 dark:bg-amber-400',
+    pulseClass: 'bg-amber-400/75',
+    defaultTitle: 'Waiting for tool approval',
+  },
+  error: {
+    dotClass: 'bg-red-500 dark:bg-red-400',
+    ringClass: 'ring-2 ring-red-500/25',
+    defaultTitle: 'Last run ended with an error',
+  },
+  done: {
+    dotClass: 'bg-emerald-500 dark:bg-emerald-400',
+    defaultTitle: 'Healthy · Recently completed',
+  },
+  idle: {
+    dotClass: 'bg-[var(--text-muted)]/35',
+    defaultTitle: 'Idle · Ready',
+  },
+};
 
-  if (status.kind === 'running') {
-    return (
-      <span
-        className="inline-flex items-center justify-center shrink-0 text-sky-400"
-        title={`Active: ${status.label || 'running'}`}
-      >
-        <Loader2 className={compact ? 'w-3 h-3 animate-spin' : 'w-3.5 h-3.5 animate-spin'} />
-      </span>
-    );
-  }
+export const StatusIndicator: React.FC<{
+  status: SessionStatusInfo;
+  compact?: boolean;
+  showIdle?: boolean;
+}> = ({ status, compact = false, showIdle = false }) => {
+  if (status.kind === 'idle' && !showIdle) return null;
 
-  if (status.kind === 'error') {
-    return (
-      <span
-        className="inline-flex items-center shrink-0"
-        title="Last run ended with an error"
-      >
-        <span className="inline-flex rounded-full h-1.5 w-1.5 bg-red-500 dark:bg-red-400" />
-      </span>
-    );
-  }
+  const meta = HEALTH_META[status.kind];
+  const label =
+    status.kind === 'running'
+      ? `Active: ${status.label || 'running'}`
+      : status.kind === 'error'
+      ? `Error: ${status.label || 'Last run failed'}`
+      : status.kind === 'approval'
+      ? 'Waiting for tool approval'
+      : status.kind === 'done'
+      ? 'Healthy · Recently completed'
+      : status.label && status.label !== 'idle'
+      ? status.label
+      : meta.defaultTitle;
 
-  if (status.kind === 'done') {
-    return (
+  const sizeClass = compact ? 'h-1.5 w-1.5' : 'h-2 w-2';
+  const boxClass = compact ? 'h-2.5 w-2.5' : 'h-3 w-3';
+
+  return (
+    <span
+      role="status"
+      aria-label={label}
+      title={label}
+      data-session-health={status.kind}
+      className={`relative inline-flex items-center justify-center shrink-0 ${boxClass}`}
+    >
+      {meta.pulseClass && (
+        <span
+          aria-hidden="true"
+          data-health-pulse="true"
+          className={`absolute rounded-full ${sizeClass} ${meta.pulseClass} animate-session-health-pulse`}
+        />
+      )}
       <span
-        className="inline-flex rounded-full h-1.5 w-1.5 bg-emerald-400/85 shrink-0"
-        title="Recently completed"
+        aria-hidden="true"
+        className={`relative inline-flex rounded-full transition-colors duration-200 ${sizeClass} ${meta.dotClass} ${
+          meta.ringClass || ''
+        }`}
       />
-    );
-  }
-
-  return null;
+    </span>
+  );
 };
