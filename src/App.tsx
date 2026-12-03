@@ -1139,11 +1139,14 @@ export default function App() {
             }}
             approvals={approvals}
             onApprovalAnswered={() => void queryClient.invalidateQueries({ queryKey: gwKey(config, 'approvals') })}
-            onOpenSettings={() => navigate('/gateway/assistant')}
+            onOpenSettings={() => {
+              setAssistantOpen(false);
+              navigate('/gateway/assistant');
+            }}
           />
 
           <FloatingApprovalToast
-            visible={navSection !== 'workspace' && navSection !== 'activity'}
+            visible={navSection !== 'workspace' && navSection !== 'activity' && !assistantOpen}
             approvals={approvals}
             nowMs={nowMs}
             approvalSoundOn={approvalSoundOn}
