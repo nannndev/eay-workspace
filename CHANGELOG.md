@@ -2,6 +2,13 @@
 
 All notable changes to **EAY Workspace** (`eay-workspace`) are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Workspace Assistant panel** (`⌘J` / top-bar button): global right-side chat with the built-in `eay-assistant` agent. Each turn sends a UI context block (page, active project, current theme, available themes); one rolling thread is saved as a `kind: "assistant"` session (hidden from the normal session list) with a "New chat" button and inline approvals (#32).
+- **Assistant settings tab** under Gateway → Assistant: model, access mode (`read_only` / `standard` / `god`, god needs an explicit confirm) and approval (#31).
+- **UI actions from the gateway**: the app applies `ui_action` events (switch theme, navigate, open project in a new session, open session, reload prefs/data) sent by the assistant's tools (#30).
+
 ## [0.5.0] - 2026-12-03
 
 ### Added

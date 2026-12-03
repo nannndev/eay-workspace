@@ -20,6 +20,7 @@ export type AppShortcutActionId =
   | 'theme-studio'
   | 'terminal-mode'
   | 'shortcuts-help'
+  | 'assistant'
   | 'nav-1'
   | 'nav-2'
   | 'nav-3'
@@ -197,6 +198,16 @@ export const APP_SHORTCUTS: readonly ShortcutDefinition[] = [
     altKey: '?',
     appAction: 'shortcuts-help',
     keywords: ['help', 'hotkeys', 'keybindings', 'cheatsheet', 'reference'],
+  },
+  {
+    id: 'global:assistant',
+    category: 'Global',
+    label: 'Workspace Assistant',
+    description: 'Open or close the assistant panel',
+    key: 'j',
+    mod: 'mod',
+    appAction: 'assistant',
+    keywords: ['assistant', 'ai', 'ask', 'help', 'voice', 'agent'],
   },
 ];
 

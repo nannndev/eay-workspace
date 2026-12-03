@@ -35,7 +35,7 @@ import { EayLogo } from '../ui/EayLogo';
 import { ProviderIcon } from '../gateway/ProviderIcon';
 import { LiveRunActivityPanel } from './LiveRunActivityPanel';
 import { TurnFileChangesCard } from './TurnFileChangesCard';
-import { buildBattlePromptUrl } from '../../lib/workspace/battleLink';
+import { BATTLE_ENABLED, buildBattlePromptUrl } from '../../lib/workspace/battleLink';
 import { ContextMenuEntry, useContextMenu } from '../ui/ContextMenuProvider';
 import { AgentCharacterAvatar } from '../agents/AgentCharacterAvatar';
 import { PaneWidthTier } from '../../hooks/ui/useContainerWidth';
@@ -751,24 +751,26 @@ export const MessageList: React.FC<MessageListProps> = ({
                           <span>Branch</span>
                         </button>
                       )}
-                      <a
-                        href={buildBattlePromptUrl({
-                          battleUrl,
-                          gatewayUrl,
-                          prompt: msg.content,
-                          model: session.model,
-                          mode: session.mode,
-                          skills: session.skills,
-                          temperature: session.temperature,
-                        })}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title="Compare this prompt head-to-head across models in eay-battle"
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] text-[10.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors no-underline"
-                      >
-                        <Swords className="w-3 h-3 text-[var(--icon-accent)]" />
-                        <span>Battle</span>
-                      </a>
+                      {BATTLE_ENABLED && (
+                        <a
+                          href={buildBattlePromptUrl({
+                            battleUrl,
+                            gatewayUrl,
+                            prompt: msg.content,
+                            model: session.model,
+                            mode: session.mode,
+                            skills: session.skills,
+                            temperature: session.temperature,
+                          })}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Compare this prompt head-to-head across models in eay-battle"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] text-[10.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors no-underline"
+                        >
+                          <Swords className="w-3 h-3 text-[var(--icon-accent)]" />
+                          <span>Battle</span>
+                        </a>
+                      )}
                     </div>
                   )}
                 </motion.div>

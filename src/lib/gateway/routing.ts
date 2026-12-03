@@ -44,3 +44,27 @@ export async function saveCombo(
 export async function deleteCombo(config: GatewayConfig, name: string): Promise<void> {
   await gwFetch(config, `/gateway/combos/${encodeURIComponent(name)}`, { method: 'DELETE' });
 }
+
+export type AssistantMode = 'read_only' | 'standard' | 'god';
+export type AssistantApproval = 'auto' | 'manual_for_writes' | 'manual';
+export interface AssistantSettings {
+  agent: string;
+  mode: AssistantMode;
+  approval: AssistantApproval;
+  model: string;
+}
+
+/** The workspace assistant's access mode, approval and model (`/gateway/assistant`). */
+export async function getAssistantSettings(config: GatewayConfig): Promise<AssistantSettings> {
+  return gwFetch<AssistantSettings>(config, '/gateway/assistant');
+}
+
+export async function updateAssistantSettings(
+  config: GatewayConfig,
+  patch: Partial<Pick<AssistantSettings, 'mode' | 'approval' | 'model'>>
+): Promise<AssistantSettings> {
+  return gwFetch<AssistantSettings>(config, '/gateway/assistant', {
+    method: 'PUT',
+    body: JSON.stringify(patch),
+  });
+}

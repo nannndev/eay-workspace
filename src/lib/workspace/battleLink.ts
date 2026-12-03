@@ -1,5 +1,8 @@
 import { GatewayAgent, GatewayConfig } from '../../types/gateway';
 
+/** eay-battle is not released yet; flip to show its deep links across the workspace. */
+export const BATTLE_ENABLED = false;
+
 export const DEFAULT_BATTLE_URL = 'http://127.0.0.1:5174';
 
 /** Normalize an eay-battle base URL (strips trailing slash, defaults to local dev port). */

@@ -35,6 +35,10 @@ import {
 } from './hooks/gateway/gatewayQueries';
 import { useQueryClient } from '@tanstack/react-query';
 import { useThemeState } from './hooks/theme/useThemeState';
+import { newUiActions, type UiAction } from './lib/workspace/uiAction';
+import { AssistantPanel } from './components/assistant/AssistantPanel';
+import { hydrateWorkspacePrefs } from './lib/workspace/prefSync';
+import { BUILTIN_THEMES } from './lib/theme/themePresets';
 import { useWorkspaceSessions } from './hooks/workspace/useWorkspaceSessions';
 import { useProjectWorkspaceFiles } from './hooks/files/useProjectWorkspaceFiles';
 import { useChatStream } from './hooks/workspace/useChatStream';
@@ -166,6 +170,8 @@ export default function App() {
 
   const sessionsRef = useRef(ws.sessions);
   sessionsRef.current = ws.sessions;
+  const uiActionCursorRef = useRef(Date.now() / 1000);
+  const uiActionHandlerRef = useRef<(action: UiAction) => void>(() => {});
 
   const openSession = useCallback(
     (id: string) => {
@@ -185,6 +191,7 @@ export default function App() {
   );
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const [showCanvas, setShowCanvas] = useState(false);
   const [showFiles, setShowFiles] = useState(false);
   const [sidebarsSwapped, setSidebarsSwapped] = useState<boolean>(() => {
@@ -328,6 +335,9 @@ export default function App() {
         case 'shortcuts-help':
           setShortcutsModalOpen((v) => !v);
           break;
+        case 'assistant':
+          setAssistantOpen((v) => !v);
+          break;
         case 'nav-1':
           setNavSection('workspace');
           break;
@@ -380,6 +390,43 @@ export default function App() {
     openSession(createdId);
     return createdId;
   };
+
+  // Workspace Assistant: apply the UI actions its eay_control tools send over /gateway/events.
+  uiActionHandlerRef.current = (action: UiAction) => {
+    switch (action.kind) {
+      case 'set_theme': {
+        const next = [...BUILTIN_THEMES, ...theme.customThemes].find((t) => t.id === action.theme);
+        if (next) theme.selectTheme(next);
+        break;
+      }
+      case 'navigate':
+        navigate(action.path, { flushSync: true });
+        break;
+      case 'open_project':
+        if (projects.some((p) => p.id === action.projectId)) {
+          setActiveProjectId(action.projectId);
+          newSession(undefined, { projectId: action.projectId });
+        }
+        break;
+      case 'open_session':
+        openSession(action.sessionId);
+        break;
+      case 'reload_prefs':
+        void hydrateWorkspacePrefs(config).then((changed) => {
+          if (changed.includes('eay_workspace_custom_themes_v1')) theme.reloadCustomThemes();
+        });
+        break;
+      case 'reload_data':
+        void queryClient.invalidateQueries({ queryKey: gwKey(config, action.what === 'projects' ? 'projects' : 'gatewaySessions') });
+        if (action.what === 'sessions') void ws.refreshFromGateway();
+        break;
+    }
+  };
+  useEffect(() => {
+    const { actions, lastTs } = newUiActions(gw.liveEvents, uiActionCursorRef.current);
+    uiActionCursorRef.current = lastTs;
+    actions.forEach((a) => uiActionHandlerRef.current(a));
+  }, [gw.liveEvents]);
 
   const launchChat = (model: string, teamId?: string | null) =>
     newSession(activeSession.mode, {
@@ -764,6 +811,7 @@ export default function App() {
               onToggleTerminalMode={theme.toggleTerminalMode}
               onToggleAsciiMode={theme.toggleAsciiMode}
               onSelectTransitionPattern={(pattern) => theme.updateAppearance({ themeTransition: pattern })}
+              onToggleAssistant={() => setAssistantOpen((v) => !v)}
             />
 
             <div className="flex-1 flex min-h-0">
@@ -1079,8 +1127,26 @@ export default function App() {
             }}
           />
 
+          <AssistantPanel
+            open={assistantOpen}
+            onClose={() => setAssistantOpen(false)}
+            uiContext={{
+              page: navSection,
+              projectId: activeProject?.id ?? null,
+              projectName: activeProject?.name,
+              theme: theme.activeTheme.id,
+              themes: [...BUILTIN_THEMES, ...theme.customThemes].map((t) => ({ id: t.id, name: t.name })),
+            }}
+            approvals={approvals}
+            onApprovalAnswered={() => void queryClient.invalidateQueries({ queryKey: gwKey(config, 'approvals') })}
+            onOpenSettings={() => {
+              setAssistantOpen(false);
+              navigate('/gateway/assistant');
+            }}
+          />
+
           <FloatingApprovalToast
-            visible={navSection !== 'workspace' && navSection !== 'activity'}
+            visible={navSection !== 'workspace' && navSection !== 'activity' && !assistantOpen}
             approvals={approvals}
             nowMs={nowMs}
             approvalSoundOn={approvalSoundOn}

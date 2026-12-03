@@ -10,8 +10,9 @@ import { GatewayProject } from '../../types/gateway';
 import { VirtualKeysPanel } from './VirtualKeysPanel';
 import { UsageProjectsPanel } from './UsageProjectsPanel';
 import { WorkspaceSettingsPanel } from './WorkspaceSettingsPanel';
+import { AssistantSettingsPanel } from './AssistantSettingsPanel';
 
-const GATEWAY_TABS = ['connection', 'providers', 'keys', 'projects', 'settings'] as const;
+const GATEWAY_TABS = ['connection', 'providers', 'keys', 'projects', 'assistant', 'settings'] as const;
 type GatewayTab = (typeof GATEWAY_TABS)[number];
 
 interface GatewayConsoleViewProps {
@@ -66,6 +67,7 @@ export const GatewayConsoleView: React.FC<GatewayConsoleViewProps> = ({
                 { id: 'providers', label: 'Providers & Accounts' },
                 { id: 'keys', label: `Virtual Keys (${virtualKeys.length})` },
                 { id: 'projects', label: 'Projects & Usage' },
+                { id: 'assistant', label: 'Assistant' },
                 { id: 'settings', label: 'Workspace Controls' },
               ] as const
             ).map((t) => (
@@ -131,6 +133,8 @@ export const GatewayConsoleView: React.FC<GatewayConsoleViewProps> = ({
             onNotice={setNotice}
           />
         )}
+
+        {tab === 'assistant' && <AssistantSettingsPanel onNotice={setNotice} />}
 
         {/* WORKSPACE CONTROLS & AI UTILITY MODELS */}
         {tab === 'settings' && <WorkspaceSettingsPanel onNotice={setNotice} />}

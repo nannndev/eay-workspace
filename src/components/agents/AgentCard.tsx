@@ -23,7 +23,7 @@ import {
   GatewayUsageRow,
 } from '../../types/gateway';
 import { deleteAgent, spawnSubagent, toggleAgent } from '../../lib/gateway';
-import { buildBattleAgentUrl } from '../../lib/workspace/battleLink';
+import { BATTLE_ENABLED, buildBattleAgentUrl } from '../../lib/workspace/battleLink';
 import { ProviderIcon } from '../gateway/ProviderIcon';
 import { GatewayAgentStats } from '../gateway/GatewayAgentStats';
 import { AgentCharacterAvatar } from './AgentCharacterAvatar';
@@ -228,17 +228,19 @@ export const AgentCard: React.FC<AgentCardProps> = ({
           >
             <Power className="w-3.5 h-3.5" />
           </button>
-          <a
-            href={buildBattleAgentUrl(ag, config)}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`Compare ${ag.name} in eay-battle`}
-            title="Compare this agent profile head-to-head in eay-battle"
-            className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap no-underline"
-          >
-            <Swords className="w-3 h-3 text-[var(--icon-accent)]" />
-            <span>Battle</span>
-          </a>
+          {BATTLE_ENABLED && (
+            <a
+              href={buildBattleAgentUrl(ag, config)}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Compare ${ag.name} in eay-battle`}
+              title="Compare this agent profile head-to-head in eay-battle"
+              className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap no-underline"
+            >
+              <Swords className="w-3 h-3 text-[var(--icon-accent)]" />
+              <span>Battle</span>
+            </a>
+          )}
           <button
             type="button"
             onClick={() => onExportPack(ag.name)}
