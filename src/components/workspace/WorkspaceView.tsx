@@ -930,31 +930,35 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
                 <span className="truncate">
                   {health.status === 'cors_blocked'
                     ? `Gateway blocked browser origin ${window.location.origin}.`
-                    : `Gateway unreachable at ${config.baseUrl}. Start eay-gateway locally to stream responses.`}
+                    : health.status === 'unauthorized'
+                      ? `Gateway is online at ${config.baseUrl}, but requires an Admin Token (401).`
+                      : `Gateway unreachable at ${config.baseUrl}. Start eay-gateway locally to stream responses.`}
                 </span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleCopyCors}
-                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] font-mono text-[11px] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  {copiedOriginCmd ? (
-                    <Check className="w-3 h-3 text-emerald-400" />
-                  ) : (
-                    <Copy className="w-3 h-3 text-[var(--text-muted)]" />
-                  )}
-                  <span className="hidden sm:inline">
-                    {copiedOriginCmd ? 'Copied launch cmd' : 'Copy --console-origin cmd'}
-                  </span>
-                  <span className="sm:hidden">{copiedOriginCmd ? 'Copied' : 'Copy cmd'}</span>
-                </button>
+                {health.status !== 'unauthorized' && (
+                  <button
+                    type="button"
+                    onClick={handleCopyCors}
+                    className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] font-mono text-[11px] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    {copiedOriginCmd ? (
+                      <Check className="w-3 h-3 text-emerald-400" />
+                    ) : (
+                      <Copy className="w-3 h-3 text-[var(--text-muted)]" />
+                    )}
+                    <span className="hidden sm:inline">
+                      {copiedOriginCmd ? 'Copied launch cmd' : 'Copy --console-origin cmd'}
+                    </span>
+                    <span className="sm:hidden">{copiedOriginCmd ? 'Copied' : 'Copy cmd'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={onOpenGatewaySettings}
                   className="px-2 py-0.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  Configure
+                  {health.status === 'unauthorized' ? 'Enter Admin Token' : 'Configure'}
                 </button>
               </div>
             </div>

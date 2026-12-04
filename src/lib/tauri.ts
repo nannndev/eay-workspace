@@ -7,6 +7,17 @@ export function isTauriDesktop(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
+export async function getLocalEnvAdminToken(): Promise<string | null> {
+  if (!isTauriDesktop()) return null;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const token = await invoke<string | null>('get_local_env_admin_token');
+    return typeof token === 'string' && token.trim() ? token.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function openExternalUrl(url: string): Promise<void> {
   if (isTauriDesktop()) {
     const { openUrl } = await import('@tauri-apps/plugin-opener');

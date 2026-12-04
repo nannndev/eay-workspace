@@ -440,12 +440,22 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
               <Plug className="w-4 h-4 text-[var(--text-secondary)]" />
               <span>Daemon Connection</span>
             </div>
-            <span className="text-xs font-mono text-[var(--text-muted)] tabular-nums">
+            <span
+              className={`text-xs font-mono tabular-nums ${
+                health.status === 'unauthorized'
+                  ? 'text-amber-400'
+                  : health.status === 'cors_blocked'
+                    ? 'text-rose-400'
+                    : 'text-[var(--text-muted)]'
+              }`}
+            >
               {health.status === 'ok'
                 ? `Online · v${health.version || '0.5'} · ${health.latencyMs}ms`
-                : health.status === 'cors_blocked'
-                ? 'CORS Blocked (403)'
-                : 'Offline'}
+                : health.status === 'unauthorized'
+                  ? 'Auth Required (401)'
+                  : health.status === 'cors_blocked'
+                    ? 'CORS Blocked (403)'
+                    : 'Offline'}
             </span>
           </div>
 
@@ -473,6 +483,11 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
               placeholder="EAY_GATEWAY_ADMIN_TOKEN"
               className="w-full px-3 py-2 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
             />
+            {health.status === 'unauthorized' && (
+              <p className="mt-1.5 text-[11px] text-amber-400">
+                Gateway is reachable on {config.baseUrl} but has <code className="font-mono">EAY_GATEWAY_ADMIN_TOKEN</code> enabled (for example from Docker or an existing <code className="font-mono">eay-gateway</code> process on port 20129). Enter the token above or stop that external process and restart the app.
+              </p>
+            )}
           </div>
 
           <div>

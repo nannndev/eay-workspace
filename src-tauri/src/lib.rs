@@ -55,7 +55,12 @@ fn spawn_eay_core(app: &tauri::AppHandle) -> Option<CommandChild> {
         "http://localhost:3000,http://127.0.0.1:3000,http://localhost:1420,http://127.0.0.1:1420,tauri://localhost,http://tauri.localhost,https://tauri.localhost",
     ];
 
-    match sidecar.args(args).spawn() {
+    match sidecar
+        .args(args)
+        .env("EAY_GATEWAY_ADMIN_TOKEN", "")
+        .env("EAY_GATEWAY_ADMIN_READ_TOKEN", "")
+        .spawn()
+    {
         Ok((mut rx, child)) => {
             eprintln!("[eay-workspace] started bundled eay-core on 127.0.0.1:{DEFAULT_CORE_PORT}");
             // Keep stdout/stderr receiver alive on an async task so Windows pipes never close
@@ -123,6 +128,14 @@ fn get_desktop_app_info(state: tauri::State<'_, CoreSidecarState>) -> DesktopApp
     }
 }
 
+#[tauri::command]
+fn get_local_env_admin_token() -> Option<String> {
+    std::env::var("EAY_GATEWAY_ADMIN_TOKEN")
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -152,7 +165,7 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
 
     let app = builder
-        .invoke_handler(tauri::generate_handler![get_desktop_app_info])
+        .invoke_handler(tauri::generate_handler![get_desktop_app_info, get_local_env_admin_token])
         .build(tauri::generate_context!())
         .expect("error while building EAY Workspace");
 
