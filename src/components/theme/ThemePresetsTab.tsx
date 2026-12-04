@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { Check, Plus, Search, Trash2, Upload, X } from 'lucide-react';
+import { Check, Copy, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react';
 import { AppearancePreferences, WorkspaceTheme } from '../../types/theme';
 import { ThemeMiniPreview } from './ThemeMiniPreview';
 
@@ -33,6 +33,8 @@ interface ThemePresetsTabProps {
   onImportJson: () => void;
   onSelectPreset: (theme: WorkspaceTheme, e?: React.MouseEvent<HTMLButtonElement>) => void;
   onDeleteCustomTheme: (id: string) => void;
+  onEditPreset: (theme: WorkspaceTheme) => void;
+  onDuplicatePreset: (theme: WorkspaceTheme) => void;
   onOpenCustomizeTab: () => void;
 }
 
@@ -55,6 +57,8 @@ export const ThemePresetsTab: React.FC<ThemePresetsTabProps> = ({
   onImportJson,
   onSelectPreset,
   onDeleteCustomTheme,
+  onEditPreset,
+  onDuplicatePreset,
   onOpenCustomizeTab,
 }) => {
   const categoryItems = [
@@ -288,17 +292,39 @@ export const ThemePresetsTab: React.FC<ThemePresetsTabProps> = ({
                   </div>
                 </button>
 
-                {preset.isCustom && (
+                <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                  {preset.isCustom && (
+                    <button
+                      type="button"
+                      onClick={() => onEditPreset(preset)}
+                      title="Edit preset"
+                      aria-label={`Edit ${preset.name}`}
+                      className="p-1 rounded-[var(--radius-sm)] bg-[var(--bg-surface)]/90 border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => onDeleteCustomTheme(preset.id)}
-                    title="Delete custom theme"
-                    aria-label={`Delete ${preset.name}`}
-                    className="absolute top-2 right-2 p-1 rounded-[var(--radius-sm)] bg-[var(--bg-surface)]/90 border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--status-err)] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+                    onClick={() => onDuplicatePreset(preset)}
+                    title="Duplicate as new preset"
+                    aria-label={`Duplicate ${preset.name}`}
+                    className="p-1 rounded-[var(--radius-sm)] bg-[var(--bg-surface)]/90 border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Copy className="w-3.5 h-3.5" />
                   </button>
-                )}
+                  {preset.isCustom && (
+                    <button
+                      type="button"
+                      onClick={() => onDeleteCustomTheme(preset.id)}
+                      title="Delete custom theme"
+                      aria-label={`Delete ${preset.name}`}
+                      className="p-1 rounded-[var(--radius-sm)] bg-[var(--bg-surface)]/90 border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--status-err)] cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               </motion.div>
             );
           })}

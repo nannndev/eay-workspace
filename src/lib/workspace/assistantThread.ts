@@ -10,6 +10,7 @@ export interface AssistantToolStep {
   detail?: string;
   status: 'running' | 'done' | 'error';
   kind: 'tool' | 'ui_action';
+  rawTool?: string;
 }
 
 export interface AssistantMessage {
@@ -143,7 +144,6 @@ export function extractAssistantRunSteps(
   if (!runId) return [];
   const chronological = [...events].reverse();
   const steps: AssistantToolStep[] = [];
-  const toolIndexByKey = new Map<string, number>();
 
   for (let i = 0; i < chronological.length; i++) {
     const ev = chronological[i];
@@ -162,7 +162,7 @@ export function extractAssistantRunSteps(
           ? ui.project_id
           : undefined;
       steps.push({
-        id: ev.id || `ui-${ev.ts ?? i}-${steps.length}`,
+        id: `ui-${ev.ts ?? i}-${steps.length}`,
         label: kind.replace(/_/g, ' '),
         detail,
         status: 'done',
@@ -171,41 +171,24 @@ export function extractAssistantRunSteps(
       continue;
     }
 
+    // eay-core emits `calling_tool` twice per call: when the model asks for it, and again once it
+    // ran, carrying `meta.duration_ms` and the output preview. Errors only show in that output text.
+    if (ev.phase !== 'calling_tool') continue;
     const rawTool = ev.tool || ev.meta?.tool;
     if (!rawTool) continue;
-    const cleanName = formatAssistantToolName(rawTool);
-    const key = `${rawTool}:${ev.id ?? ''}`;
-
-    if (ev.phase === 'tool_start' || ev.phase === 'tool_call' || ev.phase === 'calling_tool') {
-      const idx = steps.length;
-      steps.push({
-        id: ev.id || `tool-${ev.ts ?? i}-${idx}`,
-        label: cleanName,
-        detail: typeof ev.message === 'string' ? ev.message : undefined,
-        status: 'running',
-        kind: 'tool',
-      });
-      toolIndexByKey.set(rawTool, idx);
-      toolIndexByKey.set(key, idx);
-    } else if (ev.phase === 'tool_done' || ev.phase === 'tool_result' || ev.phase === 'tool_error') {
-      const existingIdx = toolIndexByKey.get(key) ?? toolIndexByKey.get(rawTool);
-      const nextStatus: AssistantToolStep['status'] = ev.phase === 'tool_error' ? 'error' : 'done';
-      if (existingIdx !== undefined && steps[existingIdx]) {
-        steps[existingIdx] = {
-          ...steps[existingIdx],
-          status: nextStatus,
-          detail: typeof ev.message === 'string' && ev.message ? ev.message : steps[existingIdx].detail,
-        };
-      } else {
-        steps.push({
-          id: ev.id || `tool-done-${ev.ts ?? i}-${steps.length}`,
-          label: cleanName,
-          detail: typeof ev.message === 'string' ? ev.message : undefined,
-          status: nextStatus,
-          kind: 'tool',
-        });
+    const finished = typeof ev.meta?.duration_ms === 'number';
+    const running = steps.findIndex((s) => s.kind === 'tool' && s.status === 'running' && s.rawTool === rawTool);
+    if (!finished) {
+      if (running === -1) {
+        steps.push({ id: `tool-${ev.ts ?? i}-${steps.length}`, label: formatAssistantToolName(rawTool), status: 'running', kind: 'tool', rawTool });
       }
+      continue;
     }
+    const output = typeof ev.meta?.output_preview === 'string' ? ev.meta.output_preview : '';
+    const status: AssistantToolStep['status'] = /^(Error|MCP error|Unknown MCP tool)/.test(output) ? 'error' : 'done';
+    const detail = typeof ev.message === 'string' && ev.message ? ev.message : undefined;
+    if (running !== -1) steps[running] = { ...steps[running], status, detail: detail ?? steps[running].detail };
+    else steps.push({ id: `tool-${ev.ts ?? i}-${steps.length}`, label: formatAssistantToolName(rawTool), detail, status, kind: 'tool', rawTool });
   }
 
   return steps;

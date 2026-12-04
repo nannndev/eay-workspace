@@ -63,15 +63,18 @@ describe('assistantThread', () => {
   it('extracts chronological tool calls and ui_action steps for an active run', () => {
     const steps = extractAssistantRunSteps(
       [
-        { id: 'e3', run_id: 'run-1', phase: 'ui_action', meta: { ui: { kind: 'set_theme', theme: 'paper-studio' } } },
-        { id: 'e2', run_id: 'run-1', phase: 'tool_done', tool: 'mcp__eay_control__set_theme', message: 'Applied' },
-        { id: 'e1', run_id: 'run-1', phase: 'tool_start', tool: 'mcp__eay_control__set_theme' },
-        { id: 'e0', run_id: 'other-run', phase: 'tool_start', tool: 'mcp__eay_control__ignored' },
+        { id: 'run-1', run_id: 'run-1', phase: 'calling_tool', tool: 'mcp__eay_control__toggle_skill', ts: 5, meta: { duration_ms: 3, output_preview: 'Error: `name` is required' } },
+        { id: 'run-1', run_id: 'run-1', phase: 'calling_tool', tool: 'mcp__eay_control__toggle_skill', ts: 4 },
+        { id: 'run-1', run_id: 'run-1', phase: 'ui_action', ts: 3, meta: { ui: { kind: 'set_theme', theme: 'paper-studio' } } },
+        { id: 'run-1', run_id: 'run-1', phase: 'calling_tool', tool: 'mcp__eay_control__set_theme', ts: 2, message: 'Applied', meta: { duration_ms: 4, output_preview: '{"ok":true}' } },
+        { id: 'run-1', run_id: 'run-1', phase: 'calling_tool', tool: 'mcp__eay_control__set_theme', ts: 1 },
+        { id: 'other-run', run_id: 'other-run', phase: 'calling_tool', tool: 'mcp__eay_control__ignored', ts: 0 },
       ],
       'run-1'
     );
-    expect(steps).toHaveLength(2);
-    expect(steps[0]).toMatchObject({ label: 'set theme', status: 'done', kind: 'tool' });
+    expect(steps).toHaveLength(3);
+    expect(steps[0]).toMatchObject({ label: 'set theme', status: 'done', kind: 'tool', detail: 'Applied' });
     expect(steps[1]).toMatchObject({ label: 'set theme', detail: 'paper-studio', kind: 'ui_action' });
+    expect(steps[2]).toMatchObject({ label: 'toggle skill', status: 'error', kind: 'tool' });
   });
 });

@@ -27,6 +27,8 @@ import { PresetFilter, ThemePresetsTab } from './ThemePresetsTab';
 import { ThemeAppearanceTab } from './ThemeAppearanceTab';
 import { ThemeTerminalTab } from './ThemeTerminalTab';
 import { ThemeCustomBuilderTab } from './ThemeCustomBuilderTab';
+import { randomizeTheme, type RandomizeLocks } from '../../lib/theme/themeRandom';
+import { sanitizeFx } from '../../lib/theme/themeFx';
 
 type StudioTab = 'presets' | 'appearance' | 'terminal' | 'customize';
 
@@ -106,6 +108,7 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
   const [showImport, setShowImport] = useState(false);
   const [importError, setImportError] = useState('');
   const [copiedJson, setCopiedJson] = useState(false);
+  const [locks, setLocks] = useState<RandomizeLocks>({ palette: false, fx: false, fonts: false });
 
   useEffect(() => {
     if (!isOpen) return;
@@ -209,10 +212,25 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
     onSelectTheme(nextTheme, undefined, true);
   };
 
-  const handleSaveAsCustom = (e: React.MouseEvent<HTMLButtonElement>) => {
+  const previewDraft = (nextTheme: WorkspaceTheme, e?: React.MouseEvent<HTMLButtonElement>) => {
+    setDraft(nextTheme);
+    onSelectTheme(nextTheme, e ? { x: e.clientX, y: e.clientY } : undefined, !e);
+  };
+
+  const fxSection = {
+    fx: draft.fx || {},
+    onChange: (patch: Partial<NonNullable<WorkspaceTheme['fx']>>) => previewDraft({ ...draft, fx: sanitizeFx({ ...draft.fx, ...patch }) }),
+    onReset: () => previewDraft({ ...draft, fx: undefined }),
+    locks,
+    onToggleLock: (k: keyof RandomizeLocks) => setLocks((l) => ({ ...l, [k]: !l[k] })),
+    onRandomize: (e: React.MouseEvent<HTMLButtonElement>) => previewDraft(randomizeTheme(draft, locks), e),
+  };
+
+  /** Saves the draft over the preset it was opened from, or as a new preset when `asNew`. */
+  const handleSaveAsCustom = (e: React.MouseEvent<HTMLButtonElement>, asNew = false) => {
     const name = customName.trim() || 'Custom Theme';
     const id =
-      draft.isCustom && draft.name === name
+      !asNew && draft.isCustom && customThemes.some((t) => t.id === draft.id)
         ? draft.id
         : `custom-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36).slice(-4)}`;
 
@@ -233,6 +251,14 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
     setDraft(saved);
     setTab('presets');
     emitToast(`Saved "${saved.name}" theme`, 'success');
+  };
+
+  const openInBuilder = (theme: WorkspaceTheme, asCopy: boolean) => {
+    const base = asCopy ? { ...theme, id: `${theme.id}-copy`, isCustom: false } : theme;
+    setDraft({ ...base, palette: { ...theme.palette } });
+    setCustomName(asCopy || !theme.isCustom ? `${theme.name} Copy` : theme.name);
+    if (!asCopy) onSelectTheme(theme, undefined, true);
+    setTab('customize');
   };
 
   const handleDeleteCustom = (id: string) => {
@@ -535,6 +561,8 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
                       onImportJson={handleImportJson}
                       onSelectPreset={handleSelectPreset}
                       onDeleteCustomTheme={handleDeleteCustom}
+                      onEditPreset={(t) => openInBuilder(t, false)}
+                      onDuplicatePreset={(t) => openInBuilder(t, true)}
                       onOpenCustomizeTab={() => {
                         setDraft({ ...activeTheme, palette: { ...activeTheme.palette } });
                         setCustomName(
@@ -577,6 +605,9 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({
                       onCopyJson={handleCopyJson}
                       onExportFile={handleExportFile}
                       onSaveAsCustom={handleSaveAsCustom}
+                      onSaveAsNew={(e) => handleSaveAsCustom(e, true)}
+                      fxSection={fxSection}
+                      isEditingSaved={Boolean(draft.isCustom && customThemes.some((t) => t.id === draft.id))}
                     />
                   )}
                 </AnimatePresence>
