@@ -45,6 +45,7 @@ import { MarkdownRenderer } from '../ui/MarkdownRenderer';
 import { COPILOT_NAME, EyaCharacter, EyaMood } from './EyaCharacter';
 import { AssistantHistoryDrawer } from './AssistantHistoryDrawer';
 import { AssistantApprovalCard } from './AssistantApprovalCard';
+import { AssistantModelPicker } from './AssistantModelPicker';
 
 export interface AssistantPanelProps {
   open: boolean;
@@ -904,9 +905,10 @@ export const AssistantPanel: React.FC<AssistantPanelProps> = ({
                 />
 
                 <div className="px-2.5 pb-2 pt-1 flex items-center justify-between gap-2">
-                  <span className="text-[10.5px] font-mono text-[var(--text-muted)] truncate">
-                    ↵ send · ⇧↵ newline
-                  </span>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <AssistantModelPicker />
+                    <span className="text-[10.5px] font-mono text-[var(--text-muted)] truncate">↵ send · ⇧↵ newline</span>
+                  </div>
 
                   {busy ? (
                     <button
