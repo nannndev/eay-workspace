@@ -8,17 +8,19 @@ afterEach(cleanup);
 describe('EyaCharacter', () => {
   it.each<EyaMood>([
     'idle',
+    'sleeping',
     'listening',
     'thinking',
     'approval',
     'happy',
     'error',
     'offline',
-  ])('reflects the %s mood on the SVG avatar', (mood) => {
+  ])('reflects the %s mood on the cozy 3D SVG avatar', (mood) => {
     const { container } = render(<EyaCharacter mood={mood} size="md" />);
     const avatar = container.querySelector('[data-eya-mood]');
     expect(avatar).toBeTruthy();
     expect(avatar?.getAttribute('data-eya-mood')).toBe(mood);
+    expect(avatar?.getAttribute('data-eya-style')).toBe('cozy-3d');
   });
 
   it('reacts interactively to clicks with happy mood, project-aware speech bubble, and tap streak escalation', () => {
@@ -80,5 +82,26 @@ describe('EyaCharacter', () => {
 
     rerender(<EyaCharacter mood="offline" size="md" isAscii />);
     expect(container.querySelector('[data-eya-ascii="true"]')?.textContent).toBe('[-_-]');
+  });
+
+  it('renders context-sensitive 3D gesture accessories (lightbulb for idea, sunglasses for cool) and ASCII badges', () => {
+    const { container, rerender } = render(
+      <EyaCharacter mood="idle" size="lg" gesture="idea" gestureNonce={1} />
+    );
+
+    expect(container.querySelector('[data-eya-gesture="idea"]')).toBeTruthy();
+    expect(container.querySelector('[data-eya-gesture-accessory="idea"]')).toBeTruthy();
+    expect(container.querySelector('.eya-gesture-pop')).toBeTruthy();
+
+    rerender(<EyaCharacter mood="happy" size="md" gesture="cool" gestureNonce={2} />);
+    expect(container.querySelector('[data-eya-gesture="cool"]')).toBeTruthy();
+    expect(container.querySelector('[data-eya-gesture-accessory="cool"]')).toBeTruthy();
+    expect(container.querySelector('.eya-gesture-drop')).toBeTruthy();
+
+    rerender(<EyaCharacter mood="happy" size="md" gesture="cool" isAscii />);
+    expect(container.querySelector('[data-eya-ascii="true"]')?.textContent).toBe('[B-)]');
+
+    rerender(<EyaCharacter mood="idle" size="md" gesture="idea" isAscii />);
+    expect(container.querySelector('[data-eya-ascii="true"]')?.textContent).toContain('(!)');
   });
 });

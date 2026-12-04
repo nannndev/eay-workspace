@@ -20,7 +20,6 @@ import { isMacPlatform } from '../../lib/workspace/keyboardShortcuts';
 import { ThemeSwitcherDropdown } from '../theme/ThemeSwitcherDropdown';
 import { useContextMenu } from '../ui/ContextMenuProvider';
 import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
-import { COPILOT_NAME, EyaCharacter } from '../assistant/EyaCharacter';
 
 const SECTION_TITLES: Record<Exclude<NavSection, 'workspace'>, string> = {
   tasks: 'Project Tasks',
@@ -76,9 +75,6 @@ interface AppTopBarProps {
   onToggleTerminalMode: (origin?: { x: number; y: number }) => void;
   onToggleAsciiMode?: (origin?: { x: number; y: number }) => void;
   onSelectTransitionPattern: (pattern: ThemeTransitionPattern) => void;
-  onToggleAssistant?: () => void;
-  assistantOpen?: boolean;
-  assistantPendingCount?: number;
 }
 
 export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
@@ -270,45 +266,6 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
             <kbd className="text-[10.5px] font-mono leading-none text-[var(--text-muted)] tracking-tight">
               {isMac ? '⌘⇧P' : 'Ctrl⇧P'}
             </kbd>
-          </button>
-        )}
-        {props.onToggleAssistant && (
-          <button
-            type="button"
-            onClick={props.onToggleAssistant}
-            aria-pressed={Boolean(props.assistantOpen)}
-            title={`${COPILOT_NAME} · Workspace Copilot (${isMac ? '⌘J' : 'Ctrl+J'})${
-              props.assistantPendingCount ? ` · ${props.assistantPendingCount} approval waiting` : ''
-            }`}
-            aria-label={`Workspace Assistant (${isMac ? '⌘J' : 'Ctrl+J'})`}
-            className={`inline-flex items-center gap-1.5 h-7 px-2 text-xs rounded-[var(--radius-sm)] border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              props.assistantOpen
-                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
-            }`}
-          >
-            <EyaCharacter
-              size="xs"
-              mood={
-                props.assistantPendingCount && props.assistantPendingCount > 0
-                  ? 'approval'
-                  : props.assistantOpen
-                  ? 'happy'
-                  : 'idle'
-              }
-              isAscii={props.isAscii}
-              reducedMotion={props.appearance.motionPreset === 'reduced'}
-            />
-            <span className="font-medium text-[11.5px]">{COPILOT_NAME}</span>
-            {props.assistantPendingCount && props.assistantPendingCount > 0 ? (
-              <span className="text-[10.5px] font-mono tabular-nums font-semibold text-[var(--status-warn)]">
-                {props.assistantPendingCount}
-              </span>
-            ) : (
-              <kbd className="text-[10.5px] font-mono leading-none text-[var(--text-muted)] tracking-tight">
-                {isMac ? '⌘J' : 'Ctrl+J'}
-              </kbd>
-            )}
           </button>
         )}
         <button

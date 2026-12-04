@@ -74,7 +74,7 @@ describe('AssistantPanel', () => {
       />
     );
 
-    await userEvent.click(screen.getByRole('button', { name: /Check providers & model routing/i }));
+    await userEvent.click(screen.getByRole('button', { name: /Providers & model routing/i }));
     expect(await screen.findByText('Answer #1')).toBeTruthy();
 
     await userEvent.click(screen.getByRole('button', { name: 'Retry response' }));
@@ -136,5 +136,41 @@ describe('AssistantPanel', () => {
     await waitFor(() =>
       expect(calls.some((c) => c.method === 'DELETE' && c.path === '/gateway/workspace/sessions/assistant-1')).toBe(true)
     );
+  });
+
+  it('switches template tabs, triggers keyword gestures (idea/cool), and highlights newly answered replies', async () => {
+    const onStateChange = vi.fn();
+    mockGateway({
+      'GET /gateway/workspace/sessions': { body: { sessions: [] } },
+      'POST /v1/chat/completions': {
+        body: {
+          choices: [{ message: { role: 'assistant', content: 'Super cool idea — let us build it!' } }],
+        },
+      },
+    });
+
+    const { container } = renderWithGateway(
+      <AssistantPanel
+        open
+        onClose={() => {}}
+        uiContext={ctx}
+        approvals={[]}
+        onApprovalAnswered={() => {}}
+        onOpenSettings={() => {}}
+        onStateChange={onStateChange}
+      />
+    );
+
+    // Switch to Ideas & Debug template tab and launch the idea template
+    await userEvent.click(screen.getByRole('tab', { name: /Ideas & Debug/i }));
+    await userEvent.click(screen.getByRole('button', { name: /Brainstorm a fresh idea/i }));
+
+    expect(await screen.findByText('Super cool idea — let us build it!')).toBeTruthy();
+    expect(container.querySelector('[data-eya-answered="true"]')).toBeTruthy();
+    expect(screen.getByText('Answered')).toBeTruthy();
+    expect(container.querySelector('[data-eya-gesture="idea"]')).toBeTruthy();
+    expect(
+      onStateChange.mock.calls.some(([state]) => state?.gesture === 'idea')
+    ).toBe(true);
   });
 });

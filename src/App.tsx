@@ -37,11 +37,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useThemeState } from './hooks/theme/useThemeState';
 import { newUiActions, type UiAction } from './lib/workspace/uiAction';
 import { AssistantPanel } from './components/assistant/AssistantPanel';
+import type { AssistantLiveState } from './components/assistant/Eya';
+import { EyaRoamer, type EyaRoamPhase } from './components/assistant/EyaRoamer';
 import { hydrateWorkspacePrefs } from './lib/workspace/prefSync';
 import { BUILTIN_THEMES } from './lib/theme/themePresets';
 import { useWorkspaceSessions } from './hooks/workspace/useWorkspaceSessions';
 import { useProjectWorkspaceFiles } from './hooks/files/useProjectWorkspaceFiles';
 import { useChatStream } from './hooks/workspace/useChatStream';
+import { useEyaSessionNotice } from './hooks/workspace/useEyaSessionNotice';
 import { useApprovalWatcher } from './hooks/workspace/useApprovalWatcher';
 import { useResizablePanel } from './hooks/ui/useResizablePanel';
 import { ResizeHandle } from './components/ui/ResizeHandle';
@@ -192,6 +195,31 @@ export default function App() {
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantState, setAssistantState] = useState<AssistantLiveState | null>(null);
+  const [eyaRoamPhase, setEyaRoamPhase] = useState<EyaRoamPhase>(() => {
+    try {
+      return localStorage.getItem('eay_eya_roaming_v1') === '1' ? 'roaming' : 'docked';
+    } catch {
+      return 'docked';
+    }
+  });
+  useEffect(() => {
+    if (eyaRoamPhase === 'returning') return;
+    try {
+      localStorage.setItem('eay_eya_roaming_v1', eyaRoamPhase === 'roaming' ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, [eyaRoamPhase]);
+  const toggleEyaRoaming = useCallback(() => {
+    setEyaRoamPhase((cur) => (cur === 'docked' ? 'roaming' : 'returning'));
+  }, []);
+  const requestEyaReturn = useCallback(() => {
+    setEyaRoamPhase((cur) => (cur === 'roaming' ? 'returning' : cur));
+  }, []);
+  const finishEyaDock = useCallback(() => {
+    setEyaRoamPhase('docked');
+  }, []);
   const [showCanvas, setShowCanvas] = useState(false);
   const [showFiles, setShowFiles] = useState(false);
   const [sidebarsSwapped, setSidebarsSwapped] = useState<boolean>(() => {
@@ -299,6 +327,14 @@ export default function App() {
 
   // Lifted above <Routes> so switching to Agent Tree / Gateway / Agents never unmounts active streams.
   const chatStream = useChatStream(config, ws.updateActiveSession, ws.updateSessionById);
+
+  const { sessionNotice: eyaSessionNotice, dismissSessionNotice: dismissEyaSessionNotice } =
+    useEyaSessionNotice({
+      sessions: ws.sessions,
+      activeSessionId: activeSession.id,
+      activeRunsBySession: chatStream.activeRunsBySession,
+      liveEvents: gw.liveEvents,
+    });
 
   // Global keyboard shortcuts (single source of truth shared with KeyboardShortcutsModal)
   const { toggleTerminalMode } = theme;
@@ -716,6 +752,15 @@ export default function App() {
             onToggleTerminalMode={theme.toggleTerminalMode}
             onToggleAsciiMode={theme.toggleAsciiMode}
             updater={updater}
+            assistantOpen={assistantOpen}
+            assistantState={assistantState}
+            onToggleAssistant={() => setAssistantOpen((v) => !v)}
+            eyaRoamPhase={eyaRoamPhase}
+            onToggleEyaRoaming={toggleEyaRoaming}
+            eyaSessionNotice={eyaSessionNotice}
+            onDismissEyaSessionNotice={dismissEyaSessionNotice}
+            activeProjectName={activeProject?.name}
+            reducedMotion={appearance.motionPreset === 'reduced'}
           />
         </div>
       </motion.aside>
@@ -819,9 +864,6 @@ export default function App() {
               onToggleTerminalMode={theme.toggleTerminalMode}
               onToggleAsciiMode={theme.toggleAsciiMode}
               onSelectTransitionPattern={(pattern) => theme.updateAppearance({ themeTransition: pattern })}
-              onToggleAssistant={() => setAssistantOpen((v) => !v)}
-              assistantOpen={assistantOpen}
-              assistantPendingCount={approvals.filter((a) => a.agent === 'eay-assistant').length}
             />
 
             <div className="flex-1 flex min-h-0">
@@ -1151,11 +1193,34 @@ export default function App() {
             liveEvents={gw.liveEvents}
             isAscii={theme.isAscii}
             motionPreset={appearance.motionPreset}
+            onStateChange={setAssistantState}
             onApprovalAnswered={() => void queryClient.invalidateQueries({ queryKey: gwKey(config, 'approvals') })}
             onOpenSettings={() => {
               setAssistantOpen(false);
               navigate('/gateway/assistant');
             }}
+          />
+
+          <EyaRoamer
+            phase={eyaRoamPhase}
+            assistantOpen={assistantOpen}
+            assistantState={assistantState}
+            health={gw.health}
+            approvalsCount={approvals.length}
+            activeRunsCount={Object.keys(chatStream.activeRunsBySession).length}
+            liveEvents={gw.liveEvents}
+            projectName={activeProject?.name}
+            isAscii={theme.isAscii}
+            reducedMotion={appearance.motionPreset === 'reduced'}
+            sessionNotice={eyaSessionNotice}
+            onOpenSession={(projectId, sessionId) => {
+              setActiveProjectId(projectId);
+              selectSession(sessionId);
+            }}
+            onDismissSessionNotice={dismissEyaSessionNotice}
+            onOpenAssistant={() => setAssistantOpen(true)}
+            onRequestReturnToDock={requestEyaReturn}
+            onArrivedAtDock={finishEyaDock}
           />
 
           <FloatingApprovalToast

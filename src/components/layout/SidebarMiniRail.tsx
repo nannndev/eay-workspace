@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  GatewayEvent,
   GatewayHealth,
   GatewayProject,
   GatewaySessionSummary,
@@ -34,6 +35,9 @@ import { SessionStatusInfo, StatusIndicator } from './sidebarStatus';
 import { SidebarProjectGroupItem } from './SidebarProjectGroup';
 import { NAME_PRIVACY_CLASS, emailPrivacyClass } from '../../lib/ui/privacy';
 import { ProjectIcon } from '../projects/ProjectIcon';
+import { AssistantLiveState, Eya } from '../assistant/Eya';
+import type { EyaRoamPhase } from '../assistant/EyaRoamer';
+import type { EyaSessionNotice } from '../../hooks/workspace/useEyaSessionNotice';
 
 const SESSION_MODE_META: Record<
   WorkspaceMode,
@@ -76,6 +80,18 @@ interface SidebarMiniRailProps {
   onOpenProjectModal: (project: GatewayProject | null) => void;
   onOpenThemeStudio: () => void;
   onToggleTerminalMode: (origin: { x: number; y: number }) => void;
+  isAscii?: boolean;
+  assistantOpen?: boolean;
+  assistantState?: AssistantLiveState | null;
+  onToggleAssistant?: () => void;
+  eyaRoamPhase?: EyaRoamPhase;
+  onToggleEyaRoaming?: () => void;
+  eyaSessionNotice?: EyaSessionNotice | null;
+  onDismissEyaSessionNotice?: () => void;
+  activeRunsCount?: number;
+  hasSessionError?: boolean;
+  liveEvents?: GatewayEvent[];
+  reducedMotion?: boolean;
 }
 
 type FlyoutTarget =
@@ -120,6 +136,18 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
   onOpenProjectModal,
   onOpenThemeStudio,
   onToggleTerminalMode,
+  isAscii = false,
+  assistantOpen = false,
+  assistantState = null,
+  onToggleAssistant,
+  eyaRoamPhase = 'docked',
+  onToggleEyaRoaming,
+  eyaSessionNotice = null,
+  onDismissEyaSessionNotice,
+  activeRunsCount = 0,
+  hasSessionError = false,
+  liveEvents = [],
+  reducedMotion = false,
 }) => {
   const [flyout, setFlyout] = useState<FlyoutTarget | null>(null);
   const [flyoutQuery, setFlyoutQuery] = useState('');
@@ -736,8 +764,28 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
         </button>
       </div>
 
-      {/* Footer quick utility icons */}
+      {/* Footer quick utility icons + mini Eya dock */}
       <div className="mt-auto w-full py-2 border-t border-[var(--border-subtle)] flex flex-col items-center gap-1 shrink-0">
+        {onToggleAssistant && (
+          <Eya
+            variant="rail"
+            assistantOpen={assistantOpen}
+            assistantState={assistantState}
+            health={health}
+            approvalsCount={approvalsCount}
+            activeRunsCount={activeRunsCount}
+            hasSessionError={hasSessionError}
+            liveEvents={liveEvents}
+            isAscii={isAscii}
+            reducedMotion={reducedMotion}
+            onToggleAssistant={onToggleAssistant}
+            roamPhase={eyaRoamPhase}
+            onToggleRoaming={onToggleEyaRoaming}
+            sessionNotice={eyaSessionNotice}
+            onOpenSession={onSelectSession}
+            onDismissSessionNotice={onDismissEyaSessionNotice}
+          />
+        )}
         {onSwapSidebars && (
           <button
             type="button"

@@ -47,6 +47,9 @@ import { SidebarProjectGroup, SidebarProjectGroupItem } from './SidebarProjectGr
 import { SidebarMiniRail } from './SidebarMiniRail';
 import { externalGatewaySessions } from '../../lib/workspace/sessionSync';
 import { AboutAppModal } from './AboutAppModal';
+import { AssistantLiveState, Eya } from '../assistant/Eya';
+import type { EyaRoamPhase } from '../assistant/EyaRoamer';
+import type { EyaSessionNotice } from '../../hooks/workspace/useEyaSessionNotice';
 
 interface AppSidebarProps {
   navSection: NavSection;
@@ -89,6 +92,15 @@ interface AppSidebarProps {
   onToggleTerminalMode: (origin: { x: number; y: number }) => void;
   onToggleAsciiMode?: (origin: { x: number; y: number }) => void;
   updater?: DesktopUpdaterState;
+  assistantOpen?: boolean;
+  assistantState?: AssistantLiveState | null;
+  onToggleAssistant?: () => void;
+  eyaRoamPhase?: EyaRoamPhase;
+  onToggleEyaRoaming?: () => void;
+  eyaSessionNotice?: EyaSessionNotice | null;
+  onDismissEyaSessionNotice?: () => void;
+  activeProjectName?: string;
+  reducedMotion?: boolean;
 }
 
 const NAV_COLLAPSED_KEY = 'eay_sidebar_nav_collapsed';
@@ -232,6 +244,13 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
     return n;
   }, [sessionStatusMap]);
 
+  const hasSessionError = useMemo(() => {
+    for (const info of sessionStatusMap.values()) {
+      if (info.kind === 'error') return true;
+    }
+    return false;
+  }, [sessionStatusMap]);
+
   const hiddenProjectsCount = useMemo(
     () => projects.filter((p) => hiddenSet.has(p.id)).length,
     [projects, hiddenSet]
@@ -363,6 +382,18 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
         onOpenProjectModal={props.onOpenProjectModal}
         onOpenThemeStudio={props.onOpenThemeStudio}
         onToggleTerminalMode={props.onToggleTerminalMode}
+        isAscii={props.isAscii}
+        assistantOpen={props.assistantOpen}
+        assistantState={props.assistantState}
+        onToggleAssistant={props.onToggleAssistant}
+        eyaRoamPhase={props.eyaRoamPhase}
+        onToggleEyaRoaming={props.onToggleEyaRoaming}
+        eyaSessionNotice={props.eyaSessionNotice}
+        onDismissEyaSessionNotice={props.onDismissEyaSessionNotice}
+        activeRunsCount={activeSessionsCount}
+        hasSessionError={hasSessionError}
+        liveEvents={liveEvents}
+        reducedMotion={props.reducedMotion}
       />
     );
   }
@@ -796,9 +827,30 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
         </div>
       </div>
 
+      {/* Interactive 3D Eya workspace companion */}
+      <Eya
+        variant="sidebar"
+        assistantOpen={props.assistantOpen}
+        assistantState={props.assistantState}
+        health={health}
+        approvalsCount={props.approvalsCount}
+        activeRunsCount={activeSessionsCount}
+        hasSessionError={hasSessionError}
+        liveEvents={liveEvents}
+        projectName={props.activeProjectName}
+        isAscii={props.isAscii}
+        reducedMotion={props.reducedMotion}
+        onToggleAssistant={props.onToggleAssistant}
+        roamPhase={props.eyaRoamPhase}
+        onToggleRoaming={props.onToggleEyaRoaming}
+        sessionNotice={props.eyaSessionNotice}
+        onOpenSession={props.onSelectSession}
+        onDismissSessionNotice={props.onDismissEyaSessionNotice}
+      />
+
       {/* Compact unified footer bar: Gateway status + Version/About + quick Theme/Terminal toggles */}
       <div className="px-2.5 py-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-1.5">
-        <div className="flex items-center gap-1 min-w-0">
+        <div className="flex items-center gap-1 min-w-0 overflow-hidden">
           <button
             type="button"
             onClick={() => props.onNavigate('gateway')}

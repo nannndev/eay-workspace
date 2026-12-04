@@ -39,11 +39,20 @@ export interface UiContext {
   themes: Array<{ id: string; name: string }>;
 }
 
+export type AssistantPromptCategory =
+  | 'workspace'
+  | 'gateway'
+  | 'appearance'
+  | 'capabilities'
+  | 'creative';
+
 export interface AssistantQuickPrompt {
   id: string;
   label: string;
   prompt: string;
   hint: string;
+  description: string;
+  category: AssistantPromptCategory;
 }
 
 export function newAssistantThread(now = Date.now()): AssistantThread {
@@ -92,40 +101,89 @@ export function buildAssistantQuickPrompts(ctx: UiContext): AssistantQuickPrompt
       label: `Summarize ${ctx.projectName}`,
       prompt: `Summarize the active project "${ctx.projectName}" and list any open tasks or recent sessions.`,
       hint: 'Project & Tasks',
+      description: 'Open tasks, recent threads, and current focus.',
+      category: 'workspace',
     });
   } else {
     prompts.push({
       id: 'list-projects',
-      label: 'Overview of my projects & sessions',
+      label: 'Projects & sessions overview',
       prompt: 'List my projects and most recent active workspace sessions.',
       hint: 'Workspace',
+      description: 'See active projects and jump back into recent chats.',
+      category: 'workspace',
     });
   }
 
   prompts.push({
     id: 'providers-health',
-    label: 'Check providers & model routing',
+    label: 'Providers & model routing',
     prompt: 'Check which AI providers are connected, my active routing strategy, and available models.',
     hint: 'Gateway',
+    description: 'Inspect connected providers and active model routes.',
+    category: 'gateway',
   });
 
   if (altTheme) {
     prompts.push({
       id: 'switch-theme',
-      label: `Switch theme to ${altTheme.name}`,
+      label: `Switch to ${altTheme.name}`,
       prompt: `Switch the workspace theme to ${altTheme.name} (${altTheme.id}).`,
       hint: 'Appearance',
+      description: 'Instant one-click workspace palette change.',
+      category: 'appearance',
     });
   }
 
   prompts.push({
     id: 'skills-mcp',
-    label: 'Inspect enabled skills & MCP tools',
+    label: 'Enabled skills & MCP tools',
     prompt: 'Show which skills and MCP servers are currently enabled in my gateway.',
     hint: 'Capabilities',
+    description: 'Review active skills, tools, and MCP servers.',
+    category: 'capabilities',
   });
 
   return prompts.slice(0, 4);
+}
+
+/** Additional creative, brainstorming, and diagnostic prompt templates. */
+export function buildAssistantExplorePrompts(ctx: UiContext): AssistantQuickPrompt[] {
+  const scope = ctx.projectName ? `for "${ctx.projectName}"` : 'for my workspace';
+  return [
+    {
+      id: 'brainstorm-idea',
+      label: 'Brainstorm a fresh idea',
+      prompt: `Give me 3 practical improvement ideas ${scope} based on my current setup.`,
+      hint: 'Ideation',
+      description: 'Spark quick next-step ideas and priorities.',
+      category: 'creative',
+    },
+    {
+      id: 'cool-theme-setup',
+      label: 'Suggest a cool cozy setup',
+      prompt: 'Recommend a cool theme and workspace layout combination for long focused coding sessions.',
+      hint: 'Style',
+      description: 'Curated palette and comfortable workspace tips.',
+      category: 'appearance',
+    },
+    {
+      id: 'diagnose-issues',
+      label: 'Check recent errors & health',
+      prompt: 'Check if any providers, MCP servers, or recent sessions have errors or need attention.',
+      hint: 'Diagnostics',
+      description: 'Spot failing tools, approvals, or stalled runs.',
+      category: 'gateway',
+    },
+    {
+      id: 'agents-teams-guide',
+      label: 'Review agents & teams',
+      prompt: 'Summarize my configured agents and teams, and suggest which one fits my current workflow.',
+      hint: 'Agents',
+      description: 'See available specialists and team presets.',
+      category: 'capabilities',
+    },
+  ];
 }
 
 /** Format an eay_control tool name into a clean human-readable label. */
