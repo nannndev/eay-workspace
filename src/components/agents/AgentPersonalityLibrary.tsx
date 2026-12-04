@@ -39,6 +39,7 @@ import {
   saveAgentPersonalityPrefs,
 } from '../../lib/agents/agentPersonalities';
 import { AgentCharacterAvatar } from './AgentCharacterAvatar';
+import { CustomSelect } from '../ui/CustomSelect';
 
 export interface CreateAgentPersonalitySeed {
   name: string;
@@ -271,23 +272,21 @@ export const AgentPersonalityLibrary: React.FC<AgentPersonalityLibraryProps> = (
             >
               Target
             </label>
-            <select
+            <CustomSelect
               id="personality-scope-select"
-              aria-label="Target agent scope"
+              ariaLabel="Target agent scope"
+              mono
+              className="min-w-[220px]"
               value={selectedScope}
-              onChange={(e) => {
-                setSelectedScope(e.target.value);
+              onChange={(v) => {
+                setSelectedScope(v);
                 setAppliedPresetId(null);
               }}
-              className="px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-            >
-              <option value={WORKSPACE_DEFAULT_SCOPE}>Workspace Default (All Agents)</option>
-              {agents.map((ag) => (
-                <option key={ag.name} value={normalizePersonalityScope(ag.name)}>
-                  agent/{ag.name}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: WORKSPACE_DEFAULT_SCOPE, label: 'Workspace Default (All Agents)' },
+                ...agents.map((ag) => ({ value: normalizePersonalityScope(ag.name), label: `agent/${ag.name}` })),
+              ]}
+            />
 
             {hasScopeOverrides && (
               <button

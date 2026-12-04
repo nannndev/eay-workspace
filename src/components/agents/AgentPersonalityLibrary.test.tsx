@@ -75,8 +75,8 @@ describe('AgentPersonalityLibrary', () => {
       />
     );
 
-    const scopeSelect = screen.getByLabelText(/Target agent scope/i);
-    await userEvent.selectOptions(scopeSelect, 'reviewer');
+    await userEvent.click(screen.getByLabelText(/Target agent scope/i));
+    await userEvent.click(screen.getByRole('option', { name: 'agent/reviewer' }));
 
     const applyButtons = screen.getAllByRole('button', { name: /Apply Preset/i });
     await userEvent.click(applyButtons[0]);
@@ -115,7 +115,8 @@ describe('AgentPersonalityLibrary', () => {
       />
     );
 
-    await userEvent.selectOptions(screen.getByLabelText(/Target agent scope/i), 'reviewer');
+    await userEvent.click(screen.getByLabelText(/Target agent scope/i));
+    await userEvent.click(screen.getByRole('option', { name: 'agent/reviewer' }));
     await userEvent.click(screen.getByRole('button', { name: /Terminal Hacker/i }));
 
     await userEvent.click(screen.getByRole('button', { name: /Save Tone to agent\/reviewer/i }));

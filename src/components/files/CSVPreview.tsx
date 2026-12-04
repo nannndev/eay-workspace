@@ -12,6 +12,7 @@ import {
   FileSpreadsheet,
   Search,
 } from 'lucide-react';
+import { CustomSelect } from '../ui/CustomSelect';
 import { csvToJson, csvToMarkdownTable, parseCsv } from '../../lib/files/csvParser';
 
 export { isSupportedCsvFile } from '../../lib/files/filePreviewTypes';
@@ -305,21 +306,20 @@ export const CSVPreview: React.FC<CSVPreviewProps> = ({
             <span aria-hidden="true">·</span>
             <label className="inline-flex items-center gap-1.5">
               <span>Per page</span>
-              <select
-                aria-label="Rows per page"
-                value={pageSize}
-                onChange={(e) => setPageSize(Number(e.target.value))}
-                className="h-6 px-1.5 rounded bg-[var(--bg-app)] border border-[var(--border-subtle)] text-[11px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-              >
-                {PAGE_SIZE_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-                {!PAGE_SIZE_OPTIONS.includes(pageSize as (typeof PAGE_SIZE_OPTIONS)[number]) && (
-                  <option value={pageSize}>{pageSize}</option>
-                )}
-              </select>
+              <CustomSelect
+                ariaLabel="Rows per page"
+                size="sm"
+                mono
+                className="w-[72px]"
+                value={String(pageSize)}
+                onChange={(v) => setPageSize(Number(v))}
+                options={[
+                  ...PAGE_SIZE_OPTIONS.map((opt) => ({ value: String(opt), label: String(opt) })),
+                  ...(PAGE_SIZE_OPTIONS.includes(pageSize as (typeof PAGE_SIZE_OPTIONS)[number])
+                    ? []
+                    : [{ value: String(pageSize), label: String(pageSize) }]),
+                ]}
+              />
             </label>
           </div>
 
