@@ -2,12 +2,19 @@
 
 All notable changes to **EAY Workspace** (`eay-workspace`) are documented in this file.
 
-## [Unreleased]
+## [0.5.1] - 2026-12-05
 
 ### Added
-- **Workspace Assistant panel** (`⌘J` / top-bar button): global right-side chat with the built-in `eay-assistant` agent. Each turn sends a UI context block (page, active project, current theme, available themes); one rolling thread is saved as a `kind: "assistant"` session (hidden from the normal session list) with a "New chat" button and inline approvals (#32).
+- **Workspace Assistant panel** (`⌘J` / top-bar button): global right-side chat with the built-in `eay-assistant` agent, Eya mood & gesture system, model picker in Copilot panel, UI context block per turn, rolling `kind: "assistant"` thread, and inline approvals (#32, #38).
 - **Assistant settings tab** under Gateway → Assistant: model, access mode (`read_only` / `standard` / `god`, god needs an explicit confirm) and approval (#31).
-- **UI actions from the gateway**: the app applies `ui_action` events (switch theme, navigate, open project in a new session, open session, reload prefs/data) sent by the assistant's tools (#30).
+- **UI actions from the gateway**: applies `ui_action` events (switch theme, navigate, open project in a new session, open session, reload prefs/data) sent by the assistant's tools (#30).
+- **Theme Presets & Effects**: per-theme FX (patterns, gradients, borders, shadows, icons, chrome), lockable randomizer, edit/duplicate/save-as-new theme presets, and `CustomSelect` everywhere (#36, #37).
+
+### Changed
+- Bundled `eay-core` sidecar updated to `v0.14.2`.
+
+### Fixed
+- **Windows Sidecar Admin Token Error (`401`)**: cleared inherited `EAY_GATEWAY_ADMIN_TOKEN` / `EAY_GATEWAY_ADMIN_READ_TOKEN` env vars when spawning the bundled loopback sidecar, added `401` admin auth detection to `probeGatewayHealth`, auto-adopted local OS `EAY_GATEWAY_ADMIN_TOKEN` when connecting to an external local gateway on desktop, and surfaced `"Auth Required (401)"` / `"Enter Admin Token"` prompts in banners and `ConnectionPanel` (#39).
 
 ## [0.5.0] - 2026-12-03
 
