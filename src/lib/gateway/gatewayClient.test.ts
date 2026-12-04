@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { normalizeGatewayBaseUrl } from './index';
 import { sectionFromPath } from '../../App';
@@ -58,6 +59,74 @@ describe('createVirtualKey', () => {
       expect(res.key).toBe('gw-sk-0800e1secret');
       expect(res.id).toBe('k1');
       expect(res.record?.name).toBe('laptop');
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+});
+
+describe('probeGatewayHealth', () => {
+  it('returns ok when health and admin settings both return 200', async () => {
+    const { probeGatewayHealth } = await import('./index');
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/gateway/health')) {
+        return new Response(JSON.stringify({ status: 'ok', version: '0.14.1' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({}), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as typeof fetch;
+    try {
+      const res = await probeGatewayHealth({ baseUrl: 'http://gw', adminToken: '', virtualKey: '' });
+      expect(res.status).toBe('ok');
+      expect(res.version).toBe('0.14.1');
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  it('returns unauthorized with server detail when health is ok but settings returns 401', async () => {
+    const { probeGatewayHealth } = await import('./index');
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/gateway/health')) {
+        return new Response(JSON.stringify({ status: 'ok', version: '0.14.1' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ detail: 'Admin token required' }), {
+        status: 401,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as typeof fetch;
+    try {
+      const res = await probeGatewayHealth({ baseUrl: 'http://gw', adminToken: '', virtualKey: '' });
+      expect(res.status).toBe('unauthorized');
+      expect(res.error).toBe('Admin token required');
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  it('returns cors_blocked when /gateway/health returns 403', async () => {
+    const { probeGatewayHealth } = await import('./index');
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ detail: 'Origin blocked' }), {
+        status: 403,
+        headers: { 'content-type': 'application/json' },
+      })) as typeof fetch;
+    try {
+      const res = await probeGatewayHealth({ baseUrl: 'http://gw', adminToken: '', virtualKey: '' });
+      expect(res.status).toBe('cors_blocked');
     } finally {
       globalThis.fetch = original;
     }

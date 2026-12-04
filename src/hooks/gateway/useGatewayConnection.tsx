@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   GatewayConfig,
@@ -10,6 +10,7 @@ import { getActivitySnapshot, probeGatewayHealth, subscribeGatewayEvents } from 
 import { loadGatewayConfig, saveGatewayConfig } from '../../lib/workspace/workspaceStore';
 import { gwKey } from './gatewayQueries';
 import { hydrateWorkspacePrefs, pauseWorkspacePrefSync } from '../../lib/workspace/prefSync';
+import { getLocalEnvAdminToken, isTauriDesktop } from '../../lib/tauri';
 
 /**
  * Connection state that isn't request/response shaped, so it lives in context, not the query
@@ -49,6 +50,7 @@ export function GatewayProvider({ children }: { children: React.ReactNode }) {
   const [lastHeartbeatTs, setLastHeartbeatTs] = useState(0);
   const [liveEvents, setLiveEvents] = useState<GatewayEvent[]>([]);
   const isConnected = health.status === 'ok';
+  const triedEnvTokenForRef = useRef<string | null>(null);
 
   // Keep user prefs mirrored to the gateway DB while connected (also covers "offline at boot").
   useEffect(() => {
@@ -64,8 +66,27 @@ export function GatewayProvider({ children }: { children: React.ReactNode }) {
     setLatencyHistory((prev) => [...prev, sample].slice(-24));
   }, []);
 
+  const saveConfig = useCallback((next: GatewayConfig) => {
+    saveGatewayConfig(next);
+    setConfig(next); // query keys include the config, so every list refetches on its own
+  }, []);
+
   const ping = useCallback(async () => {
     const result = await probeGatewayHealth(config);
+    if (
+      result.status === 'unauthorized' &&
+      isTauriDesktop() &&
+      !config.adminToken.trim() &&
+      triedEnvTokenForRef.current !== config.baseUrl &&
+      /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/i.test(config.baseUrl.trim())
+    ) {
+      triedEnvTokenForRef.current = config.baseUrl;
+      const envToken = await getLocalEnvAdminToken();
+      if (envToken) {
+        saveConfig({ ...config, adminToken: envToken });
+        return;
+      }
+    }
     setHealth(result);
     recordLatencySample({
       ts: Date.now(),
@@ -73,16 +94,11 @@ export function GatewayProvider({ children }: { children: React.ReactNode }) {
       status: result.status,
       source: 'health',
     });
-  }, [config, recordLatencySample]);
+  }, [config, recordLatencySample, saveConfig]);
 
   const refresh = useCallback(async () => {
     await Promise.all([ping(), queryClient.invalidateQueries({ queryKey: ['gw'] })]);
   }, [ping, queryClient]);
-
-  const saveConfig = useCallback((next: GatewayConfig) => {
-    saveGatewayConfig(next);
-    setConfig(next); // query keys include the config, so every list refetches on its own
-  }, []);
 
   // Probe right away on config change, then heartbeat: faster online, paused while the tab is hidden.
   useEffect(() => {

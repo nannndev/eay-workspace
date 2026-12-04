@@ -4,7 +4,7 @@ import {
   GatewayHealth,
   GatewayModel,
 } from '../../types/gateway';
-import { cleanBaseUrl } from './http';
+import { buildAdminHeaders, cleanBaseUrl } from './http';
 
 export async function probeGatewayHealth(config: GatewayConfig): Promise<GatewayHealth> {
   const base = cleanBaseUrl(config.baseUrl);
@@ -35,6 +35,72 @@ export async function probeGatewayHealth(config: GatewayConfig): Promise<Gateway
     }
 
     const body = await res.json();
+    if (body.status === 'ok') {
+      try {
+        const adminController = new AbortController();
+        const adminTimer = window.setTimeout(() => adminController.abort(), 2500);
+        const adminRes = await fetch(`${base}/gateway/settings`, {
+          method: 'GET',
+          headers: buildAdminHeaders(config),
+          signal: adminController.signal,
+        });
+        window.clearTimeout(adminTimer);
+
+        if (adminRes.status === 401) {
+          let detail = '';
+          try {
+            const errBody = await adminRes.json();
+            detail = String(errBody?.detail || errBody?.error?.message || '').trim();
+          } catch {
+            // ignore non-json 401 body
+          }
+          return {
+            service: body.service || 'eay-gateway',
+            status: 'unauthorized',
+            version: body.version,
+            latencyMs,
+            error:
+              detail ||
+              'Admin token required. Enter EAY_GATEWAY_ADMIN_TOKEN in Gateway Settings, or stop any external gateway running with --admin-token on port 20129.',
+          };
+        }
+
+        if (adminRes.status === 403) {
+          let detail = '';
+          try {
+            const errBody = await adminRes.json();
+            detail = String(errBody?.detail || errBody?.error?.message || '').trim();
+          } catch {
+            // ignore non-json 403 body
+          }
+          if (detail.toLowerCase().includes('origin')) {
+            return {
+              service: body.service || 'eay-gateway',
+              status: 'cors_blocked',
+              version: body.version,
+              latencyMs,
+              error: detail,
+            };
+          }
+          if (
+            detail.toLowerCase().includes('admin') ||
+            detail.toLowerCase().includes('loopback') ||
+            detail.toLowerCase().includes('read-only')
+          ) {
+            return {
+              service: body.service || 'eay-gateway',
+              status: 'unauthorized',
+              version: body.version,
+              latencyMs,
+              error: detail,
+            };
+          }
+        }
+      } catch {
+        // Older or minimal servers/mocks without /gateway/settings fall back to ok
+      }
+    }
+
     return {
       service: body.service || 'eay-gateway',
       status: body.status === 'ok' ? 'ok' : 'offline',
