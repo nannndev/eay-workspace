@@ -2,6 +2,14 @@
 
 All notable changes to **EAY Workspace** (`eay-workspace`) are documented in this file.
 
+## [0.5.2] - 2026-12-05
+
+### Added
+- **Desktop Sidecar Auto-Recovery & Manual Control**: added `ensure_local_core_running` and `restart_local_core` Tauri commands, automatic sidecar restart on `offline` local gateway detection, fast `1.5s` boot warmup polling on desktop, and a **Start / Restart Local Gateway** button with `core_error` diagnostics in `ConnectionPanel`.
+
+### Changed
+- **Cleaner Desktop Daemon Connection UI**: hid the browser-only `--console-origin` command hint in desktop mode (shown only when needed in browser or on `403` CORS errors) and collapsed optional `Admin Token` / `Virtual Key` fields under **Remote / VPS Auth (optional)**.
+
 ## [0.5.1] - 2026-12-05
 
 ### Added

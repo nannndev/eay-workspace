@@ -89,6 +89,12 @@ fn spawn_eay_core(app: &tauri::AppHandle) -> Option<CommandChild> {
                                 payload.code, payload.signal
                             );
                             eprintln!("[eay-workspace] {msg}");
+                            if let Ok(mut guard) = handle.state::<CoreSidecarState>().child.lock() {
+                                *guard = None;
+                            }
+                            if let Ok(mut managed) = handle.state::<CoreSidecarState>().managed_by_app.lock() {
+                                *managed = false;
+                            }
                             if payload.code.unwrap_or(0) != 0 {
                                 if let Ok(mut e) =
                                     handle.state::<CoreSidecarState>().last_error.lock()
@@ -136,6 +142,66 @@ fn get_local_env_admin_token() -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
+#[tauri::command]
+fn ensure_local_core_running(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, CoreSidecarState>,
+) -> DesktopAppInfo {
+    if is_core_listening(DEFAULT_CORE_PORT) {
+        return get_desktop_app_info(state);
+    }
+
+    let already_running = state.child.lock().map(|g| g.is_some()).unwrap_or(false);
+    if already_running {
+        return get_desktop_app_info(state);
+    }
+
+    if let Ok(mut e) = state.last_error.lock() {
+        *e = None;
+    }
+
+    if let Some(child) = spawn_eay_core(&app) {
+        if let Ok(mut guard) = state.child.lock() {
+            *guard = Some(child);
+        }
+        if let Ok(mut managed) = state.managed_by_app.lock() {
+            *managed = true;
+        }
+    }
+
+    get_desktop_app_info(state)
+}
+
+#[tauri::command]
+fn restart_local_core(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, CoreSidecarState>,
+) -> DesktopAppInfo {
+    if let Ok(mut guard) = state.child.lock() {
+        if let Some(child) = guard.take() {
+            let _ = child.kill();
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+    if let Ok(mut managed) = state.managed_by_app.lock() {
+        *managed = false;
+    }
+    if let Ok(mut e) = state.last_error.lock() {
+        *e = None;
+    }
+
+    if let Some(child) = spawn_eay_core(&app) {
+        if let Ok(mut guard) = state.child.lock() {
+            *guard = Some(child);
+        }
+        if let Ok(mut managed) = state.managed_by_app.lock() {
+            *managed = true;
+        }
+    }
+
+    get_desktop_app_info(state)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -165,7 +231,12 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
 
     let app = builder
-        .invoke_handler(tauri::generate_handler![get_desktop_app_info, get_local_env_admin_token])
+        .invoke_handler(tauri::generate_handler![
+            get_desktop_app_info,
+            get_local_env_admin_token,
+            ensure_local_core_running,
+            restart_local_core
+        ])
         .build(tauri::generate_context!())
         .expect("error while building EAY Workspace");
 
