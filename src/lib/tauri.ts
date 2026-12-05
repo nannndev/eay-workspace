@@ -7,6 +7,45 @@ export function isTauriDesktop(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
+export interface DesktopAppInfo {
+  name: string;
+  version: string;
+  os: string;
+  arch: string;
+  core_managed: boolean;
+  core_error: string | null;
+}
+
+export async function getDesktopAppInfo(): Promise<DesktopAppInfo | null> {
+  if (!isTauriDesktop()) return null;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<DesktopAppInfo>('get_desktop_app_info');
+  } catch {
+    return null;
+  }
+}
+
+export async function ensureLocalCoreRunning(): Promise<DesktopAppInfo | null> {
+  if (!isTauriDesktop()) return null;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<DesktopAppInfo>('ensure_local_core_running');
+  } catch {
+    return null;
+  }
+}
+
+export async function restartLocalCore(): Promise<DesktopAppInfo | null> {
+  if (!isTauriDesktop()) return null;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<DesktopAppInfo>('restart_local_core');
+  } catch {
+    return null;
+  }
+}
+
 export async function getLocalEnvAdminToken(): Promise<string | null> {
   if (!isTauriDesktop()) return null;
   try {

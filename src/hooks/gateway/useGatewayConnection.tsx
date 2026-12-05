@@ -10,7 +10,11 @@ import { getActivitySnapshot, probeGatewayHealth, subscribeGatewayEvents } from 
 import { loadGatewayConfig, saveGatewayConfig } from '../../lib/workspace/workspaceStore';
 import { gwKey } from './gatewayQueries';
 import { hydrateWorkspacePrefs, pauseWorkspacePrefSync } from '../../lib/workspace/prefSync';
-import { getLocalEnvAdminToken, isTauriDesktop } from '../../lib/tauri';
+import {
+  ensureLocalCoreRunning,
+  getLocalEnvAdminToken,
+  isTauriDesktop,
+} from '../../lib/tauri';
 
 /**
  * Connection state that isn't request/response shaped, so it lives in context, not the query
@@ -51,6 +55,8 @@ export function GatewayProvider({ children }: { children: React.ReactNode }) {
   const [liveEvents, setLiveEvents] = useState<GatewayEvent[]>([]);
   const isConnected = health.status === 'ok';
   const triedEnvTokenForRef = useRef<string | null>(null);
+  const lastEnsureCoreAtRef = useRef<number>(0);
+  const bootStartedAtRef = useRef<number>(Date.now());
 
   // Keep user prefs mirrored to the gateway DB while connected (also covers "offline at boot").
   useEffect(() => {
@@ -72,7 +78,21 @@ export function GatewayProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const ping = useCallback(async () => {
-    const result = await probeGatewayHealth(config);
+    let result = await probeGatewayHealth(config);
+    if (
+      result.status === 'offline' &&
+      isTauriDesktop() &&
+      /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\]):20129(?:\/|$)/i.test(config.baseUrl.trim())
+    ) {
+      const now = Date.now();
+      if (now - lastEnsureCoreAtRef.current > 15000) {
+        lastEnsureCoreAtRef.current = now;
+        const info = await ensureLocalCoreRunning();
+        if (info?.core_error) {
+          result = { ...result, error: info.core_error };
+        }
+      }
+    }
     if (
       result.status === 'unauthorized' &&
       isTauriDesktop() &&
@@ -100,14 +120,16 @@ export function GatewayProvider({ children }: { children: React.ReactNode }) {
     await Promise.all([ping(), queryClient.invalidateQueries({ queryKey: ['gw'] })]);
   }, [ping, queryClient]);
 
-  // Probe right away on config change, then heartbeat: faster online, paused while the tab is hidden.
+  // Probe right away on config change, then heartbeat: fast boot retry on desktop, slower when idle.
   useEffect(() => {
     ping();
   }, [ping]);
   useEffect(() => {
+    const isBootWarmup = !isConnected && isTauriDesktop() && Date.now() - bootStartedAtRef.current < 15000;
+    const intervalMs = isConnected ? 6000 : isBootWarmup ? 1500 : 12000;
     const timer = window.setInterval(() => {
       if (!document.hidden) ping();
-    }, isConnected ? 6000 : 12000);
+    }, intervalMs);
     return () => window.clearInterval(timer);
   }, [ping, isConnected]);
 
