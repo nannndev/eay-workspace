@@ -367,7 +367,10 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
     }
   };
 
-  const handleStartOAuth = async (provider: OAuthProviderCatalogItem) => {
+  const handleStartOAuth = async (
+    provider: OAuthProviderCatalogItem,
+    extraPayload?: { gemini_oauth_client_id?: string; gemini_oauth_client_secret?: string }
+  ) => {
     if (!isConnected) {
       setNotice(
         `Backend eay-gateway is offline. Start it locally (${corsCmd}) to run OAuth login for ${provider.name}.`
@@ -390,7 +393,7 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
       oauthBaselineRef.current = new Map(
         fresh.filter((a) => a.provider === provider.id).map((a) => [a.id, a.refreshed_at ?? null])
       );
-      const session = await startAccountLogin(config, provider.id);
+      const session = await startAccountLogin(config, provider.id, extraPayload);
       setOauthModal((prev) => (prev ? { ...prev, session, loading: false } : null));
     } catch (err) {
       setOauthModal((prev) =>
@@ -551,6 +554,13 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
         }
         onCompleteOAuthCallback={handleCompleteOAuthCallback}
         onPollDeviceNow={() => pollNowRef.current?.()}
+        onSubmitGoogleOAuthClient={(clientId, clientSecret) => {
+          if (!oauthModal) return;
+          void handleStartOAuth(oauthModal.provider, {
+            gemini_oauth_client_id: clientId,
+            ...(clientSecret ? { gemini_oauth_client_secret: clientSecret } : {}),
+          });
+        }}
       />
 
       {manageProvider && (

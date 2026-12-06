@@ -91,6 +91,7 @@ export const ComposerToolsPopover: React.FC<ComposerToolsPopoverProps> = ({
         <button
           ref={internalBtnRef}
           type="button"
+          data-whip-target="tools-btn"
           onClick={onToggle}
           aria-expanded={isOpen}
           aria-label="Composer tools and settings"

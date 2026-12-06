@@ -147,12 +147,16 @@ export interface StartLoginResponse {
 
 export async function startAccountLogin(
   config: GatewayConfig,
-  provider: string
+  provider: string,
+  payload?: {
+    gemini_oauth_client_id?: string;
+    gemini_oauth_client_secret?: string;
+  }
 ): Promise<StartLoginResponse> {
   return gwFetch<StartLoginResponse>(
     config,
     `/gateway/accounts/${encodeURIComponent(provider)}/start`,
-    { method: 'POST', body: '{}' }
+    { method: 'POST', body: JSON.stringify(payload || {}) }
   );
 }
 

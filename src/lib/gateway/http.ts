@@ -45,7 +45,11 @@ export async function gwFetch<T>(
     let errMessage = `HTTP ${res.status}`;
     try {
       const data = await res.json();
-      errMessage = data?.error?.message || data?.detail || errMessage;
+      errMessage =
+        (typeof data?.error === 'string' ? data.error : data?.error?.message) ||
+        data?.message ||
+        data?.detail ||
+        errMessage;
     } catch {
       const txt = await res.text().catch(() => '');
       if (txt) errMessage = txt.slice(0, 240);

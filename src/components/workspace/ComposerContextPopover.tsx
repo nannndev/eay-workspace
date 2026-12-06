@@ -50,6 +50,7 @@ export const ComposerContextPopover: React.FC<ComposerContextPopoverProps> = ({
         <button
           ref={internalBtnRef}
           type="button"
+          data-whip-target="context-btn"
           onClick={onToggle}
           aria-label={
             activeContextCount > 0 ? `Context (${activeContextCount})` : 'Context'

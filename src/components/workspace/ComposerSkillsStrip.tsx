@@ -68,7 +68,6 @@ export const ComposerSkillsStrip: React.FC<ComposerSkillsStripProps> = ({
         {/* Auto-discoverable enabled skills (single-model mode) */}
         {showAutoPill && allSkillsActive && (
           <span
-            data-whip-target="auto-skills"
             title="All enabled skills in the Skills tab are automatically discoverable on-demand by the agent"
             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono text-[10.5px] bg-[var(--accent-soft)] border border-[var(--accent)]/40 text-[var(--text-primary)]"
           >
@@ -93,7 +92,6 @@ export const ComposerSkillsStrip: React.FC<ComposerSkillsStripProps> = ({
         {pinnedSessionSkills.map((sk) => (
           <span
             key={`sess-sk-${sk}`}
-            data-whip-target={`skill-${sk}`}
             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono text-[10.5px] bg-[var(--bg-elevated)] border border-[var(--accent)]/60 text-[var(--text-primary)]"
           >
             <span>@{sk}</span>

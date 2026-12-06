@@ -2,6 +2,15 @@
 
 All notable changes to **EAY Workspace** (`eay-workspace`) are documented in this file.
 
+## [0.6.3] - 2026-12-06
+
+### Changed
+- **Composer-Scoped Stickman Whip**: hid the standalone `auto · Streaming...` engine bar above the composer (rendering only the stickman itself while keeping the mini preview in Whip Settings) and scoped roaming whip targets strictly to the composer toolbar buttons (`model-picker`, `Deep`/`Web`, `Cortex`, `Context`, `Attach`, `@`, `Tools`, `Queue`, `Stop`) without shaking or crossing over the message text box.
+- **OpenCode OAuth Device Flow**: updated `opencode` (`oc`) provider catalog metadata to `device` flow to match `eay-core v0.15.1`.
+
+### Fixed
+- **Gateway OAuth Error Messages & Inline Gemini CLI Setup**: fixed `gwFetch` to surface string `error` and `message` fields returned by `eay-gateway` instead of falling back to a generic `HTTP 400`, and added an inline **Google OAuth Client ID & Secret** setup form directly inside the *Sign in to Gemini CLI (Google)* modal.
+
 ## [0.6.2] - 2026-12-06
 
 ### Added
