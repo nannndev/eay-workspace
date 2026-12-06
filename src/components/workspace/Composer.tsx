@@ -1109,6 +1109,7 @@ export const Composer: React.FC<ComposerProps> = ({
                       {/* Web search: Off → Web → Deep research */}
                       <button
                         type="button"
+                        data-whip-target="web-toggle"
                         onClick={() =>
                           onUpdateSession((prev) => ({
                             ...prev,
@@ -1153,6 +1154,7 @@ export const Composer: React.FC<ComposerProps> = ({
                       {cortexAvailable && (
                         <button
                           type="button"
+                          data-whip-target="cortex-toggle"
                           onClick={() => onUpdateSession((prev) => ({ ...prev, cortexOff: !prev.cortexOff }))}
                           aria-pressed={!session.cortexOff}
                           aria-label={`Project Cortex ${session.cortexOff ? 'off' : 'on'} for this session. Click to switch.`}
@@ -1199,6 +1201,7 @@ export const Composer: React.FC<ComposerProps> = ({
                       {/* Attach file */}
                       <button
                         type="button"
+                        data-whip-target="attach-btn"
                         onClick={() => fileInputRef.current?.click()}
                         aria-label="Attach file"
                         title="Attach image, PDF, or code file"
@@ -1210,6 +1213,7 @@ export const Composer: React.FC<ComposerProps> = ({
                       {/* @ Context & Skill Mention trigger */}
                       <button
                         type="button"
+                        data-whip-target="mention-btn"
                         onClick={() => {
                           setPromptLibraryOpen(false);
                           setToolsMenuOpen(false);
@@ -1383,6 +1387,7 @@ export const Composer: React.FC<ComposerProps> = ({
                   {isStreaming ? (
                     <button
                       type="button"
+                      data-whip-target="stop-btn"
                       onClick={handleStop}
                       className={`inline-flex items-center gap-1.5 ${
                         isCompactPane ? 'px-2 py-1.5' : 'px-3 py-1.5'

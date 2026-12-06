@@ -340,6 +340,15 @@ html[data-theme-glass="true"] .custom-context-menu {
     0 22px 54px -12px rgba(0, 0, 0, 0.48);
 }
 
+/* WebKit/Safari (Tauri macOS WKWebView) compositing bug: applying backdrop-filter
+   to HTML elements inside an SVG <foreignObject> breaks SVG <g transform> and
+   piles every node at (0, 0). Always disable backdrop-filter inside foreignObject. */
+svg foreignObject,
+svg foreignObject * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
 @media (prefers-reduced-transparency: reduce) {
   html[data-theme-glass="true"] header,
   html[data-theme-glass="true"] aside,
@@ -1108,6 +1117,11 @@ html[data-density="compact"] .density-pad {
 .stickman-whip-target {
   transform-origin: left center;
   will-change: transform;
+}
+
+.whip-target-hit {
+  box-shadow: 0 0 0 1.5px var(--accent), 0 0 14px color-mix(in srgb, var(--accent) 42%, transparent) !important;
+  transition: box-shadow 180ms ease-out;
 }
 
 .stickman-composer-hit {

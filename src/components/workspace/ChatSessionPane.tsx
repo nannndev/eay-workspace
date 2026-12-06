@@ -844,6 +844,7 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
   return (
     <div
       ref={paneContainerRef}
+      data-chat-pane="true"
       data-chat-pane-tier={paneTier}
       className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden"
     >

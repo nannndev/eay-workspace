@@ -2,6 +2,14 @@
 
 All notable changes to **EAY Workspace** (`eay-workspace`) are documented in this file.
 
+## [0.6.2] - 2026-12-06
+
+### Added
+- **Roaming Interactive Stickman Whip**: the stickman now walks around the active workspace pane with a procedural two-leg stride, targeting declarative `[data-whip-target]` UI elements (engine bar, skill pills, Web/Cortex/Attach/Mention/Stop buttons, and live activity panel) and triggering GPU-composited physical recoil + accent rim flash on impact.
+
+### Fixed
+- **Broken SVG Graph Nodes on Glass Themes**: disabled `backdrop-filter` inside `svg foreignObject` to avoid the WebKit/WKWebView compositing bug that piled Task Dependency Graph (Wave DAG) and Agent Tree nodes at `(0, 0)` on glass themes.
+
 ## [0.6.1] - 2026-12-06
 
 ### Fixed
