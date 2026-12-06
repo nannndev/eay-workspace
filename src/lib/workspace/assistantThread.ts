@@ -177,10 +177,10 @@ export function buildAssistantExplorePrompts(ctx: UiContext): AssistantQuickProm
     },
     {
       id: 'agents-teams-guide',
-      label: 'Review agents & teams',
-      prompt: 'Summarize my configured agents and teams, and suggest which one fits my current workflow.',
-      hint: 'Agents',
-      description: 'See available specialists and team presets.',
+      label: 'Design & create an agent team',
+      prompt: `Recommend a custom multi-agent team ${scope} based on my available models and skills, ask me any quick clarifying questions, and create it once I confirm.`,
+      hint: 'Agents & Teams',
+      description: 'Co-design specialist agents and assemble a team.',
       category: 'capabilities',
     },
   ];

@@ -96,20 +96,11 @@ export function useChatStream(
       }
 
       const userMsgId = `msg_${Date.now()}_u`;
-      const checkpoint = session.projectId
-        ? await createProjectCheckpoint(config, session.projectId, {
-          label: (promptText || 'Attachment turn').slice(0, 64),
-          session_id: targetSessionId,
-          message_id: userMsgId,
-        }).catch(() => null)
-        : null;
-
       const userMsg: WorkspaceMessage = {
         id: userMsgId,
         role: 'user',
         content: promptText,
         attachments: attachments.length > 0 ? [...attachments] : undefined,
-        checkpointId: checkpoint?.id,
         createdAt: Date.now(),
       };
       const runId = `run_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
@@ -119,6 +110,9 @@ export function useChatStream(
           ? promptText.slice(0, 44) + (promptText.length > 44 ? '...' : '')
           : session.title;
 
+      // Commit the user message, assistant placeholder, and active run state synchronously
+      // before any async work (like project checkpoint creation) so new sessions transition
+      // immediately and sent messages never appear stuck or delayed.
       updateTarget((prev) => ({
         ...prev,
         title,
@@ -161,6 +155,29 @@ export function useChatStream(
       let model = session.model;
 
       try {
+        if (session.projectId) {
+          const checkpoint = await createProjectCheckpoint(config, session.projectId, {
+            label: (promptText || 'Attachment turn').slice(0, 64),
+            session_id: targetSessionId,
+            message_id: userMsgId,
+          }).catch(() => null);
+
+          if (controller.signal.aborted) {
+            const abortErr = new Error('Generation stopped.');
+            abortErr.name = 'AbortError';
+            throw abortErr;
+          }
+
+          if (checkpoint?.id) {
+            updateTarget((prev) => ({
+              ...prev,
+              messages: prev.messages.map((m) =>
+                m.id === userMsgId ? { ...m, checkpointId: checkpoint.id } : m
+              ),
+            }));
+          }
+        }
+
         await streamChatCompletion({
           config,
           model: session.model,

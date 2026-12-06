@@ -149,6 +149,7 @@ const ICON_FILE_MAP: Record<string, string> = {
   'opencode-zen': 'opencode.png',
   ocz: 'opencode.png',
   opencode: 'opencode.png',
+  oc: 'opencode.png',
   'opendesign-go': 'opendesign-go.png',
   kimchi: 'kimchi.png',
   'volcengine-ark': 'volcengine-ark.png',

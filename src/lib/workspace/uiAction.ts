@@ -10,7 +10,7 @@ export type UiAction =
   | { kind: 'open_project'; projectId: string }
   | { kind: 'open_session'; sessionId: string }
   | { kind: 'reload_prefs' }
-  | { kind: 'reload_data'; what: 'projects' | 'sessions' };
+  | { kind: 'reload_data'; what: 'projects' | 'sessions' | 'agents' | 'teams' };
 
 /**
  * The action a gateway `ui_action` event asks for, or null when the event is not one or carries
@@ -50,7 +50,9 @@ export function parseUiAction(ev: GatewayEvent): UiAction | null {
     case 'reload_prefs':
       return { kind: 'reload_prefs' };
     case 'reload_data':
-      return ui.what === 'projects' || ui.what === 'sessions' ? { kind: 'reload_data', what: ui.what } : null;
+      return ui.what === 'projects' || ui.what === 'sessions' || ui.what === 'agents' || ui.what === 'teams'
+        ? { kind: 'reload_data', what: ui.what }
+        : null;
     default:
       return null;
   }

@@ -404,7 +404,7 @@ export const TaskKanbanBoard: React.FC<TaskKanbanBoardProps> = ({
                                 label: 'Open Ticket Details',
                                 onSelect: () => onSelectTask(task.id),
                               },
-                              ...(!isRunning
+                              ...(!isRunning && !task.is_blocked && task.status !== 'in_progress' && task.status !== 'done'
                                 ? [
                                     {
                                       id: 'task-run',
@@ -686,7 +686,7 @@ export const TaskKanbanBoard: React.FC<TaskKanbanBoardProps> = ({
             </div>
 
             <div className="pt-1 border-t border-[var(--border-subtle)]/60 space-y-0.5">
-              {!menuTask.active_run_id && !menuTask.is_blocked && menuTask.status !== 'done' && (
+              {!menuTask.active_run_id && !menuTask.is_blocked && menuTask.status !== 'in_progress' && menuTask.status !== 'done' && (
                 <button
                   type="button"
                   onClick={() => {

@@ -452,10 +452,19 @@ export default function App() {
           if (changed.includes('eay_workspace_custom_themes_v1')) theme.reloadCustomThemes();
         });
         break;
-      case 'reload_data':
-        void queryClient.invalidateQueries({ queryKey: gwKey(config, action.what === 'projects' ? 'projects' : 'gatewaySessions') });
+      case 'reload_data': {
+        const resource =
+          action.what === 'projects'
+            ? 'projects'
+            : action.what === 'agents'
+              ? 'agents'
+              : action.what === 'teams'
+                ? 'teams'
+                : 'gatewaySessions';
+        void queryClient.invalidateQueries({ queryKey: gwKey(config, resource) });
         if (action.what === 'sessions') void ws.refreshFromGateway();
         break;
+      }
     }
   };
   useEffect(() => {

@@ -13,6 +13,8 @@ export interface DesktopAppInfo {
   os: string;
   arch: string;
   core_managed: boolean;
+  core_port?: number;
+  core_url?: string;
   core_error: string | null;
 }
 

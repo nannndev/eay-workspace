@@ -478,10 +478,20 @@ export function useProjectWorkspaceFiles({
         setPeekFilePath((prev) => (prev === path ? null : prev));
         setSplitFilePath((prev) => (prev === path ? null : prev));
       }
-      setFileViewModes((prev) => ({
-        ...prev,
-        [path]: preferDiff && !isBinary ? 'diff' : prev[path] || defaultViewModeForPath(path, preferDiff),
-      }));
+      setFileViewModes((prev) => {
+        const nextMode: FileViewMode =
+          preferDiff && !isBinary
+            ? 'diff'
+            : options?.preferDiff === false
+              ? prev[path] && prev[path] !== 'diff'
+                ? prev[path]
+                : defaultViewModeForPath(path, false)
+              : prev[path] || defaultViewModeForPath(path, false);
+        return {
+          ...prev,
+          [path]: nextMode,
+        };
+      });
 
       if (activateTab) {
         setActiveWorkspaceTab(path);

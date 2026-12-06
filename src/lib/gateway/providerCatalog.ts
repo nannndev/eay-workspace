@@ -43,6 +43,7 @@ export const OAUTH_PROVIDER_CATALOG: OAuthProviderCatalogItem[] = [
   { id: 'glm-coding', alias: 'zc', name: 'Z.ai GLM Coding Plan', flow: 'device', quotaLabel: 'GLM Coding Lite / Pro / Max' },
   { id: 'trae', alias: 'trae', name: 'Trae SOLO', flow: 'redirect', quotaLabel: 'Trae Free / Pro (text chat)', experimental: true },
   { id: 'zed', alias: 'zed', name: 'Zed', flow: 'redirect', quotaLabel: 'Zed Pro / trial', experimental: true },
+  { id: 'opencode', alias: 'oc', name: 'OpenCode (OAuth / CLI)', flow: 'redirect', quotaLabel: 'OpenCode Zen / Go', supportsImport: true, importHint: '~/.local/share/opencode/opencode.db' },
   { id: 'kiro', alias: 'kr', name: 'Kiro', flow: 'device', quotaLabel: 'Per resource', supportsImport: true, importHint: '~/.aws/sso/cache/', experimental: true },
 ];
 
