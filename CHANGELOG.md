@@ -2,6 +2,14 @@
 
 All notable changes to **EAY Workspace** (`eay-workspace`) are documented in this file.
 
+## [0.6.1] - 2026-12-06
+
+### Fixed
+- **Sidecar `gateway.lock` Conflict on Port `20129`**: when port `20129` is occupied by an older or CORS-restricted `eay-gateway` / `eay-core` (e.g. OpenNotchi's `0.10.0` holding `~/.eay-gateway/gateway.lock`), `eay-workspace` now gracefully replaces it in-place with the bundled `eay-core v0.15.0` on port `20129` (sharing `~/.eay-gateway` and keeping both apps online), and isolates `--data-dir` if a fallback port is ever needed.
+
+### Changed
+- Bundled `eay-core` sidecar updated to `v0.15.0`.
+
 ## [0.6.0] - 2026-12-06
 
 ### Added

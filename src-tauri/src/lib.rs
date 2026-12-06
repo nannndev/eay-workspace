@@ -59,12 +59,23 @@ fn extract_json_string_field<'a>(body: &'a str, key: &str) -> Option<&'a str> {
     Some(&after_quote[..end])
 }
 
-/// Probes `http://127.0.0.1:<port>/gateway/health` with the Tauri WebView origin to confirm an
-/// already-running gateway is actually a compatible eay-core instance that allows this app's origin.
-fn is_compatible_core_running(port: u16) -> bool {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CoreProbe {
+    Free,
+    Compatible,
+    IncompatibleEayGateway,
+    OtherService,
+}
+
+/// Probes `http://127.0.0.1:<port>/gateway/health` with the Tauri WebView origin to distinguish:
+/// - Free port
+/// - Compatible eay-core (allows `tauri://localhost` and `version >= MIN_CORE_VERSION`)
+/// - Older or CORS-restricted eay-core/eay-gateway (e.g. OpenNotchi's bundled eay-core 0.10.0)
+/// - Unrelated local service
+fn probe_core_port(port: u16) -> CoreProbe {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(250)) else {
-        return false;
+        return CoreProbe::Free;
     };
     let _ = stream.set_read_timeout(Some(Duration::from_millis(400)));
     let _ = stream.set_write_timeout(Some(Duration::from_millis(300)));
@@ -73,73 +84,202 @@ fn is_compatible_core_running(port: u16) -> bool {
         "GET /gateway/health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: tauri://localhost\r\nConnection: close\r\n\r\n"
     );
     if stream.write_all(req.as_bytes()).is_err() {
-        return false;
+        return CoreProbe::OtherService;
     }
 
     let mut buf = Vec::with_capacity(2048);
     let _ = stream.read_to_end(&mut buf);
     let resp = String::from_utf8_lossy(&buf);
     let Some((headers_raw, body)) = resp.split_once("\r\n\r\n") else {
-        return false;
+        return CoreProbe::OtherService;
     };
     let mut lines = headers_raw.lines();
     let status_line = lines.next().unwrap_or("");
-    if !status_line.contains(" 200 ") {
-        return false;
+    let header_lines: Vec<&str> = lines.collect();
+
+    if status_line.contains(" 403 ")
+        && (body.contains("--console-origin") || body.contains("Origin tauri://localhost"))
+    {
+        return CoreProbe::IncompatibleEayGateway;
     }
-    let allows_tauri_origin = lines.any(|line| {
+
+    if !status_line.contains(" 200 ") {
+        return CoreProbe::OtherService;
+    }
+
+    let is_eay = extract_json_string_field(body, "status") == Some("ok")
+        && (extract_json_string_field(body, "service").is_some_and(|s| s.contains("eay"))
+            || body.contains("eay-gateway")
+            || body.contains("eay-core"));
+    if !is_eay {
+        return CoreProbe::OtherService;
+    }
+
+    let allows_tauri_origin = header_lines.iter().any(|line| {
         let lower = line.to_ascii_lowercase();
         lower.starts_with("access-control-allow-origin:")
             && (lower.contains("tauri://localhost") || lower.contains('*'))
     });
     if !allows_tauri_origin {
-        return false;
+        return CoreProbe::IncompatibleEayGateway;
     }
-    if extract_json_string_field(body, "status") != Some("ok") {
-        return false;
-    }
+
     if let Some(ver) = extract_json_string_field(body, "version").and_then(parse_semver) {
         if ver < MIN_CORE_VERSION {
-            return false;
+            return CoreProbe::IncompatibleEayGateway;
         }
     }
-    true
+
+    CoreProbe::Compatible
+}
+
+fn is_compatible_core_running(port: u16) -> bool {
+    probe_core_port(port) == CoreProbe::Compatible
+}
+
+/// Gracefully stops an older/CORS-restricted `eay-gateway` / `eay-core` process listening on `port`
+/// so we can replace it in-place with our bundled `eay-core` (sharing `~/.eay-gateway` and port
+/// `20129` transparently with other local apps like OpenNotchi). Never touches non-eay processes.
+fn stop_incompatible_eay_gateway(port: u16) -> bool {
+    #[cfg(unix)]
+    {
+        use std::process::Command;
+        let out = Command::new("lsof")
+            .args(["-ti", &format!("tcp:{port}"), "-sTCP:LISTEN"])
+            .output();
+        let Ok(out) = out else {
+            return false;
+        };
+        let pids: Vec<String> = String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()))
+            .map(String::from)
+            .collect();
+        if pids.is_empty() {
+            return false;
+        }
+        let mut killed_any = false;
+        for pid in &pids {
+            let comm = Command::new("ps")
+                .args(["-p", pid, "-o", "comm="])
+                .output()
+                .ok()
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_ascii_lowercase())
+                .unwrap_or_default();
+            if comm.contains("eay-gateway") || comm.contains("eay-core") {
+                eprintln!("[eay-workspace] replacing older/incompatible {comm} (pid {pid}) on port {port}");
+                let _ = Command::new("kill").args(["-TERM", pid]).status();
+                killed_any = true;
+            }
+        }
+        if !killed_any {
+            return false;
+        }
+        for _ in 0..20 {
+            std::thread::sleep(Duration::from_millis(100));
+            if !is_core_listening(port) {
+                return true;
+            }
+        }
+        !is_core_listening(port)
+    }
+    #[cfg(windows)]
+    {
+        use std::process::Command;
+        let ps_cmd = format!(
+            "$p = (Get-NetTCPConnection -LocalPort {port} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty OwningProcess); if ($p) {{ $proc = Get-Process -Id $p -ErrorAction SilentlyContinue; if ($proc -and ($proc.ProcessName -like '*eay-gateway*' -or $proc.ProcessName -like '*eay-core*')) {{ Stop-Process -Id $p -Force }} }}"
+        );
+        let _ = Command::new("powershell")
+            .args(["-NoProfile", "-Command", &ps_cmd])
+            .status();
+        for _ in 0..20 {
+            std::thread::sleep(Duration::from_millis(100));
+            if !is_core_listening(port) {
+                return true;
+            }
+        }
+        !is_core_listening(port)
+    }
+}
+
+fn fallback_data_dir() -> Option<String> {
+    let home = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())?;
+    Some(std::path::PathBuf::from(home).join(".eay-gateway-workspace").to_string_lossy().into_owned())
 }
 
 /// Decides which port to connect to or spawn on:
-/// - `Ok(None, port)` => a compatible eay-core is already running on `port`
-/// - `Ok(Some(child), port)` => spawned our bundled eay-core on `port`
+/// - `(None, port)` => a compatible eay-core is already running on `port`
+/// - `(Some(child), port)` => spawned our bundled eay-core on `port`
 fn spawn_eay_core(app: &tauri::AppHandle) -> (Option<CommandChild>, u16) {
-    let target_port = if !is_core_listening(DEFAULT_CORE_PORT) {
-        DEFAULT_CORE_PORT
-    } else if is_compatible_core_running(DEFAULT_CORE_PORT) {
-        return (None, DEFAULT_CORE_PORT);
-    } else {
-        eprintln!(
-            "[eay-workspace] port {DEFAULT_CORE_PORT} is occupied by an older or incompatible service; selecting a fallback port"
-        );
-        let mut chosen = None;
-        for port in FALLBACK_PORT_START..=FALLBACK_PORT_END {
-            if is_core_listening(port) {
-                if is_compatible_core_running(port) {
-                    return (None, port);
+    let mut use_isolated_data_dir = false;
+    let target_port = match probe_core_port(DEFAULT_CORE_PORT) {
+        CoreProbe::Free => DEFAULT_CORE_PORT,
+        CoreProbe::Compatible => return (None, DEFAULT_CORE_PORT),
+        CoreProbe::IncompatibleEayGateway => {
+            if stop_incompatible_eay_gateway(DEFAULT_CORE_PORT) {
+                DEFAULT_CORE_PORT
+            } else {
+                // Could not replace the older gateway on 20129; use a fallback port with its own
+                // data dir so `gateway.lock` does not prevent our sidecar from booting.
+                use_isolated_data_dir = true;
+                let mut chosen = None;
+                for port in FALLBACK_PORT_START..=FALLBACK_PORT_END {
+                    match probe_core_port(port) {
+                        CoreProbe::Compatible => return (None, port),
+                        CoreProbe::Free => {
+                            chosen = Some(port);
+                            break;
+                        }
+                        _ => continue,
+                    }
                 }
-                continue;
+                match chosen {
+                    Some(p) => p,
+                    None => {
+                        let msg = format!(
+                            "ports {DEFAULT_CORE_PORT}..={FALLBACK_PORT_END} are all occupied by incompatible services"
+                        );
+                        eprintln!("[eay-workspace] {msg}");
+                        if let Ok(mut e) = app.state::<CoreSidecarState>().last_error.lock() {
+                            *e = Some(msg);
+                        }
+                        return (None, DEFAULT_CORE_PORT);
+                    }
+                }
             }
-            chosen = Some(port);
-            break;
         }
-        match chosen {
-            Some(p) => p,
-            None => {
-                let msg = format!(
-                    "ports {DEFAULT_CORE_PORT}..={FALLBACK_PORT_END} are all occupied by incompatible services"
-                );
-                eprintln!("[eay-workspace] {msg}");
-                if let Ok(mut e) = app.state::<CoreSidecarState>().last_error.lock() {
-                    *e = Some(msg);
+        CoreProbe::OtherService => {
+            eprintln!(
+                "[eay-workspace] port {DEFAULT_CORE_PORT} is occupied by another service; selecting a fallback port"
+            );
+            let mut chosen = None;
+            for port in FALLBACK_PORT_START..=FALLBACK_PORT_END {
+                match probe_core_port(port) {
+                    CoreProbe::Compatible => return (None, port),
+                    CoreProbe::Free => {
+                        chosen = Some(port);
+                        break;
+                    }
+                    _ => continue,
                 }
-                return (None, DEFAULT_CORE_PORT);
+            }
+            match chosen {
+                Some(p) => p,
+                None => {
+                    let msg = format!(
+                        "ports {DEFAULT_CORE_PORT}..={FALLBACK_PORT_END} are all occupied"
+                    );
+                    eprintln!("[eay-workspace] {msg}");
+                    if let Ok(mut e) = app.state::<CoreSidecarState>().last_error.lock() {
+                        *e = Some(msg);
+                    }
+                    return (None, DEFAULT_CORE_PORT);
+                }
             }
         }
     };
@@ -157,14 +297,20 @@ fn spawn_eay_core(app: &tauri::AppHandle) -> (Option<CommandChild>, u16) {
     };
 
     let port_str = target_port.to_string();
-    let args = [
-        "--host",
-        "127.0.0.1",
-        "--port",
-        port_str.as_str(),
-        "--console-origin",
-        "http://localhost:3000,http://127.0.0.1:3000,http://localhost:1420,http://127.0.0.1:1420,tauri://localhost,http://tauri.localhost,https://tauri.localhost",
+    let mut args = vec![
+        "--host".to_string(),
+        "127.0.0.1".to_string(),
+        "--port".to_string(),
+        port_str,
+        "--console-origin".to_string(),
+        "http://localhost:3000,http://127.0.0.1:3000,http://localhost:1420,http://127.0.0.1:1420,tauri://localhost,http://tauri.localhost,https://tauri.localhost".to_string(),
     ];
+    if use_isolated_data_dir {
+        if let Some(dir) = fallback_data_dir() {
+            args.push("--data-dir".to_string());
+            args.push(dir);
+        }
+    }
 
     match sidecar
         .args(args)
