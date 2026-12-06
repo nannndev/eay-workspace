@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { X } from 'lucide-react';
 import {
@@ -10,6 +11,11 @@ import {
 } from '../../types/theme';
 import { playWhipImpactSound } from '../../lib/audio/soundEffects';
 import { resolveSmartWhipProfile } from '../../lib/workspace/smartWhip';
+import {
+  computeWhipStandPoint,
+  pickNextWhipTarget,
+  triggerWhipTargetImpact,
+} from '../../lib/workspace/whipTargets';
 
 export interface StickmanWhipStageProps {
   /** True while the workspace session is actively streaming/running */
@@ -214,7 +220,11 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
 }) => {
   const [turbo, setTurbo] = useState(false);
   const [crackCount, setCrackCount] = useState(0);
+  const [isRoaming, setIsRoaming] = useState(false);
   const turboTimerRef = useRef<number | null>(null);
+  const stageRootRef = useRef<HTMLDivElement | null>(null);
+  const roamWrapperRef = useRef<HTMLDivElement | null>(null);
+  const roamFlipRef = useRef<HTMLDivElement | null>(null);
 
   const smartProfile = resolveSmartWhipProfile({
     settings: whipSettings,
@@ -239,8 +249,32 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
     sound,
     isContinuous,
     smartPaused,
+    turbo,
   });
-  paramsRef.current = { cycleMs, frequency, sound, isContinuous, smartPaused };
+  paramsRef.current = { cycleMs, frequency, sound, isContinuous, smartPaused, turbo };
+
+  // Roaming state mutated inside rAF (zero React re-renders per frame)
+  const roamRef = useRef<{
+    enabled: boolean;
+    x: number;
+    y: number;
+    facing: 1 | -1;
+    walking: boolean;
+    walkPhase: number;
+    strikesLeft: number;
+    targetEl: HTMLElement | null;
+    initialized: boolean;
+  }>({
+    enabled: false,
+    x: 0,
+    y: 0,
+    facing: 1,
+    walking: false,
+    walkPhase: 0,
+    strikesLeft: 2,
+    targetEl: null,
+    initialized: false,
+  });
 
   // Persistent animation clock state across Play/Pause toggles
   const clockRef = useRef({
@@ -280,6 +314,18 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
     if (!visible) {
       setTurbo(false);
       setCrackCount(0);
+      setIsRoaming(false);
+      roamRef.current = {
+        enabled: false,
+        x: 0,
+        y: 0,
+        facing: 1,
+        walking: false,
+        walkPhase: 0,
+        strikesLeft: 2,
+        targetEl: null,
+        initialized: false,
+      };
       clockRef.current = {
         inRest: false,
         phase: 0,
@@ -296,6 +342,36 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
     }
   }, [visible]);
 
+  // Enable roaming portal only in real browser viewports (never in compact, terminal, reducedMotion, or jsdom)
+  useEffect(() => {
+    if (!visible || compact || isTerminal || reducedMotion) {
+      setIsRoaming(false);
+      roamRef.current.enabled = false;
+      return;
+    }
+    const anchor = targetCardRef.current;
+    if (!anchor) return;
+    const rect = anchor.getBoundingClientRect();
+    if (rect.width < 16 || rect.height < 12) {
+      // jsdom or unmounted layout: stay docked inline
+      setIsRoaming(false);
+      roamRef.current.enabled = false;
+      return;
+    }
+    const startPt = computeWhipStandPoint(anchor);
+    if (startPt) {
+      roamRef.current.x = startPt.x;
+      roamRef.current.y = startPt.y;
+      roamRef.current.facing = startPt.facing;
+      roamRef.current.targetEl = anchor;
+      roamRef.current.walking = false;
+      roamRef.current.strikesLeft = 2;
+      roamRef.current.initialized = true;
+      roamRef.current.enabled = true;
+      setIsRoaming(true);
+    }
+  }, [visible, compact, isTerminal, reducedMotion]);
+
   useEffect(() => {
     return () => {
       if (turboTimerRef.current !== null) {
@@ -303,6 +379,105 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
       }
     };
   }, []);
+
+  // Procedural bouncy two-leg walking gait while roaming between tagged UI targets
+  const renderWalkFrame = (walkPhase: number, idleMs: number) => {
+    const stride = Math.sin(walkPhase);
+    const bounce = Math.abs(Math.cos(walkPhase)) * 1.9;
+    const hipX = 24;
+    const hipY = 29.8 - bounce;
+    const torsoAngle = 0.22 + stride * 0.06;
+
+    if (shadowRef.current) {
+      shadowRef.current.setAttribute('cx', '24.5');
+      shadowRef.current.setAttribute('rx', f1(10.5 - bounce * 0.7));
+    }
+
+    // Alternating back & front legs with lifted foot arc
+    const leg1FootX = 24 - stride * 8.5;
+    const leg1Lift = Math.max(0, -Math.cos(walkPhase)) * 3.4;
+    const leg1KneeX = (hipX + leg1FootX) * 0.5 + 2.2;
+    const leg1KneeY = 35.0 - leg1Lift * 0.55;
+    if (backLegRef.current) {
+      backLegRef.current.setAttribute(
+        'd',
+        `M${f1(hipX - 0.5)} ${f1(hipY)}L${f1(leg1KneeX)} ${f1(leg1KneeY)}L${f1(leg1FootX)} ${f1(40 - leg1Lift)}`
+      );
+    }
+
+    const leg2FootX = 24 + stride * 8.5;
+    const leg2Lift = Math.max(0, Math.cos(walkPhase)) * 3.4;
+    const leg2KneeX = (hipX + leg2FootX) * 0.5 + 2.2;
+    const leg2KneeY = 35.0 - leg2Lift * 0.55;
+    if (frontLegRef.current) {
+      frontLegRef.current.setAttribute(
+        'd',
+        `M${f1(hipX + 0.5)} ${f1(hipY)}L${f1(leg2KneeX)} ${f1(leg2KneeY)}L${f1(leg2FootX)} ${f1(40 - leg2Lift)}`
+      );
+    }
+
+    const torsoLen = 11.5;
+    const shX = hipX + Math.sin(torsoAngle) * torsoLen;
+    const shY = hipY - Math.cos(torsoAngle) * torsoLen;
+    if (torsoRef.current) {
+      torsoRef.current.setAttribute('d', `M${f1(hipX)} ${f1(hipY)}L${f1(shX)} ${f1(shY)}`);
+    }
+
+    if (offArmRef.current) {
+      const swing = -stride * 4.2;
+      const offElbX = shX - 4.2 + swing * 0.6;
+      const offElbY = shY + 4.5;
+      const offHandX = offElbX - 2.4 + swing;
+      const offHandY = offElbY + 1.8 - Math.abs(swing) * 0.25;
+      offArmRef.current.setAttribute(
+        'd',
+        `M${f1(shX)} ${f1(shY + 1.1)}L${f1(offElbX)} ${f1(offElbY)}L${f1(offHandX)} ${f1(offHandY)}`
+      );
+    }
+
+    const headX = hipX + Math.sin(torsoAngle) * 17.2;
+    const headY = hipY - Math.cos(torsoAngle) * 17.2;
+    if (headGroupRef.current) {
+      headGroupRef.current.setAttribute(
+        'transform',
+        `translate(${f1(headX)}, ${f1(headY)}) rotate(${f1(torsoAngle * 24)})`
+      );
+    }
+    if (bandanaTailsRef.current) {
+      const flutter = Math.sin(idleMs * 0.018) * 0.35;
+      bandanaTailsRef.current.setAttribute(
+        'd',
+        `M-4.8 -1.6L${f1(-12.5)} ${f1(-3.8 - flutter * 5)}M-4.9 -0.8L${f1(-12)} ${f1(0.4 - flutter * 4)}`
+      );
+    }
+
+    // Carrying whip arm swinging forward/back while jogging
+    const armAngle = 0.25 + stride * 0.32;
+    const elbX = shX + Math.cos(armAngle) * 6.4;
+    const elbY = shY + Math.sin(armAngle) * 6.4;
+    const handX = elbX + Math.cos(armAngle + 0.35) * 6.2;
+    const handY = elbY + Math.sin(armAngle + 0.35) * 6.2;
+    const tip0X = handX + 3.2;
+    const tip0Y = handY + 0.6;
+    if (whipArmRef.current) {
+      whipArmRef.current.setAttribute(
+        'd',
+        `M${f1(shX)} ${f1(shY + 0.8)}L${f1(elbX)} ${f1(elbY)}L${f1(handX)} ${f1(handY)}`
+      );
+    }
+    if (whipHandleRef.current) {
+      whipHandleRef.current.setAttribute('d', `M${f1(handX)} ${f1(handY)}L${f1(tip0X)} ${f1(tip0Y)}`);
+    }
+    if (whipRopeRef.current) {
+      const trail = Math.sin(walkPhase - 0.8) * 3.5;
+      whipRopeRef.current.setAttribute(
+        'd',
+        `M${f1(tip0X)} ${f1(tip0Y)}C${f1(tip0X - 6)} ${f1(tip0Y + 9 + trail * 0.4)} ${f1(tip0X - 18)} ${f1(tip0Y + 13 - trail * 0.5)} ${f1(tip0X - 28)} ${f1(tip0Y + 11 + trail)}`
+      );
+    }
+    if (impactSparkRef.current) impactSparkRef.current.style.opacity = '0';
+    if (crackTextRef.current) crackTextRef.current.style.opacity = '0';
+  };
 
   // Paint one frame of the procedural stickman + continuous whip + damped-spring target
   const renderFrame = (u: number, idleMs: number, isResting: boolean, continuousLoop: boolean) => {
@@ -482,9 +657,13 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
       }
     }
 
-    // 6. Whipped target card: true damped harmonic spring recoil (zero sudden snap)
+    // 6. Whipped target card: true damped harmonic spring recoil (only when docked or currently whipping engine-bar)
+    const hittingEngineBar =
+      !roamRef.current.enabled ||
+      roamRef.current.targetEl === null ||
+      roamRef.current.targetEl === targetCardRef.current;
     if (targetCardRef.current) {
-      if (dtHit > 0 && dtHit < 0.4) {
+      if (hittingEngineBar && dtHit > 0 && dtHit < 0.4) {
         const env = Math.exp(-10.5 * dtHit);
         const wave = Math.sin(dtHit * 34);
         const impulse = env * wave;
@@ -501,7 +680,7 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
 
     // 7. GPU-composited hit rim + left flash + speed surge wave + face wince + sweat drop
     const flashOpacity =
-      dtHit >= 0 && dtHit <= 0.22
+      hittingEngineBar && dtHit >= 0 && dtHit <= 0.22
         ? dtHit < 0.035
           ? dtHit / 0.035
           : 1 - (dtHit - 0.035) / 0.185
@@ -591,9 +770,65 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
         sound: liveSound,
         isContinuous: liveContinuous,
         smartPaused: liveSmartPaused,
+        turbo: liveTurbo,
       } = paramsRef.current;
       const c = clockRef.current;
+      const r = roamRef.current;
       c.idleTimeMs += dt;
+
+      // Keep floating roaming wrapper positioned smoothly in viewport coordinates
+      const syncRoamDom = () => {
+        if (!r.enabled || !roamWrapperRef.current) return;
+        roamWrapperRef.current.style.transform = `translate3d(${r.x.toFixed(1)}px, ${r.y.toFixed(1)}px, 0)`;
+        if (roamFlipRef.current) {
+          roamFlipRef.current.style.transform = r.facing === -1 ? 'scaleX(-1)' : 'scaleX(1)';
+        }
+      };
+
+      if (r.enabled && r.initialized) {
+        const scope = stageRootRef.current?.closest('[data-chat-pane]') as HTMLElement | null;
+        let stand = r.targetEl ? computeWhipStandPoint(r.targetEl) : null;
+        if (!stand) {
+          r.targetEl = pickNextWhipTarget(r.targetEl, scope) ?? targetCardRef.current;
+          stand = r.targetEl ? computeWhipStandPoint(r.targetEl) : null;
+          r.walking = Boolean(stand);
+        }
+
+        if (stand && r.walking) {
+          const dx = stand.x - r.x;
+          const dy = stand.y - r.y;
+          const dist = Math.hypot(dx, dy);
+          const walkSpeed = liveTurbo ? 270 : 175;
+          const step = (walkSpeed * dt) / 1000;
+          if (Math.abs(dx) > 2) {
+            r.facing = dx >= 0 ? 1 : -1;
+          }
+          if (dist <= step + 2) {
+            r.x = stand.x;
+            r.y = stand.y;
+            r.facing = stand.facing;
+            r.walking = false;
+            c.inRest = false;
+            c.phase = 0;
+            c.soundFiredThisStrike = false;
+            syncRoamDom();
+          } else {
+            r.x += (dx / dist) * step;
+            r.y += (dy / dist) * step;
+            r.walkPhase += (dt / 1000) * (liveTurbo ? 18 : 13);
+            syncRoamDom();
+            renderWalkFrame(r.walkPhase, c.idleTimeMs);
+            rafId = window.requestAnimationFrame(tick);
+            return;
+          }
+        } else if (stand) {
+          // Gently track target if the user scrolls or layout shifts
+          r.x += (stand.x - r.x) * Math.min(1, dt * 0.018);
+          r.y += (stand.y - r.y) * Math.min(1, dt * 0.018);
+          r.facing = stand.facing;
+          syncRoamDom();
+        }
+      }
 
       if (liveSmartPaused) {
         // Politely rest in Ready pose with gentle breathing (e.g. waiting for user approval)
@@ -634,15 +869,38 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
         const prevPhase = c.phase;
         c.phase += dt / liveCycleMs;
 
-        // Fire Web Audio SFX on the exact frame the whip tip cracks the target
+        // Fire Web Audio SFX + physical recoil on the exact frame the whip tip cracks the target
         if (!c.soundFiredThisStrike && prevPhase < 0.53 && c.phase >= 0.53) {
           c.soundFiredThisStrike = true;
           if (liveSound !== 'none') {
             playWhipImpactSound(liveSound);
           }
+          if (r.enabled && r.targetEl && r.targetEl !== targetCardRef.current) {
+            triggerWhipTargetImpact(r.targetEl, r.facing, liveTurbo);
+          }
         }
 
         if (c.phase >= 1) {
+          // Decide whether to walk to a new tagged UI target after completing a strike
+          if (r.enabled && r.initialized) {
+            r.strikesLeft -= 1;
+            if (r.strikesLeft <= 0) {
+              const scope = stageRootRef.current?.closest('[data-chat-pane]') as HTMLElement | null;
+              const nextTarget = pickNextWhipTarget(r.targetEl, scope);
+              r.strikesLeft = liveTurbo ? 3 : 2 + Math.floor(Math.random() * 2);
+              if (nextTarget && nextTarget !== r.targetEl) {
+                r.targetEl = nextTarget;
+                r.walking = true;
+                c.phase = 0;
+                c.inRest = false;
+                c.soundFiredThisStrike = false;
+                renderWalkFrame(r.walkPhase, c.idleTimeMs);
+                rafId = window.requestAnimationFrame(tick);
+                return;
+              }
+            }
+          }
+
           if (liveContinuous) {
             c.phase = c.phase % 1;
             c.soundFiredThisStrike = false;
@@ -713,13 +971,196 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
     '--whip-iterations': isContinuous ? 'infinite' : '1',
   } as React.CSSProperties;
 
+  const stickmanButton = (
+    <button
+      type="button"
+      onClick={handleTurboBoost}
+      aria-label="Boost stickman whip speed"
+      title={
+        turbo
+          ? 'TURBO WHIPPING! Click again to keep boosting'
+          : 'Click stickman for TURBO whip overdrive!'
+      }
+      className="group relative shrink-0 -mb-0.5 flex items-end cursor-pointer pointer-events-auto focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent)] rounded"
+    >
+      {isTerminal ? (
+        <div
+          data-stickman-ascii="true"
+          className={`font-mono text-[10.5px] leading-none text-[var(--accent)] whitespace-pre px-1 py-1 ${
+            !reducedMotion ? 'stickman-ascii-lunge' : ''
+          }`}
+        >
+          {turbo ? ' o/===*!' : ' o/~~>*'}
+        </div>
+      ) : (
+        <svg
+          width={compact ? 64 : 78}
+          height={compact ? 32 : 38}
+          viewBox="0 0 88 44"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          aria-hidden="true"
+          className="overflow-visible text-[var(--text-primary)]"
+        >
+          {/* Ground shadow under stickman's feet */}
+          <ellipse
+            ref={shadowRef}
+            cx="24.5"
+            cy="41.5"
+            rx="11"
+            ry="2"
+            fill="currentColor"
+            opacity="0.14"
+          />
+
+          {/* Back planted leg */}
+          <path
+            ref={backLegRef}
+            d="M23.4 30L18.2 35.4L14.5 40"
+            stroke="currentColor"
+            strokeWidth="2.3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+
+          {/* Front lunging leg */}
+          <path
+            ref={frontLegRef}
+            d="M24.6 30L29.4 35.1L31.8 40"
+            stroke="currentColor"
+            strokeWidth="2.3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+
+          {/* Torso */}
+          <path
+            ref={torsoRef}
+            d="M24 30L24.5 18.5"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+
+          {/* Balance off-hand */}
+          <path
+            ref={offArmRef}
+            d="M24.5 19.7L19.1 23.7L15.5 21.9"
+            stroke="currentColor"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+
+          {/* Head + Determined Headband + Fluttering Tails */}
+          <g ref={headGroupRef} transform="translate(24.7, 12.8)">
+            <circle
+              cx="0"
+              cy="0"
+              r="5.1"
+              fill="var(--bg-canvas)"
+              stroke="currentColor"
+              strokeWidth="2.2"
+            />
+            <path
+              d="M-4.7 -1.6C-2.4 -2.3 2.4 -2.3 4.7 -1.6"
+              stroke="var(--accent)"
+              strokeWidth="2.1"
+              strokeLinecap="round"
+            />
+            <path
+              ref={bandanaTailsRef}
+              d="M-4.8 -1.6L-11 -4.2M-4.9 -0.8L-10.8 0.2"
+              stroke="var(--accent)"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+            />
+            {/* Focused eye facing right toward the target */}
+            <circle cx="2.2" cy="0.3" r="0.95" fill="currentColor" />
+            <path
+              d="M0.8 -1.1L3.4 -0.5"
+              stroke="currentColor"
+              strokeWidth="1"
+              strokeLinecap="round"
+            />
+          </g>
+
+          {/* Whipping Arm (2-bone kinematics) */}
+          <path
+            ref={whipArmRef}
+            d="M24.5 19.3L30.8 16.9L37.2 18.2"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+
+          {/* Whip Handle Grip */}
+          <path
+            ref={whipHandleRef}
+            d="M37.2 18.2L41 18.4"
+            stroke="var(--accent)"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+          />
+
+          {/* Single Continuous Living Whip Rope (always attached to handle tip!) */}
+          <path
+            ref={whipRopeRef}
+            d="M41 18.4C46 25 43 32 52 34"
+            stroke="var(--accent)"
+            strokeWidth="2.05"
+            strokeLinecap="round"
+            fill="none"
+          />
+
+          {/* Impact Starburst at Whip Contact Point */}
+          <g
+            ref={impactSparkRef}
+            style={{ opacity: 0 }}
+            transform="translate(84.5, 21.5) scale(0.25)"
+          >
+            <path
+              d="M0 -6L1.1 -2L5.1 -1.7L1.9 0.7L3.3 4.7L-0.1 2.3L-3.3 4.7L-2.1 0.7L-5.3 -1.7L-1.3 -2L0 -6Z"
+              fill="#FBBF24"
+              stroke="var(--accent)"
+              strokeWidth="0.9"
+            />
+            <line x1="-7.5" y1="-7.5" x2="-4.5" y2="-4.5" stroke="var(--accent)" strokeWidth="1.5" strokeLinecap="round" />
+            <line x1="2.5" y1="-10" x2="1.5" y2="-6.5" stroke="#FBBF24" strokeWidth="1.5" strokeLinecap="round" />
+            <line x1="6.5" y1="-5.5" x2="4" y2="-3.3" stroke="var(--accent)" strokeWidth="1.4" strokeLinecap="round" />
+          </g>
+
+          {/* Tiny Comic Onomatopoeia Pop ("CRACK!" / "TURBO!") */}
+          <text
+            ref={crackTextRef}
+            x="0"
+            y="0"
+            textAnchor="middle"
+            fill="var(--accent)"
+            fontSize="7.2"
+            fontWeight="800"
+            fontFamily="var(--font-mono, ui-monospace, monospace)"
+            letterSpacing="0.04em"
+            style={{ opacity: 0 }}
+            transform="translate(77, 10.5)"
+          >
+            {displayCallout}
+          </text>
+        </svg>
+      )}
+    </button>
+  );
+
   return (
     <AnimatePresence initial={false}>
       {visible && (
         <motion.div
+          ref={stageRootRef}
           key="stickman-whip-stage"
           data-stickman-whip="active"
           data-stickman-turbo={turbo ? 'true' : 'false'}
+          data-stickman-roaming={isRoaming ? 'true' : 'false'}
           data-whip-speed={speed.toFixed(1)}
           data-whip-frequency={frequency}
           data-whip-sound={sound}
@@ -734,190 +1175,32 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
           style={{ ...cycleStyle, contain: 'layout style' }}
         >
           <div className="flex items-end gap-1.5 pl-1 pr-2 py-0.5 select-none">
-            {/* Animated Stickman Character Cracking a Continuous Physics Whip */}
-            <button
-              type="button"
-              onClick={handleTurboBoost}
-              aria-label="Boost stickman whip speed"
-              title={
-                turbo
-                  ? 'TURBO WHIPPING! Click again to keep boosting'
-                  : 'Click stickman for TURBO whip overdrive!'
-              }
-              className="group relative shrink-0 -mb-0.5 flex items-end cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent)] rounded"
-            >
-              {isTerminal ? (
+            {/* Inline stickman when docked (compact/terminal/reducedMotion/jsdom); when roaming, portal floats across viewport */}
+            {!isRoaming ? stickmanButton : <div className="w-[78px] h-[38px] shrink-0" aria-hidden="true" />}
+
+            {isRoaming &&
+              typeof document !== 'undefined' &&
+              createPortal(
                 <div
-                  data-stickman-ascii="true"
-                  className={`font-mono text-[10.5px] leading-none text-[var(--accent)] whitespace-pre px-1 py-1 ${
-                    !reducedMotion ? 'stickman-ascii-lunge' : ''
-                  }`}
+                  ref={roamWrapperRef}
+                  data-stickman-roamer="true"
+                  className="fixed left-0 top-0 z-50 pointer-events-none select-none will-change-transform"
+                  style={{
+                    transform: `translate3d(${roamRef.current.x.toFixed(1)}px, ${roamRef.current.y.toFixed(1)}px, 0)`,
+                  }}
                 >
-                  {turbo ? ' o/===*!' : ' o/~~>*'}
-                </div>
-              ) : (
-                <svg
-                  width={compact ? 64 : 78}
-                  height={compact ? 32 : 38}
-                  viewBox="0 0 88 44"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                  aria-hidden="true"
-                  className="overflow-visible text-[var(--text-primary)]"
-                >
-                  {/* Ground shadow under stickman's feet */}
-                  <ellipse
-                    ref={shadowRef}
-                    cx="24.5"
-                    cy="41.5"
-                    rx="11"
-                    ry="2"
-                    fill="currentColor"
-                    opacity="0.14"
-                  />
-
-                  {/* Back planted leg */}
-                  <path
-                    ref={backLegRef}
-                    d="M23.4 30L18.2 35.4L14.5 40"
-                    stroke="currentColor"
-                    strokeWidth="2.3"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-
-                  {/* Front lunging leg */}
-                  <path
-                    ref={frontLegRef}
-                    d="M24.6 30L29.4 35.1L31.8 40"
-                    stroke="currentColor"
-                    strokeWidth="2.3"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-
-                  {/* Torso */}
-                  <path
-                    ref={torsoRef}
-                    d="M24 30L24.5 18.5"
-                    stroke="currentColor"
-                    strokeWidth="2.4"
-                    strokeLinecap="round"
-                  />
-
-                  {/* Balance off-hand */}
-                  <path
-                    ref={offArmRef}
-                    d="M24.5 19.7L19.1 23.7L15.5 21.9"
-                    stroke="currentColor"
-                    strokeWidth="2.1"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-
-                  {/* Head + Determined Headband + Fluttering Tails */}
-                  <g ref={headGroupRef} transform="translate(24.7, 12.8)">
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r="5.1"
-                      fill="var(--bg-canvas)"
-                      stroke="currentColor"
-                      strokeWidth="2.2"
-                    />
-                    <path
-                      d="M-4.7 -1.6C-2.4 -2.3 2.4 -2.3 4.7 -1.6"
-                      stroke="var(--accent)"
-                      strokeWidth="2.1"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      ref={bandanaTailsRef}
-                      d="M-4.8 -1.6L-11 -4.2M-4.9 -0.8L-10.8 0.2"
-                      stroke="var(--accent)"
-                      strokeWidth="1.6"
-                      strokeLinecap="round"
-                    />
-                    {/* Focused eye facing right toward the target */}
-                    <circle cx="2.2" cy="0.3" r="0.95" fill="currentColor" />
-                    <path
-                      d="M0.8 -1.1L3.4 -0.5"
-                      stroke="currentColor"
-                      strokeWidth="1"
-                      strokeLinecap="round"
-                    />
-                  </g>
-
-                  {/* Whipping Arm (2-bone kinematics) */}
-                  <path
-                    ref={whipArmRef}
-                    d="M24.5 19.3L30.8 16.9L37.2 18.2"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-
-                  {/* Whip Handle Grip */}
-                  <path
-                    ref={whipHandleRef}
-                    d="M37.2 18.2L41 18.4"
-                    stroke="var(--accent)"
-                    strokeWidth="2.6"
-                    strokeLinecap="round"
-                  />
-
-                  {/* Single Continuous Living Whip Rope (always attached to handle tip!) */}
-                  <path
-                    ref={whipRopeRef}
-                    d="M41 18.4C46 25 43 32 52 34"
-                    stroke="var(--accent)"
-                    strokeWidth="2.05"
-                    strokeLinecap="round"
-                    fill="none"
-                  />
-
-                  {/* Impact Starburst at Whip Contact Point */}
-                  <g
-                    ref={impactSparkRef}
-                    style={{ opacity: 0 }}
-                    transform="translate(84.5, 21.5) scale(0.25)"
-                  >
-                    <path
-                      d="M0 -6L1.1 -2L5.1 -1.7L1.9 0.7L3.3 4.7L-0.1 2.3L-3.3 4.7L-2.1 0.7L-5.3 -1.7L-1.3 -2L0 -6Z"
-                      fill="#FBBF24"
-                      stroke="var(--accent)"
-                      strokeWidth="0.9"
-                    />
-                    <line x1="-7.5" y1="-7.5" x2="-4.5" y2="-4.5" stroke="var(--accent)" strokeWidth="1.5" strokeLinecap="round" />
-                    <line x1="2.5" y1="-10" x2="1.5" y2="-6.5" stroke="#FBBF24" strokeWidth="1.5" strokeLinecap="round" />
-                    <line x1="6.5" y1="-5.5" x2="4" y2="-3.3" stroke="var(--accent)" strokeWidth="1.4" strokeLinecap="round" />
-                  </g>
-
-                  {/* Tiny Comic Onomatopoeia Pop ("CRACK!" / "TURBO!") */}
-                  <text
-                    ref={crackTextRef}
-                    x="0"
-                    y="0"
-                    textAnchor="middle"
-                    fill="var(--accent)"
-                    fontSize="7.2"
-                    fontWeight="800"
-                    fontFamily="var(--font-mono, ui-monospace, monospace)"
-                    letterSpacing="0.04em"
-                    style={{ opacity: 0 }}
-                    transform="translate(77, 10.5)"
-                  >
-                    {displayCallout}
-                  </text>
-                </svg>
+                  <div ref={roamFlipRef} className="origin-center will-change-transform">
+                    {stickmanButton}
+                  </div>
+                </div>,
+                document.body
               )}
-            </button>
 
             {/* THE WHIPPED TARGET ELEMENT: Live AI Engine Bar that recoils with damped-spring physics! */}
             <div
               ref={targetCardRef}
               data-stickman-target="true"
+              data-whip-target="engine-bar"
               className="stickman-whip-target relative flex-1 min-w-0 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-surface)]/95 shadow-xs overflow-hidden"
             >
               {/* GPU-composited accent border rim highlight on exact whip impact */}
