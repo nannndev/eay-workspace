@@ -2,6 +2,23 @@
 
 All notable changes to **EAY Workspace** (`eay-workspace`) are documented in this file.
 
+## [0.6.0] - 2026-12-06
+
+### Added
+- **Per-Project GitHub Workbench**: upgraded `ProjectGitHubTab` with multi-repo switcher, Overview / PRs / Issues / Branches / Actions tabs, Open / Merged / Closed / Draft / Label / Protected / CI status filtering and search, copyable branch commit SHAs, and an in-app slide-over **PR & Issue Detail Drawer** with Markdown description, comment threads, inline commenting, and expandable syntax-colored PR file diffs.
+- **OpenCode OAuth & CLI Import**: added `OpenCode (OAuth / CLI)` (`opencode` / `oc`) to Subscription Providers with browser OAuth sign-in and one-click CLI import.
+- **Workspace Assistant Agents & Teams Sync**: handles `reload_data` UI actions for `agents` and `teams` and adds a *"Design & create an agent team"* explore prompt.
+- **Desktop Sidecar Auto-Fallback Port**: probes `/gateway/health` (CORS origin + minimum `eay-core >= 0.14.0`) on port `20129` and automatically starts the bundled `eay-core` on a free fallback port (`20130..=20139`) with auto-connect in `useGatewayConnection` so EAY Workspace coexists cleanly with older local gateways (e.g. OpenNotchi running `eay-core 0.10.0`).
+- **Stickman Whip UI & Effects**: interactive stickman whip reactions in chat sessions.
+
+### Changed
+- Bundled `eay-core` sidecar target updated to `v0.15.0`.
+
+### Fixed
+- **Instant Chat Send & New Session Transition**: committed user messages, assistant placeholders, titles, and active streaming state synchronously in `useChatStream` before awaiting `createProjectCheckpoint`, eliminating send lag on both new and existing project sessions.
+- **Task `Run` Button on `in_progress` Tickets**: hid `Run` / `Run Now` actions across Task Detail Drawer, List View, and Kanban menus when a task is already `in_progress` (e.g. tagged from a chat session) and surfaced **Open Chat** in the drawer header.
+- **File Explorer Opening Diff Mode**: clicking a modified file in the File Explorer or Search (`preferDiff: false`) now opens normal Code / Preview view instead of staying stuck in Diff mode; Diff view remains dedicated to the Changes tab.
+
 ## [0.5.2] - 2026-12-05
 
 ### Added

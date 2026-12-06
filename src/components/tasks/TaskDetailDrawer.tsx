@@ -683,7 +683,18 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                 Stop
               </button>
             )}
-            {!isRunning && !task.is_blocked && task.status !== 'done' && (
+            {!isRunning && task.status === 'in_progress' && task.session_id && onOpenSession && (
+              <button
+                type="button"
+                onClick={() => onOpenSession(task.session_id!)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] text-[12px] font-semibold border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] mr-0.5"
+                title="Open active chat session working on this ticket"
+              >
+                <ExternalLink className="w-3 h-3" />
+                Open Chat
+              </button>
+            )}
+            {!isRunning && !task.is_blocked && task.status !== 'in_progress' && task.status !== 'done' && (
               <button
                 type="button"
                 disabled={busyAction !== null}
@@ -1547,7 +1558,7 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                       Stop Run
                     </button>
                   )}
-                  {!isRunning && !task.is_blocked && (
+                  {!isRunning && !task.is_blocked && task.status !== 'in_progress' && task.status !== 'done' && (
                     <button
                       type="button"
                       disabled={busyAction !== null}

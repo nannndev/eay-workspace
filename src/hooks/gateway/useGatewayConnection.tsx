@@ -12,9 +12,12 @@ import { gwKey } from './gatewayQueries';
 import { hydrateWorkspacePrefs, pauseWorkspacePrefSync } from '../../lib/workspace/prefSync';
 import {
   ensureLocalCoreRunning,
+  getDesktopAppInfo,
   getLocalEnvAdminToken,
   isTauriDesktop,
 } from '../../lib/tauri';
+
+const LOCAL_DEFAULT_CORE_URL_RE = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\]):201(?:29|3[0-9])(?:\/|$)/i;
 
 /**
  * Connection state that isn't request/response shaped, so it lives in context, not the query
@@ -77,17 +80,44 @@ export function GatewayProvider({ children }: { children: React.ReactNode }) {
     setConfig(next); // query keys include the config, so every list refetches on its own
   }, []);
 
+  // On desktop boot, align local gateway URL with the sidecar's active port (e.g. 20130 fallback
+  // when port 20129 is occupied by an older eay-core from another app like OpenNotchi).
+  useEffect(() => {
+    if (!isTauriDesktop()) return;
+    let cancelled = false;
+    void getDesktopAppInfo().then((info) => {
+      if (cancelled || !info?.core_url) return;
+      const target = info.core_url.replace(/\/+$/, '');
+      setConfig((prev) => {
+        const current = prev.baseUrl.trim().replace(/\/+$/, '');
+        if (!LOCAL_DEFAULT_CORE_URL_RE.test(current) || current === target) return prev;
+        const next = { ...prev, baseUrl: target };
+        saveGatewayConfig(next);
+        return next;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const ping = useCallback(async () => {
     let result = await probeGatewayHealth(config);
     if (
-      result.status === 'offline' &&
+      (result.status === 'offline' || result.status === 'cors_blocked') &&
       isTauriDesktop() &&
-      /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\]):20129(?:\/|$)/i.test(config.baseUrl.trim())
+      LOCAL_DEFAULT_CORE_URL_RE.test(config.baseUrl.trim())
     ) {
       const now = Date.now();
       if (now - lastEnsureCoreAtRef.current > 15000) {
         lastEnsureCoreAtRef.current = now;
         const info = await ensureLocalCoreRunning();
+        const fallbackUrl = info?.core_url?.replace(/\/+$/, '');
+        const currentUrl = config.baseUrl.trim().replace(/\/+$/, '');
+        if (fallbackUrl && fallbackUrl !== currentUrl) {
+          saveConfig({ ...config, baseUrl: fallbackUrl });
+          return;
+        }
         if (info?.core_error) {
           result = { ...result, error: info.core_error };
         }

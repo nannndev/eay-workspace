@@ -301,7 +301,7 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
                                 label: 'Open Ticket Details',
                                 onSelect: () => onSelectTask(task.id),
                               },
-                              ...(!isRunning
+                              ...(!isRunning && !task.is_blocked && task.status !== 'in_progress' && task.status !== 'done'
                                 ? [
                                     {
                                       id: 'list-task-run',
@@ -468,7 +468,7 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
                           )}
 
                           <div className="flex items-center gap-1 w-[74px] justify-end">
-                            {!task.is_blocked && !isRunning && task.status !== 'done' && (
+                            {!task.is_blocked && !isRunning && task.status !== 'in_progress' && task.status !== 'done' && (
                               <button
                                 type="button"
                                 onClick={(e) => {

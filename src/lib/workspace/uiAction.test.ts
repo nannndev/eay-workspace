@@ -17,6 +17,8 @@ describe('parseUiAction', () => {
     expect(parseUiAction(ev({ kind: 'open_session', session_id: 's1' }))).toEqual({ kind: 'open_session', sessionId: 's1' });
     expect(parseUiAction(ev({ kind: 'reload_prefs', keys: ['x'] }))).toEqual({ kind: 'reload_prefs' });
     expect(parseUiAction(ev({ kind: 'reload_data', what: 'projects' }))).toEqual({ kind: 'reload_data', what: 'projects' });
+    expect(parseUiAction(ev({ kind: 'reload_data', what: 'agents' }))).toEqual({ kind: 'reload_data', what: 'agents' });
+    expect(parseUiAction(ev({ kind: 'reload_data', what: 'teams' }))).toEqual({ kind: 'reload_data', what: 'teams' });
   });
 
   it('ignores other events, unknown kinds and unsafe values', () => {

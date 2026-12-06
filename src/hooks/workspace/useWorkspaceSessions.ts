@@ -175,6 +175,7 @@ export function useWorkspaceSessions(activeSessionId: string | undefined, config
   const addSession = useCallback(
     (mode: WorkspaceMode, projectId: string | null, overrides: Partial<WorkspaceSession> = {}) => {
       const fresh = createSession(mode, projectId, overrides);
+      sessionsRef.current = [fresh, ...sessionsRef.current];
       setSessions((prev) => [fresh, ...prev]);
       return fresh.id;
     },
