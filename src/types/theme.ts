@@ -41,6 +41,33 @@ export type ChatWidth = 'narrow' | 'standard' | 'wide';
 export type MotionPreset = 'fluid' | 'snappy' | 'reduced';
 export type SnapshotLayout = 'popover' | 'rail' | 'inline' | 'top';
 export type AgentSoundStyle = 'ping' | 'click';
+export type WhipFrequency = 'chill' | 'steady' | 'rapid' | 'burst';
+export type WhipSoundEffect = 'crack' | 'whoosh' | 'thwack' | 'boing' | 'laser' | 'none';
+export type WhipContextMode =
+  | 'thinking'
+  | 'calling_tool'
+  | 'streaming'
+  | 'stalled'
+  | 'error_retry'
+  | 'waiting_approval';
+
+export interface StickmanWhipSettings {
+  /** Swing velocity multiplier (0.5x – 2.0x) */
+  speed: number;
+  /** Cadence between strikes */
+  frequency: WhipFrequency;
+  /** Synthesized Web Audio sound played on whip impact */
+  sound: WhipSoundEffect;
+  /** Automatically adapt whip rhythm, speed, callout, and pause state to live session context */
+  smartMode?: boolean;
+}
+
+export const DEFAULT_WHIP_SETTINGS: StickmanWhipSettings = {
+  speed: 1,
+  frequency: 'rapid',
+  sound: 'crack',
+  smartMode: true,
+};
 
 export const SNAPSHOT_LAYOUT_OPTIONS: Array<{
   id: SnapshotLayout;
@@ -213,6 +240,10 @@ export interface AppearancePreferences {
   snapshotLayout: SnapshotLayout;
   agentSoundOn: boolean;
   agentSoundStyle: AgentSoundStyle;
+  /** Playful animated stickman cracking a whip while a workspace session is running. */
+  stickmanWhipOn?: boolean;
+  /** Fine-grained customization for Stickman whip speed, cadence frequency, and impact SFX. */
+  stickmanWhipSettings?: StickmanWhipSettings;
   toast: ToastPreferences;
   /** Blur email addresses (account lists, owners) for screen sharing. */
   privacyEmails: boolean;
@@ -241,6 +272,8 @@ export const DEFAULT_APPEARANCE: AppearancePreferences = {
   snapshotLayout: 'popover',
   agentSoundOn: true,
   agentSoundStyle: 'ping',
+  stickmanWhipOn: true,
+  stickmanWhipSettings: DEFAULT_WHIP_SETTINGS,
   toast: DEFAULT_TOAST_PREFERENCES,
   privacyEmails: false,
   privacyNames: false,

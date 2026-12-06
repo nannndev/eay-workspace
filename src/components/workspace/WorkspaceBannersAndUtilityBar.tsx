@@ -22,7 +22,7 @@ import {
   WorkspaceMode,
   WorkspaceSession,
 } from '../../types/gateway';
-import { AgentSoundStyle, SnapshotLayout } from '../../types/theme';
+import { AgentSoundStyle, SnapshotLayout, StickmanWhipSettings } from '../../types/theme';
 import { approvalRemainingSeconds } from '../../lib/agents/approvalTimer';
 import { playAgentSound } from '../../lib/audio/soundEffects';
 import { PaneWidthTier } from '../../hooks/ui/useContainerWidth';
@@ -32,6 +32,7 @@ import {
   SessionSnapshotProps,
   SessionSnapshotUtilityControl,
 } from './SessionScrubberBar';
+import { WhipSettingsPopover } from './WhipSettingsPopover';
 
 interface WorkspaceBannersAndUtilityBarProps {
   health: GatewayHealth;
@@ -58,12 +59,41 @@ interface WorkspaceBannersAndUtilityBarProps {
   agentSoundOn?: boolean;
   agentSoundStyle?: AgentSoundStyle;
   onToggleAgentSound?: () => void;
+  stickmanWhipOn?: boolean;
+  onToggleStickmanWhip?: () => void;
+  stickmanWhipSettings?: StickmanWhipSettings;
+  onUpdateStickmanWhipSettings?: (patch: Partial<StickmanWhipSettings>) => void;
   activityHistoryOpen?: boolean;
   onToggleActivityHistory?: () => void;
   splitLayoutVisible?: boolean;
   splitPaneCount?: number;
   onToggleSplitLayout?: () => void;
 }
+
+const StickmanWhipIcon: React.FC<{ className?: string }> = ({ className = 'w-3 h-3' }) => (
+  <svg
+    viewBox="0 0 16 16"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-hidden="true"
+    className={className}
+  >
+    <circle cx="4.5" cy="3.5" r="1.7" stroke="currentColor" strokeWidth="1.4" />
+    <path
+      d="M4.5 5.4V10M4.5 10L2.3 13.5M4.5 10L6.8 13.5M4.5 7.2L8 6.4"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M8.2 6.4C10.5 4.2 12 8.2 14.5 6.8"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+    />
+  </svg>
+);
 
 const MODE_OPTIONS: Array<{
   id: WorkspaceMode;
@@ -101,6 +131,10 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
   agentSoundOn = true,
   agentSoundStyle = 'ping',
   onToggleAgentSound,
+  stickmanWhipOn = true,
+  onToggleStickmanWhip,
+  stickmanWhipSettings,
+  onUpdateStickmanWhipSettings,
   activityHistoryOpen = false,
   onToggleActivityHistory,
   splitLayoutVisible = true,
@@ -109,8 +143,10 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
 }) => {
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [utilityMenuOpen, setUtilityMenuOpen] = useState(false);
+  const [whipMenuOpen, setWhipMenuOpen] = useState(false);
   const modeBtnRef = useRef<HTMLButtonElement | null>(null);
   const utilityBtnRef = useRef<HTMLButtonElement | null>(null);
+  const whipBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const isCompact = paneTier === 'compact';
   const isMedium = paneTier === 'medium';
@@ -121,7 +157,7 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
   const ActiveModeIcon = activeModeObj.icon;
 
   const hasCompactUtilityItems = Boolean(
-    onToggleActivityHistory || onToggleSplitLayout || onToggleAgentSound
+    onToggleActivityHistory || onToggleSplitLayout || onToggleAgentSound || onToggleStickmanWhip
   );
   const hasActiveCompactUtility = Boolean(
     activityHistoryOpen || (onToggleSplitLayout && splitLayoutVisible)
@@ -432,6 +468,49 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
             </button>
           )}
 
+          {!isCompact && onToggleStickmanWhip && (
+            <>
+              <button
+                ref={whipBtnRef}
+                type="button"
+                onClick={() => {
+                  if (onUpdateStickmanWhipSettings) {
+                    setModeMenuOpen(false);
+                    setUtilityMenuOpen(false);
+                    setWhipMenuOpen((v) => !v);
+                  } else {
+                    onToggleStickmanWhip();
+                  }
+                }}
+                aria-expanded={onUpdateStickmanWhipSettings ? whipMenuOpen : undefined}
+                aria-haspopup={onUpdateStickmanWhipSettings ? 'dialog' : undefined}
+                aria-pressed={onUpdateStickmanWhipSettings ? undefined : stickmanWhipOn}
+                aria-label="Whip Settings"
+                title={
+                  stickmanWhipOn
+                    ? 'Stickman whip: On — click to customize speed, frequency & sound'
+                    : 'Stickman whip: Off — click to enable & configure'
+                }
+                className={`inline-flex items-center justify-center gap-1 ${
+                  isMedium ? 'h-6 w-6 p-0' : 'px-2 py-0.5'
+                } rounded-[var(--radius-sm)] border transition-colors shrink-0 cursor-pointer ${
+                  whipMenuOpen || (stickmanWhipOn && isStreaming)
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
+                    : stickmanWhipOn
+                      ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <StickmanWhipIcon
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    stickmanWhipOn ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
+                  }`}
+                />
+                {isWide && <span className="hidden sm:inline">Whip</span>}
+              </button>
+            </>
+          )}
+
           {/* Compact consolidated Pane Utilities button */}
           {isCompact && hasCompactUtilityItems && (
             <>
@@ -535,9 +614,48 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
                       </span>
                     </button>
                   )}
+                  {onToggleStickmanWhip && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setUtilityMenuOpen(false);
+                        if (onUpdateStickmanWhipSettings) {
+                          setWhipMenuOpen(true);
+                        } else {
+                          onToggleStickmanWhip();
+                        }
+                      }}
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--radius-sm)] text-[11.5px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <StickmanWhipIcon
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            stickmanWhipOn ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
+                          }`}
+                        />
+                        <span>Whip Settings</span>
+                      </span>
+                      <span className="text-[10px] font-mono text-[var(--text-muted)]">
+                        {stickmanWhipOn ? 'On' : 'Off'}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </AnchoredPopover>
             </>
+          )}
+
+          {onToggleStickmanWhip && onUpdateStickmanWhipSettings && (
+            <WhipSettingsPopover
+              open={whipMenuOpen}
+              anchorRef={isCompact ? utilityBtnRef : whipBtnRef}
+              onClose={() => setWhipMenuOpen(false)}
+              enabled={stickmanWhipOn}
+              onToggleEnabled={onToggleStickmanWhip}
+              settings={stickmanWhipSettings}
+              onChange={onUpdateStickmanWhipSettings}
+            />
           )}
 
           <ChatBranchExportControls

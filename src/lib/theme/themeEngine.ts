@@ -2,10 +2,14 @@ import {
   AppearancePreferences,
   BUILTIN_THEMES,
   DEFAULT_APPEARANCE,
+  DEFAULT_WHIP_SETTINGS,
+  StickmanWhipSettings,
   ThemePalette,
   ThemeRadius,
   ThemeTransitionCurvePreset,
   TRANSITION_CURVE_PRESETS,
+  WhipFrequency,
+  WhipSoundEffect,
   WorkspaceTheme,
 } from '../../types/theme';
 import { applyThemeFx, sanitizeFx } from './themeFx';
@@ -564,8 +568,35 @@ function normalizeAppearance(raw: Partial<AppearancePreferences>): AppearancePre
       raw.agentSoundStyle === 'click' || raw.agentSoundStyle === 'ping'
         ? raw.agentSoundStyle
         : DEFAULT_APPEARANCE.agentSoundStyle,
+    stickmanWhipOn:
+      typeof raw.stickmanWhipOn === 'boolean'
+        ? raw.stickmanWhipOn
+        : DEFAULT_APPEARANCE.stickmanWhipOn,
+    stickmanWhipSettings: normalizeWhipSettings(raw.stickmanWhipSettings),
     toast: normalizeToastPreferences(raw.toast),
   };
+}
+
+function normalizeWhipSettings(raw?: Partial<StickmanWhipSettings>): StickmanWhipSettings {
+  const validFreq: WhipFrequency[] = ['chill', 'steady', 'rapid', 'burst'];
+  const validSound: WhipSoundEffect[] = ['crack', 'whoosh', 'thwack', 'boing', 'laser', 'none'];
+  const speed =
+    typeof raw?.speed === 'number' && Number.isFinite(raw.speed)
+      ? Math.max(0.5, Math.min(2, Math.round(raw.speed * 10) / 10))
+      : DEFAULT_WHIP_SETTINGS.speed;
+  const frequency =
+    raw?.frequency && validFreq.includes(raw.frequency)
+      ? raw.frequency
+      : DEFAULT_WHIP_SETTINGS.frequency;
+  const sound =
+    raw?.sound && validSound.includes(raw.sound)
+      ? raw.sound
+      : DEFAULT_WHIP_SETTINGS.sound;
+  const smartMode =
+    typeof raw?.smartMode === 'boolean'
+      ? raw.smartMode
+      : (DEFAULT_WHIP_SETTINGS.smartMode ?? true);
+  return { speed, frequency, sound, smartMode };
 }
 
 export function loadAppearance(): AppearancePreferences {

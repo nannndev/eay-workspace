@@ -1,4 +1,4 @@
-import { AgentSoundStyle } from '../../types/theme';
+import { AgentSoundStyle, WhipSoundEffect } from '../../types/theme';
 
 function createAudioContext(): AudioContext | null {
   try {
@@ -104,5 +104,131 @@ export function playAgentSound(style: AgentSoundStyle = 'ping'): void {
     playAgentClick();
   } else {
     playAgentPing();
+  }
+}
+
+/**
+ * Synthesizes playful, lightweight Web Audio impact sound effects for the
+ * Stickman whip animation without requiring external audio assets.
+ */
+export function playWhipImpactSound(effect: WhipSoundEffect = 'crack'): void {
+  if (effect === 'none') return;
+  try {
+    const ctx = createAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    if (effect === 'crack') {
+      // Short swish followed by crisp high-frequency bullwhip snap
+      const noise = ctx.createBufferSource();
+      const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.11), ctx.sampleRate);
+      const ch = buffer.getChannelData(0);
+      for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+      noise.buffer = buffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(900, now);
+      filter.frequency.exponentialRampToValueAtTime(3400, now + 0.032);
+      filter.Q.setValueAtTime(1.8, now);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.11, now + 0.022);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      noise.start(now);
+      noise.stop(now + 0.1);
+      closeLater(ctx, 220);
+      return;
+    }
+
+    if (effect === 'whoosh') {
+      const noise = ctx.createBufferSource();
+      const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.17), ctx.sampleRate);
+      const ch = buffer.getChannelData(0);
+      for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+      noise.buffer = buffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(320, now);
+      filter.frequency.exponentialRampToValueAtTime(2100, now + 0.07);
+      filter.frequency.exponentialRampToValueAtTime(420, now + 0.16);
+      filter.Q.setValueAtTime(2.6, now);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.085, now + 0.06);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.165);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      noise.start(now);
+      noise.stop(now + 0.17);
+      closeLater(ctx, 280);
+      return;
+    }
+
+    if (effect === 'thwack') {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(420, now);
+      osc.frequency.exponentialRampToValueAtTime(88, now + 0.075);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.11, now + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.09);
+      closeLater(ctx, 220);
+      return;
+    }
+
+    if (effect === 'boing') {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(190, now);
+      osc.frequency.exponentialRampToValueAtTime(560, now + 0.07);
+      osc.frequency.exponentialRampToValueAtTime(290, now + 0.13);
+      osc.frequency.exponentialRampToValueAtTime(450, now + 0.19);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.085, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.23);
+      closeLater(ctx, 340);
+      return;
+    }
+
+    if (effect === 'laser') {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(1480, now);
+      osc.frequency.exponentialRampToValueAtTime(220, now + 0.11);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.055, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.115);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.12);
+      closeLater(ctx, 240);
+    }
+  } catch {
+    // Ignore audio context restrictions in headless/locked browsers
   }
 }

@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ArrowUpRight, CornerDownRight, ListOrdered, X, Zap } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -12,7 +12,11 @@ import {
   WorkspaceMessage,
   WorkspaceSession,
 } from '../../types/gateway';
-import { AppearancePreferences } from '../../types/theme';
+import {
+  AppearancePreferences,
+  DEFAULT_WHIP_SETTINGS,
+  StickmanWhipSettings,
+} from '../../types/theme';
 import {
   answerApproval,
   appendProjectMemory,
@@ -44,6 +48,7 @@ import {
 } from './SessionScrubberBar';
 import { ProjectWorkspaceFilesController } from '../../hooks/files/useProjectWorkspaceFiles';
 import { LOCAL_CANVAS_DEMO_HTML, computeRunLineageMaps } from './workspaceRunLineage';
+import { detectWhipContext } from '../../lib/workspace/smartWhip';
 import { WorkspaceBannersAndUtilityBar } from './WorkspaceBannersAndUtilityBar';
 import { getWebMode } from '../../lib/workspace/webMode';
 import { useContainerWidth } from '../../hooks/ui/useContainerWidth';
@@ -225,6 +230,52 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
       return next;
     });
   };
+
+  const [localStickmanWhipOn, setLocalStickmanWhipOn] = useState<boolean>(
+    () => appearance.stickmanWhipOn ?? true
+  );
+  const [localStickmanWhipSettings, setLocalStickmanWhipSettings] = useState<StickmanWhipSettings>(
+    () => appearance.stickmanWhipSettings ?? DEFAULT_WHIP_SETTINGS
+  );
+  const stickmanWhipOn = onUpdateAppearance
+    ? appearance.stickmanWhipOn ?? true
+    : localStickmanWhipOn;
+  const stickmanWhipSettings = onUpdateAppearance
+    ? appearance.stickmanWhipSettings ?? DEFAULT_WHIP_SETTINGS
+    : localStickmanWhipSettings;
+
+  const toggleStickmanWhip = useCallback(() => {
+    const next = !stickmanWhipOn;
+    if (onUpdateAppearance) {
+      onUpdateAppearance({ stickmanWhipOn: next });
+    } else {
+      setLocalStickmanWhipOn(next);
+    }
+  }, [onUpdateAppearance, stickmanWhipOn]);
+
+  const disableStickmanWhip = useCallback(() => {
+    if (onUpdateAppearance) {
+      onUpdateAppearance({ stickmanWhipOn: false });
+    } else {
+      setLocalStickmanWhipOn(false);
+    }
+  }, [onUpdateAppearance]);
+
+  const updateStickmanWhipSettings = useCallback(
+    (patch: Partial<StickmanWhipSettings>) => {
+      const next: StickmanWhipSettings = {
+        ...DEFAULT_WHIP_SETTINGS,
+        ...stickmanWhipSettings,
+        ...patch,
+      };
+      if (onUpdateAppearance) {
+        onUpdateAppearance({ stickmanWhipSettings: next });
+      } else {
+        setLocalStickmanWhipSettings(next);
+      }
+    },
+    [onUpdateAppearance, stickmanWhipSettings]
+  );
 
   const isScrubbing = scrubCount !== null && scrubCount < session.messages.length;
   const visibleMessages = useMemo(
@@ -648,6 +699,42 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
     onRefreshApprovals();
   };
 
+  // Smart Stickman Whip live stall detector: tracks latest streaming text/reasoning/event progress
+  const lastAssistantMsg = session.messages[session.messages.length - 1];
+  const liveProgressSignature = isStreaming
+    ? `${activeRunId || ''}:${activeRunEvents.length}:${activeRunEvents[0]?.phase || ''}:${lastAssistantMsg?.content?.length || 0}:${lastAssistantMsg?.reasoning?.length || 0}`
+    : '';
+  const lastProgressAtRef = useRef<number>(Date.now());
+  const [isWhipStalled, setIsWhipStalled] = useState(false);
+
+  useEffect(() => {
+    lastProgressAtRef.current = Date.now();
+    setIsWhipStalled(false);
+  }, [liveProgressSignature, isStreaming]);
+
+  useEffect(() => {
+    if (!isStreaming || activeRunApprovals.length > 0) {
+      setIsWhipStalled(false);
+      return;
+    }
+    const id = window.setInterval(() => {
+      if (Date.now() - lastProgressAtRef.current >= 10000) {
+        setIsWhipStalled(true);
+      }
+    }, 2000);
+    return () => window.clearInterval(id);
+  }, [isStreaming, activeRunApprovals.length]);
+
+  const stickmanContextMode = useMemo(
+    () =>
+      detectWhipContext({
+        activeRunEvents,
+        hasPendingApprovals: activeRunApprovals.length > 0,
+        isStalled: isWhipStalled,
+      }),
+    [activeRunEvents, activeRunApprovals.length, isWhipStalled]
+  );
+
   const requestPreview = useMemo(() => {
     const msgs = [
       ...session.messages.slice(-4).map((m) => ({ role: m.role, content: m.content })),
@@ -794,6 +881,10 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
                 })
             : undefined
         }
+        stickmanWhipOn={stickmanWhipOn}
+        onToggleStickmanWhip={toggleStickmanWhip}
+        stickmanWhipSettings={stickmanWhipSettings}
+        onUpdateStickmanWhipSettings={updateStickmanWhipSettings}
         activityHistoryOpen={activityHistoryOpen}
         onToggleActivityHistory={toggleActivityHistory}
         splitLayoutVisible={splitLayoutVisible}
@@ -1069,6 +1160,20 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
             gatewayUrl={config.baseUrl}
             gatewayConfig={config}
             workspaceFiles={workspaceFiles}
+            stickmanWhipOn={stickmanWhipOn}
+            stickmanWhipSettings={stickmanWhipSettings}
+            stickmanContextMode={stickmanContextMode}
+            stickmanPhaseLabel={
+              activeRunEvents[0]?.phase === 'calling_tool'
+                ? 'Running tool…'
+                : activeRunEvents[0]?.phase === 'thinking'
+                ? 'Thinking…'
+                : activeRunEvents[0]?.phase === 'routing'
+                ? 'Routing…'
+                : 'Working…'
+            }
+            reducedMotion={appearance.motionPreset === 'reduced'}
+            onDisableStickmanWhip={disableStickmanWhip}
           />
         )}
       </div>

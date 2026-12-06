@@ -1,0 +1,1030 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { X } from 'lucide-react';
+import {
+  DEFAULT_WHIP_SETTINGS,
+  StickmanWhipSettings,
+  WhipContextMode,
+  WhipFrequency,
+  WhipSoundEffect,
+} from '../../types/theme';
+import { playWhipImpactSound } from '../../lib/audio/soundEffects';
+import { resolveSmartWhipProfile } from '../../lib/workspace/smartWhip';
+
+export interface StickmanWhipStageProps {
+  /** True while the workspace session is actively streaming/running */
+  isStreaming: boolean;
+  /** User toggle: whether the stickman whip animation is enabled */
+  enabled: boolean;
+  /** Customizable whip speed, frequency cadence, and impact sound effect */
+  whipSettings?: StickmanWhipSettings;
+  /** Live session context so Smart Context mode adapts rhythm, speed, callout & pause state */
+  contextMode?: WhipContextMode;
+  /** Queued follow-up prompt count for urgency boost in Smart Context mode */
+  queuedCount?: number;
+  /** Active model or agent name being "whipped" to work faster */
+  modelLabel?: string;
+  /** Live phase label (e.g. Thinking, Calling tool, Streaming) */
+  phaseLabel?: string;
+  /** Terminal / ASCII interface mode */
+  isTerminal?: boolean;
+  /** Compact narrow split pane */
+  compact?: boolean;
+  /** Respect reduced motion preference (also used by preview Pause) */
+  reducedMotion?: boolean;
+  /** Quick one-click disable callback */
+  onDisable?: () => void;
+}
+
+interface HermiteKey {
+  t: number;
+  v: number;
+  /** Tangent dv/dt (optional; defaults to 0 for smooth ease-in-out) */
+  m?: number;
+}
+
+function clamp(v: number, min: number, max: number): number {
+  return v < min ? min : v > max ? max : v;
+}
+
+/**
+ * C1-continuous Cubic Hermite spline evaluator over normalized phase u in [0, 1].
+ * Guarantees smooth position AND velocity across every waypoint and loop seam.
+ */
+function evalHermite(u: number, keys: readonly HermiteKey[], seamTangent = 0): number {
+  const x = clamp(u, 0, 1);
+  const lastIdx = keys.length - 1;
+  for (let i = 0; i < lastIdx; i++) {
+    const k0 = keys[i];
+    const k1 = keys[i + 1];
+    if (x >= k0.t && x <= k1.t) {
+      const dt = k1.t - k0.t;
+      if (dt <= 0) return k1.v;
+      const s = (x - k0.t) / dt;
+      const s2 = s * s;
+      const s3 = s2 * s;
+      const h00 = 2 * s3 - 3 * s2 + 1;
+      const h10 = s3 - 2 * s2 + s;
+      const h01 = -2 * s3 + 3 * s2;
+      const h11 = s3 - s2;
+      const m0 = i === 0 ? seamTangent : (k0.m ?? 0);
+      const m1 = i + 1 === lastIdx ? seamTangent : (k1.m ?? 0);
+      return h00 * k0.v + h10 * dt * m0 + h01 * k1.v + h11 * dt * m1;
+    }
+  }
+  return keys[lastIdx].v;
+}
+
+// Smooth C1-continuous keyframe tracks for stickman body & continuous whip rope.
+// Note: Every track starts & ends at the exact same Ready pose with 0 tangent (or matching flow)
+// so looping into the next whip never snaps or jerks.
+const LUNGE_X_KEYS: readonly HermiteKey[] = [
+  { t: 0.0, v: 0, m: 0 },
+  { t: 0.36, v: -2.4, m: 0 },
+  { t: 0.47, v: 0.9, m: 34 },
+  { t: 0.54, v: 3.6, m: 4 },
+  { t: 0.68, v: 1.9, m: -10 },
+  { t: 1.0, v: 0, m: 0 },
+];
+
+const TORSO_ANGLE_KEYS: readonly HermiteKey[] = [
+  { t: 0.0, v: 0.04, m: 0 },
+  { t: 0.36, v: -0.24, m: 0 },
+  { t: 0.47, v: 0.05, m: 3.2 },
+  { t: 0.54, v: 0.26, m: 0.3 },
+  { t: 0.68, v: 0.14, m: -0.6 },
+  { t: 1.0, v: 0.04, m: 0 },
+];
+
+const ARM_ANGLE_KEYS: readonly HermiteKey[] = [
+  { t: 0.0, v: -0.26, m: 0 },
+  { t: 0.36, v: -1.96, m: 0 },
+  { t: 0.47, v: -0.88, m: 12.5 },
+  { t: 0.54, v: 0.1, m: 4.0 },
+  { t: 0.68, v: 0.4, m: 0 },
+  { t: 1.0, v: -0.26, m: 0 },
+];
+
+const ELBOW_BEND_KEYS: readonly HermiteKey[] = [
+  { t: 0.0, v: 0.42, m: 0 },
+  { t: 0.36, v: 0.62, m: 0 },
+  { t: 0.47, v: 0.32, m: -3.2 },
+  { t: 0.54, v: 0.06, m: 0 },
+  { t: 0.68, v: 0.34, m: 0.8 },
+  { t: 1.0, v: 0.42, m: 0 },
+];
+
+// Single continuous whip rope control points (c1, c2, end), always attached to live hand tip (tip0X, tip0Y)
+const WHIP_C1X_KEYS: readonly HermiteKey[] = [
+  { t: 0.0, v: 46, m: 0 },
+  { t: 0.2, v: 26, m: -95 },
+  { t: 0.36, v: 9, m: 0 },
+  { t: 0.47, v: 50, m: 170 },
+  { t: 0.54, v: 59, m: 30 },
+  { t: 0.68, v: 53, m: -26 },
+  { t: 1.0, v: 46, m: 0 },
+];
+
+const WHIP_C1Y_KEYS: readonly HermiteKey[] = [
+  { t: 0.0, v: 25, m: 0 },
+  { t: 0.2, v: 8, m: -75 },
+  { t: 0.36, v: 1.5, m: 0 },
+  { t: 0.47, v: 4, m: 75 },
+  { t: 0.54, v: 13.5, m: 90 },
+  { t: 0.68, v: 32, m: 0 },
+  { t: 1.0, v: 25, m: 0 },
+];
+
+const WHIP_C2X_KEYS: readonly HermiteKey[] = [
+  { t: 0.0, v: 43, m: 0 },
+  { t: 0.2, v: 19, m: -105 },
+  { t: 0.36, v: 3.5, m: 0 },
+  { t: 0.47, v: 51, m: 240 },
+  { t: 0.54, v: 68, m: 55 },
+  { t: 0.68, v: 59, m: -55 },
+  { t: 1.0, v: 43, m: 0 },
+];
+
+const WHIP_C2Y_KEYS: readonly HermiteKey[] = [
+  { t: 0.0, v: 32, m: 0 },
+  { t: 0.2, v: 20, m: -65 },
+  { t: 0.36, v: 13, m: 0 },
+  { t: 0.47, v: 17.5, m: 85 },
+  { t: 0.54, v: 27.5, m: 35 },
+  { t: 0.68, v: 28, m: 12 },
+  { t: 1.0, v: 32, m: 0 },
+];
+
+const WHIP_ENDX_KEYS: readonly HermiteKey[] = [
+  { t: 0.0, v: 52, m: 0 },
+  { t: 0.2, v: 27, m: -120 },
+  { t: 0.36, v: 10.5, m: 0 },
+  { t: 0.47, v: 62, m: 310 },
+  { t: 0.54, v: 84.5, m: 0 },
+  { t: 0.68, v: 66, m: -75 },
+  { t: 1.0, v: 52, m: 0 },
+];
+
+const WHIP_ENDY_KEYS: readonly HermiteKey[] = [
+  { t: 0.0, v: 34, m: 0 },
+  { t: 0.2, v: 27, m: -42 },
+  { t: 0.36, v: 21, m: 0 },
+  { t: 0.47, v: 14.5, m: 35 },
+  { t: 0.54, v: 22, m: 65 },
+  { t: 0.68, v: 33.5, m: 0 },
+  { t: 1.0, v: 34, m: 0 },
+];
+
+const BANDANA_FLUTTER_KEYS: readonly HermiteKey[] = [
+  { t: 0.0, v: 0, m: 0 },
+  { t: 0.36, v: 0.24, m: 0 },
+  { t: 0.54, v: -0.34, m: 0 },
+  { t: 0.74, v: 0.08, m: 0 },
+  { t: 1.0, v: 0, m: 0 },
+];
+
+function formatShortModel(model?: string): string {
+  if (!model) return 'AI Worker';
+  const cleaned = model.replace(/^(agent|combo|provider)\//i, '');
+  return cleaned.length > 22 ? `${cleaned.slice(0, 20)}…` : cleaned;
+}
+
+function f1(n: number): string {
+  return n.toFixed(1);
+}
+
+/**
+ * Playful animated stickman cracking a continuous physics-driven whip at the active
+ * workspace running bar while a session is streaming. Driven by a single 60/120fps
+ * requestAnimationFrame loop mutating SVG/DOM refs directly (zero React re-renders
+ * per frame) with C1-smooth Cubic Hermite splines and damped-spring target recoil.
+ */
+export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
+  isStreaming,
+  enabled,
+  whipSettings = DEFAULT_WHIP_SETTINGS,
+  contextMode,
+  queuedCount = 0,
+  modelLabel,
+  phaseLabel = 'Working…',
+  isTerminal = false,
+  compact = false,
+  reducedMotion = false,
+  onDisable,
+}) => {
+  const [turbo, setTurbo] = useState(false);
+  const [crackCount, setCrackCount] = useState(0);
+  const turboTimerRef = useRef<number | null>(null);
+
+  const smartProfile = resolveSmartWhipProfile({
+    settings: whipSettings,
+    contextMode,
+    queuedCount,
+    fallbackPhaseLabel: phaseLabel,
+  });
+
+  const speed = smartProfile.effectiveSpeed;
+  const frequency: WhipFrequency = smartProfile.effectiveFrequency;
+  const sound: WhipSoundEffect = whipSettings.sound || DEFAULT_WHIP_SETTINGS.sound;
+  const smartPaused = smartProfile.paused && !turbo;
+  const isContinuous = !smartPaused && (turbo || frequency === 'rapid');
+  const cycleMs = Math.max(300, Math.round((turbo ? 620 : 1150) / speed));
+  const visible = isStreaming && enabled;
+
+  // Live animation parameter ref so slider/mode/context/turbo changes apply seamlessly mid-frame
+  // without restarting or stuttering the rAF loop.
+  const paramsRef = useRef({
+    cycleMs,
+    frequency,
+    sound,
+    isContinuous,
+    smartPaused,
+  });
+  paramsRef.current = { cycleMs, frequency, sound, isContinuous, smartPaused };
+
+  // Persistent animation clock state across Play/Pause toggles
+  const clockRef = useRef({
+    inRest: false,
+    phase: 0,
+    restElapsedMs: 0,
+    restDurationMs: 0,
+    burstStep: 0,
+    idleTimeMs: 0,
+    soundFiredThisStrike: false,
+  });
+
+  // Direct DOM refs updated inside rAF (zero React re-renders per frame)
+  const shadowRef = useRef<SVGEllipseElement | null>(null);
+  const backLegRef = useRef<SVGPathElement | null>(null);
+  const frontLegRef = useRef<SVGPathElement | null>(null);
+  const torsoRef = useRef<SVGPathElement | null>(null);
+  const offArmRef = useRef<SVGPathElement | null>(null);
+  const headGroupRef = useRef<SVGGElement | null>(null);
+  const bandanaTailsRef = useRef<SVGPathElement | null>(null);
+  const whipArmRef = useRef<SVGPathElement | null>(null);
+  const whipHandleRef = useRef<SVGPathElement | null>(null);
+  const whipRopeRef = useRef<SVGPathElement | null>(null);
+  const impactSparkRef = useRef<SVGGElement | null>(null);
+  const crackTextRef = useRef<SVGTextElement | null>(null);
+
+  const targetCardRef = useRef<HTMLDivElement | null>(null);
+  const hitRingRef = useRef<HTMLSpanElement | null>(null);
+  const hitFlashRef = useRef<HTMLSpanElement | null>(null);
+  const surgeWaveRef = useRef<HTMLSpanElement | null>(null);
+  const faceCalmRef = useRef<HTMLSpanElement | null>(null);
+  const faceWinceRef = useRef<HTMLSpanElement | null>(null);
+  const sweatRef = useRef<SVGSVGElement | null>(null);
+  const progressBarRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!visible) {
+      setTurbo(false);
+      setCrackCount(0);
+      clockRef.current = {
+        inRest: false,
+        phase: 0,
+        restElapsedMs: 0,
+        restDurationMs: 0,
+        burstStep: 0,
+        idleTimeMs: 0,
+        soundFiredThisStrike: false,
+      };
+      if (turboTimerRef.current !== null) {
+        window.clearTimeout(turboTimerRef.current);
+        turboTimerRef.current = null;
+      }
+    }
+  }, [visible]);
+
+  useEffect(() => {
+    return () => {
+      if (turboTimerRef.current !== null) {
+        window.clearTimeout(turboTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Paint one frame of the procedural stickman + continuous whip + damped-spring target
+  const renderFrame = (u: number, idleMs: number, isResting: boolean, continuousLoop: boolean) => {
+    const breath = Math.sin(idleMs * 0.0042);
+    const idleWeight = continuousLoop
+      ? 0
+      : isResting
+        ? 1
+        : Math.max(0, 1 - Math.sin(u * Math.PI) * 1.8);
+    const loopMul = continuousLoop ? 1 : 0;
+
+    const lungeX =
+      (isResting ? 0 : evalHermite(u, LUNGE_X_KEYS, -6.3 * loopMul)) + breath * 0.35 * idleWeight;
+    const torsoAngle =
+      (isResting ? TORSO_ANGLE_KEYS[0].v : evalHermite(u, TORSO_ANGLE_KEYS, -0.56 * loopMul)) +
+      breath * 0.025 * idleWeight;
+    const armAngle =
+      (isResting ? ARM_ANGLE_KEYS[0].v : evalHermite(u, ARM_ANGLE_KEYS, -3.4 * loopMul)) +
+      breath * 0.05 * idleWeight;
+    const elbowBend =
+      (isResting ? ELBOW_BEND_KEYS[0].v : evalHermite(u, ELBOW_BEND_KEYS, 0.41 * loopMul)) +
+      breath * 0.03 * idleWeight;
+
+    // 1. Hip, legs & ground shadow
+    const hipX = 24 + lungeX;
+    const hipY = 30 + breath * 0.25 * idleWeight;
+
+    if (shadowRef.current) {
+      shadowRef.current.setAttribute('cx', f1(24.5 + lungeX * 0.55));
+      shadowRef.current.setAttribute('rx', f1(11 + Math.abs(lungeX) * 0.45));
+    }
+    if (backLegRef.current) {
+      const bKneeX = 18.2 + lungeX * 0.35;
+      const bKneeY = 35.4 + lungeX * 0.12;
+      backLegRef.current.setAttribute(
+        'd',
+        `M${f1(hipX - 0.6)} ${f1(hipY)}L${f1(bKneeX)} ${f1(bKneeY)}L14.5 40`
+      );
+    }
+    if (frontLegRef.current) {
+      const fFootX = 31.8 + lungeX * 0.55;
+      const fKneeX = 29.4 + lungeX * 0.78;
+      const fKneeY = 35.1 - lungeX * 0.12;
+      frontLegRef.current.setAttribute(
+        'd',
+        `M${f1(hipX + 0.6)} ${f1(hipY)}L${f1(fKneeX)} ${f1(fKneeY)}L${f1(fFootX)} 40`
+      );
+    }
+
+    // 2. Torso & head
+    const torsoLen = 11.5;
+    const shX = hipX + Math.sin(torsoAngle) * torsoLen;
+    const shY = hipY - Math.cos(torsoAngle) * torsoLen;
+
+    if (torsoRef.current) {
+      torsoRef.current.setAttribute('d', `M${f1(hipX)} ${f1(hipY)}L${f1(shX)} ${f1(shY)}`);
+    }
+
+    if (offArmRef.current) {
+      const offElbX = shX - 5.4 - lungeX * 0.45;
+      const offElbY = shY + 4.0 + torsoAngle * 2.2;
+      const offHandX = offElbX - 3.6 - lungeX * 0.35;
+      const offHandY = offElbY - 1.8 - torsoAngle * 3.5;
+      offArmRef.current.setAttribute(
+        'd',
+        `M${f1(shX)} ${f1(shY + 1.2)}L${f1(offElbX)} ${f1(offElbY)}L${f1(offHandX)} ${f1(offHandY)}`
+      );
+    }
+
+    const headX = hipX + Math.sin(torsoAngle) * 17.2;
+    const headY = hipY - Math.cos(torsoAngle) * 17.2;
+    const headDeg = torsoAngle * (180 / Math.PI) * 0.55;
+
+    if (headGroupRef.current) {
+      headGroupRef.current.setAttribute(
+        'transform',
+        `translate(${f1(headX)}, ${f1(headY)}) rotate(${f1(headDeg)})`
+      );
+    }
+
+    if (bandanaTailsRef.current) {
+      const flutter =
+        (isResting ? 0 : evalHermite(u, BANDANA_FLUTTER_KEYS)) +
+        Math.sin(idleMs * 0.009) * 0.08;
+      const tail1Y = -4.2 - flutter * 6.5;
+      const tail2Y = 0.2 - flutter * 5.0;
+      const tailLen = 6.2 + Math.max(0, -flutter) * 3.5;
+      bandanaTailsRef.current.setAttribute(
+        'd',
+        `M-4.8 -1.6L${f1(-4.8 - tailLen)} ${f1(tail1Y)}M-4.9 -0.8L${f1(-4.9 - tailLen * 0.95)} ${f1(tail2Y)}`
+      );
+    }
+
+    // 3. Whipping arm (2-bone forward kinematics) + attached whip handle
+    const L1 = 6.5;
+    const L2 = 6.5;
+    const elbX = shX + Math.cos(armAngle) * L1;
+    const elbY = shY + Math.sin(armAngle) * L1;
+    const foreAngle = armAngle + elbowBend;
+    const handX = elbX + Math.cos(foreAngle) * L2;
+    const handY = elbY + Math.sin(foreAngle) * L2;
+    const handleAngle = foreAngle - 0.14;
+    const tip0X = handX + Math.cos(handleAngle) * 3.8;
+    const tip0Y = handY + Math.sin(handleAngle) * 3.8;
+
+    if (whipArmRef.current) {
+      whipArmRef.current.setAttribute(
+        'd',
+        `M${f1(shX)} ${f1(shY + 0.8)}L${f1(elbX)} ${f1(elbY)}L${f1(handX)} ${f1(handY)}`
+      );
+    }
+    if (whipHandleRef.current) {
+      whipHandleRef.current.setAttribute(
+        'd',
+        `M${f1(handX)} ${f1(handY)}L${f1(tip0X)} ${f1(tip0Y)}`
+      );
+    }
+
+    // 4. Single continuous whip rope ALWAYS anchored cleanly at (tip0X, tip0Y)
+    if (whipRopeRef.current) {
+      const swayX = Math.sin(idleMs * 0.0055) * 1.4 * idleWeight;
+      const swayY = Math.cos(idleMs * 0.0045) * 0.9 * idleWeight;
+      const c1x =
+        (isResting ? WHIP_C1X_KEYS[0].v : evalHermite(u, WHIP_C1X_KEYS, -45 * loopMul)) +
+        swayX * 0.4;
+      const c1y =
+        (isResting ? WHIP_C1Y_KEYS[0].v : evalHermite(u, WHIP_C1Y_KEYS, -42 * loopMul)) +
+        swayY * 0.4;
+      const c2x =
+        (isResting ? WHIP_C2X_KEYS[0].v : evalHermite(u, WHIP_C2X_KEYS, -68 * loopMul)) +
+        swayX * 0.7;
+      const c2y =
+        (isResting ? WHIP_C2Y_KEYS[0].v : evalHermite(u, WHIP_C2Y_KEYS, -14 * loopMul)) +
+        swayY * 0.7;
+      const endX =
+        (isResting ? WHIP_ENDX_KEYS[0].v : evalHermite(u, WHIP_ENDX_KEYS, -68 * loopMul)) + swayX;
+      const endY =
+        (isResting ? WHIP_ENDY_KEYS[0].v : evalHermite(u, WHIP_ENDY_KEYS, -12 * loopMul)) + swayY;
+
+      whipRopeRef.current.setAttribute(
+        'd',
+        `M${f1(tip0X)} ${f1(tip0Y)}C${f1(c1x)} ${f1(c1y)} ${f1(c2x)} ${f1(c2y)} ${f1(endX)} ${f1(endY)}`
+      );
+    }
+
+    // 5. Impact spark & comic CRACK! pop (smooth envelopes locked to u = 0.53)
+    const dtHit = isResting ? -1 : u - 0.53;
+    if (impactSparkRef.current) {
+      if (dtHit >= 0 && dtHit <= 0.24) {
+        const p = dtHit / 0.24;
+        const opacity = p < 0.18 ? p / 0.18 : 1 - (p - 0.18) / 0.82;
+        const scale = p < 0.22 ? 0.25 + (p / 0.22) * 0.98 : 1.23 - ((p - 0.22) / 0.78) * 0.85;
+        const rot = -16 + p * 54;
+        impactSparkRef.current.style.opacity = opacity.toFixed(3);
+        impactSparkRef.current.setAttribute(
+          'transform',
+          `translate(84.5, 21.5) scale(${scale.toFixed(3)}) rotate(${f1(rot)})`
+        );
+      } else {
+        impactSparkRef.current.style.opacity = '0';
+      }
+    }
+
+    if (crackTextRef.current) {
+      if (dtHit >= 0.005 && dtHit <= 0.35) {
+        const p = (dtHit - 0.005) / 0.345;
+        const opacity = p < 0.16 ? p / 0.16 : p < 0.65 ? 1 : 1 - (p - 0.65) / 0.35;
+        const dy = 3.5 - p * 10.5;
+        const sc = p < 0.18 ? 0.75 + (p / 0.18) * 0.33 : 1.08 - ((p - 0.18) / 0.82) * 0.14;
+        crackTextRef.current.style.opacity = opacity.toFixed(3);
+        crackTextRef.current.setAttribute(
+          'transform',
+          `translate(77, ${f1(10.5 + dy)}) scale(${sc.toFixed(3)})`
+        );
+      } else {
+        crackTextRef.current.style.opacity = '0';
+      }
+    }
+
+    // 6. Whipped target card: true damped harmonic spring recoil (zero sudden snap)
+    if (targetCardRef.current) {
+      if (dtHit > 0 && dtHit < 0.4) {
+        const env = Math.exp(-10.5 * dtHit);
+        const wave = Math.sin(dtHit * 34);
+        const impulse = env * wave;
+        const tx = impulse * 7.2;
+        const sx = 1 - impulse * 0.055;
+        const sy = 1 + impulse * 0.085;
+        const skew = -impulse * 5.2;
+        const rot = impulse * 0.95;
+        targetCardRef.current.style.transform = `translate3d(${tx.toFixed(2)}px, 0, 0) scaleX(${sx.toFixed(4)}) scaleY(${sy.toFixed(4)}) skewX(${skew.toFixed(2)}deg) rotate(${rot.toFixed(2)}deg)`;
+      } else {
+        targetCardRef.current.style.transform = 'translate3d(0, 0, 0)';
+      }
+    }
+
+    // 7. GPU-composited hit rim + left flash + speed surge wave + face wince + sweat drop
+    const flashOpacity =
+      dtHit >= 0 && dtHit <= 0.22
+        ? dtHit < 0.035
+          ? dtHit / 0.035
+          : 1 - (dtHit - 0.035) / 0.185
+        : 0;
+    if (hitRingRef.current) {
+      hitRingRef.current.style.opacity = flashOpacity.toFixed(3);
+    }
+    if (hitFlashRef.current) {
+      hitFlashRef.current.style.opacity = flashOpacity.toFixed(3);
+    }
+
+    if (surgeWaveRef.current) {
+      if (dtHit >= 0 && dtHit <= 0.34) {
+        const p = dtHit / 0.34;
+        const op = p < 0.15 ? p / 0.15 : 1 - (p - 0.15) / 0.85;
+        const pct = -100 + p * 220;
+        surgeWaveRef.current.style.opacity = op.toFixed(3);
+        surgeWaveRef.current.style.transform = `translate3d(${pct.toFixed(1)}%, 0, 0)`;
+      } else {
+        surgeWaveRef.current.style.opacity = '0';
+      }
+    }
+
+    const winceStrength =
+      dtHit >= 0 && dtHit <= 0.27
+        ? dtHit < 0.03
+          ? dtHit / 0.03
+          : dtHit < 0.2
+            ? 1
+            : 1 - (dtHit - 0.2) / 0.07
+        : 0;
+    if (faceCalmRef.current) {
+      faceCalmRef.current.style.opacity = (1 - winceStrength).toFixed(3);
+    }
+    if (faceWinceRef.current) {
+      faceWinceRef.current.style.opacity = winceStrength.toFixed(3);
+      const ws = 0.88 + winceStrength * 0.22;
+      faceWinceRef.current.style.transform = `scale(${ws.toFixed(3)})`;
+    }
+
+    if (sweatRef.current) {
+      if (dtHit >= 0 && dtHit <= 0.33) {
+        const p = dtHit / 0.33;
+        const op = p < 0.18 ? p / 0.18 : 1 - (p - 0.18) / 0.82;
+        const sx = -2 + p * 7.5;
+        const sy = 2 - p * 9.5 + p * p * 3.5;
+        const sc = 0.55 + Math.sin(p * Math.PI) * 0.55;
+        sweatRef.current.style.opacity = op.toFixed(3);
+        sweatRef.current.style.transform = `translate3d(${sx.toFixed(2)}px, ${sy.toFixed(2)}px, 0) scale(${sc.toFixed(3)})`;
+      } else {
+        sweatRef.current.style.opacity = '0';
+      }
+    }
+
+    if (progressBarRef.current) {
+      const progressU = isResting ? 0 : u;
+      const surge = dtHit > 0 && dtHit < 0.35 ? Math.sin((dtHit / 0.35) * Math.PI) : 0;
+      const pct = -100 + progressU * 300 + surge * 38;
+      const scx = 0.78 + surge * 0.52;
+      progressBarRef.current.style.transform = `translate3d(${pct.toFixed(1)}%, 0, 0) scaleX(${scx.toFixed(3)})`;
+    }
+  };
+
+  // Single continuous rAF loop (zero React re-renders per frame; live parameter updates never hitch)
+  useEffect(() => {
+    if (!visible || isTerminal) return;
+
+    if (reducedMotion) {
+      // Freeze seamlessly at current pose (or clean ready pose on first static mount)
+      const c = clockRef.current;
+      renderFrame(c.phase, c.idleTimeMs, c.inRest, paramsRef.current.isContinuous);
+      return;
+    }
+
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const tick = (now: number) => {
+      const rawDt = now - lastTs;
+      lastTs = now;
+      // Clamp dt so tab-switching never causes a giant teleport jump
+      const dt = Math.min(Math.max(rawDt, 0), 48);
+
+      const {
+        cycleMs: liveCycleMs,
+        frequency: liveFreq,
+        sound: liveSound,
+        isContinuous: liveContinuous,
+        smartPaused: liveSmartPaused,
+      } = paramsRef.current;
+      const c = clockRef.current;
+      c.idleTimeMs += dt;
+
+      if (liveSmartPaused) {
+        // Politely rest in Ready pose with gentle breathing (e.g. waiting for user approval)
+        if (!c.inRest && c.phase > 0.02 && c.phase < 0.98) {
+          c.phase += dt / liveCycleMs;
+          if (c.phase >= 1) {
+            c.phase = 0;
+            c.inRest = true;
+            c.restElapsedMs = 0;
+            c.soundFiredThisStrike = false;
+          }
+        } else {
+          c.inRest = true;
+          c.phase = 0;
+          c.restElapsedMs = 0;
+          c.soundFiredThisStrike = false;
+        }
+        renderFrame(c.phase, c.idleTimeMs, c.inRest, false);
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+
+      if (c.inRest) {
+        if (liveContinuous) {
+          c.inRest = false;
+          c.phase = 0;
+          c.soundFiredThisStrike = false;
+        } else {
+          c.restElapsedMs += dt;
+          if (c.restElapsedMs >= c.restDurationMs) {
+            c.inRest = false;
+            c.phase = 0;
+            c.restElapsedMs = 0;
+            c.soundFiredThisStrike = false;
+          }
+        }
+      } else {
+        const prevPhase = c.phase;
+        c.phase += dt / liveCycleMs;
+
+        // Fire Web Audio SFX on the exact frame the whip tip cracks the target
+        if (!c.soundFiredThisStrike && prevPhase < 0.53 && c.phase >= 0.53) {
+          c.soundFiredThisStrike = true;
+          if (liveSound !== 'none') {
+            playWhipImpactSound(liveSound);
+          }
+        }
+
+        if (c.phase >= 1) {
+          if (liveContinuous) {
+            c.phase = c.phase % 1;
+            c.soundFiredThisStrike = false;
+          } else {
+            c.phase = 0;
+            c.inRest = true;
+            c.restElapsedMs = 0;
+            c.soundFiredThisStrike = false;
+            if (liveFreq === 'chill') {
+              c.restDurationMs = 1900;
+            } else if (liveFreq === 'steady') {
+              c.restDurationMs = 720;
+            } else if (liveFreq === 'burst') {
+              c.burstStep = (c.burstStep + 1) % 2;
+              c.restDurationMs = c.burstStep === 1 ? 80 : 1250;
+            } else {
+              c.restDurationMs = 720;
+            }
+          }
+        }
+      }
+
+      renderFrame(c.phase, c.idleTimeMs, c.inRest, liveContinuous);
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    renderFrame(
+      clockRef.current.phase,
+      clockRef.current.idleTimeMs,
+      clockRef.current.inRest,
+      paramsRef.current.isContinuous
+    );
+    rafId = window.requestAnimationFrame(tick);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [visible, reducedMotion, isTerminal]);
+
+  const handleTurboBoost = () => {
+    if (reducedMotion) return;
+    setTurbo(true);
+    setCrackCount((c) => c + 1);
+    if (turboTimerRef.current !== null) {
+      window.clearTimeout(turboTimerRef.current);
+    }
+    turboTimerRef.current = window.setTimeout(() => {
+      setTurbo(false);
+      turboTimerRef.current = null;
+    }, 2400);
+  };
+
+  const shortModel = formatShortModel(modelLabel);
+  const displayPhaseLabel = turbo
+    ? 'Overdrive!'
+    : smartProfile.smartActive
+      ? smartProfile.statusLabel
+      : phaseLabel;
+  const displayCallout = turbo
+    ? 'TURBO!'
+    : smartProfile.smartActive
+      ? smartProfile.callout
+      : crackCount > 0
+        ? 'FASTER!'
+        : 'CRACK!';
+  const cycleStyle = {
+    '--whip-cycle': `${cycleMs}ms`,
+    '--whip-iterations': isContinuous ? 'infinite' : '1',
+  } as React.CSSProperties;
+
+  return (
+    <AnimatePresence initial={false}>
+      {visible && (
+        <motion.div
+          key="stickman-whip-stage"
+          data-stickman-whip="active"
+          data-stickman-turbo={turbo ? 'true' : 'false'}
+          data-whip-speed={speed.toFixed(1)}
+          data-whip-frequency={frequency}
+          data-whip-sound={sound}
+          data-whip-smart={smartProfile.smartActive ? 'true' : 'false'}
+          data-whip-context={smartProfile.activeContext || 'manual'}
+          data-whip-paused={smartPaused ? 'true' : 'false'}
+          initial={compact ? { opacity: 0 } : { opacity: 0, height: 0, y: 4 }}
+          animate={compact ? { opacity: 1 } : { opacity: 1, height: 'auto', y: 0 }}
+          exit={compact ? { opacity: 0 } : { opacity: 0, height: 0, y: 4 }}
+          transition={{ duration: reducedMotion ? 0.01 : 0.16, ease: [0.16, 1, 0.3, 1] }}
+          className={compact ? 'overflow-hidden' : 'overflow-visible mb-1'}
+          style={{ ...cycleStyle, contain: 'layout style' }}
+        >
+          <div className="flex items-end gap-1.5 pl-1 pr-2 py-0.5 select-none">
+            {/* Animated Stickman Character Cracking a Continuous Physics Whip */}
+            <button
+              type="button"
+              onClick={handleTurboBoost}
+              aria-label="Boost stickman whip speed"
+              title={
+                turbo
+                  ? 'TURBO WHIPPING! Click again to keep boosting'
+                  : 'Click stickman for TURBO whip overdrive!'
+              }
+              className="group relative shrink-0 -mb-0.5 flex items-end cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent)] rounded"
+            >
+              {isTerminal ? (
+                <div
+                  data-stickman-ascii="true"
+                  className={`font-mono text-[10.5px] leading-none text-[var(--accent)] whitespace-pre px-1 py-1 ${
+                    !reducedMotion ? 'stickman-ascii-lunge' : ''
+                  }`}
+                >
+                  {turbo ? ' o/===*!' : ' o/~~>*'}
+                </div>
+              ) : (
+                <svg
+                  width={compact ? 64 : 78}
+                  height={compact ? 32 : 38}
+                  viewBox="0 0 88 44"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  aria-hidden="true"
+                  className="overflow-visible text-[var(--text-primary)]"
+                >
+                  {/* Ground shadow under stickman's feet */}
+                  <ellipse
+                    ref={shadowRef}
+                    cx="24.5"
+                    cy="41.5"
+                    rx="11"
+                    ry="2"
+                    fill="currentColor"
+                    opacity="0.14"
+                  />
+
+                  {/* Back planted leg */}
+                  <path
+                    ref={backLegRef}
+                    d="M23.4 30L18.2 35.4L14.5 40"
+                    stroke="currentColor"
+                    strokeWidth="2.3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+
+                  {/* Front lunging leg */}
+                  <path
+                    ref={frontLegRef}
+                    d="M24.6 30L29.4 35.1L31.8 40"
+                    stroke="currentColor"
+                    strokeWidth="2.3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+
+                  {/* Torso */}
+                  <path
+                    ref={torsoRef}
+                    d="M24 30L24.5 18.5"
+                    stroke="currentColor"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                  />
+
+                  {/* Balance off-hand */}
+                  <path
+                    ref={offArmRef}
+                    d="M24.5 19.7L19.1 23.7L15.5 21.9"
+                    stroke="currentColor"
+                    strokeWidth="2.1"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+
+                  {/* Head + Determined Headband + Fluttering Tails */}
+                  <g ref={headGroupRef} transform="translate(24.7, 12.8)">
+                    <circle
+                      cx="0"
+                      cy="0"
+                      r="5.1"
+                      fill="var(--bg-canvas)"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                    />
+                    <path
+                      d="M-4.7 -1.6C-2.4 -2.3 2.4 -2.3 4.7 -1.6"
+                      stroke="var(--accent)"
+                      strokeWidth="2.1"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      ref={bandanaTailsRef}
+                      d="M-4.8 -1.6L-11 -4.2M-4.9 -0.8L-10.8 0.2"
+                      stroke="var(--accent)"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                    />
+                    {/* Focused eye facing right toward the target */}
+                    <circle cx="2.2" cy="0.3" r="0.95" fill="currentColor" />
+                    <path
+                      d="M0.8 -1.1L3.4 -0.5"
+                      stroke="currentColor"
+                      strokeWidth="1"
+                      strokeLinecap="round"
+                    />
+                  </g>
+
+                  {/* Whipping Arm (2-bone kinematics) */}
+                  <path
+                    ref={whipArmRef}
+                    d="M24.5 19.3L30.8 16.9L37.2 18.2"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+
+                  {/* Whip Handle Grip */}
+                  <path
+                    ref={whipHandleRef}
+                    d="M37.2 18.2L41 18.4"
+                    stroke="var(--accent)"
+                    strokeWidth="2.6"
+                    strokeLinecap="round"
+                  />
+
+                  {/* Single Continuous Living Whip Rope (always attached to handle tip!) */}
+                  <path
+                    ref={whipRopeRef}
+                    d="M41 18.4C46 25 43 32 52 34"
+                    stroke="var(--accent)"
+                    strokeWidth="2.05"
+                    strokeLinecap="round"
+                    fill="none"
+                  />
+
+                  {/* Impact Starburst at Whip Contact Point */}
+                  <g
+                    ref={impactSparkRef}
+                    style={{ opacity: 0 }}
+                    transform="translate(84.5, 21.5) scale(0.25)"
+                  >
+                    <path
+                      d="M0 -6L1.1 -2L5.1 -1.7L1.9 0.7L3.3 4.7L-0.1 2.3L-3.3 4.7L-2.1 0.7L-5.3 -1.7L-1.3 -2L0 -6Z"
+                      fill="#FBBF24"
+                      stroke="var(--accent)"
+                      strokeWidth="0.9"
+                    />
+                    <line x1="-7.5" y1="-7.5" x2="-4.5" y2="-4.5" stroke="var(--accent)" strokeWidth="1.5" strokeLinecap="round" />
+                    <line x1="2.5" y1="-10" x2="1.5" y2="-6.5" stroke="#FBBF24" strokeWidth="1.5" strokeLinecap="round" />
+                    <line x1="6.5" y1="-5.5" x2="4" y2="-3.3" stroke="var(--accent)" strokeWidth="1.4" strokeLinecap="round" />
+                  </g>
+
+                  {/* Tiny Comic Onomatopoeia Pop ("CRACK!" / "TURBO!") */}
+                  <text
+                    ref={crackTextRef}
+                    x="0"
+                    y="0"
+                    textAnchor="middle"
+                    fill="var(--accent)"
+                    fontSize="7.2"
+                    fontWeight="800"
+                    fontFamily="var(--font-mono, ui-monospace, monospace)"
+                    letterSpacing="0.04em"
+                    style={{ opacity: 0 }}
+                    transform="translate(77, 10.5)"
+                  >
+                    {displayCallout}
+                  </text>
+                </svg>
+              )}
+            </button>
+
+            {/* THE WHIPPED TARGET ELEMENT: Live AI Engine Bar that recoils with damped-spring physics! */}
+            <div
+              ref={targetCardRef}
+              data-stickman-target="true"
+              className="stickman-whip-target relative flex-1 min-w-0 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-surface)]/95 shadow-xs overflow-hidden"
+            >
+              {/* GPU-composited accent border rim highlight on exact whip impact */}
+              <span
+                ref={hitRingRef}
+                aria-hidden="true"
+                style={{ opacity: 0 }}
+                className="pointer-events-none absolute inset-0 rounded-[var(--radius-sm)] ring-1 ring-inset ring-[var(--accent)]"
+              />
+
+              {/* Left-edge hot impact flash rim right where the whip tip lands */}
+              <span
+                ref={hitFlashRef}
+                aria-hidden="true"
+                style={{ opacity: 0 }}
+                className="pointer-events-none absolute left-0 top-0 bottom-0 w-1.5 rounded-l-[var(--radius-sm)] bg-gradient-to-r from-[var(--accent)] via-amber-400/80 to-transparent"
+              />
+
+              {/* Turbo speed-surge wave shooting across the bar upon each whip crack */}
+              <span
+                ref={surgeWaveRef}
+                aria-hidden="true"
+                style={{ opacity: 0 }}
+                className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-[var(--accent)]/20 to-transparent"
+              />
+
+              {/* Mini sweating AI worker badge + live status */}
+              <div className="relative z-10 flex items-center gap-2 min-w-0">
+                {/* Tiny worker face that winces (><) on exact impact */}
+                <span
+                  aria-hidden="true"
+                  className="relative shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] font-mono text-[9.5px] font-bold text-[var(--text-primary)]"
+                >
+                  <span ref={faceCalmRef}>••</span>
+                  <span
+                    ref={faceWinceRef}
+                    style={{ opacity: 0 }}
+                    className="absolute inset-0 inline-flex items-center justify-center text-[var(--accent)]"
+                  >
+                    &gt;&lt;
+                  </span>
+                </span>
+
+                <div className="min-w-0 flex items-center gap-1.5 text-[11px]">
+                  <span className="font-mono font-semibold text-[var(--text-primary)] truncate">
+                    {shortModel}
+                  </span>
+                  {!compact && (
+                    <>
+                      <span className="text-[var(--text-muted)]" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className="text-[var(--text-secondary)] truncate">
+                        {displayPhaseLabel}
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Right side: live turbo progress bar + flying sweat drop + quick off button */}
+              <div className="relative z-10 flex items-center gap-2 shrink-0">
+                {!compact && (
+                  <div className="relative w-20 h-1.5 rounded-full bg-[var(--border-subtle)]/70 overflow-hidden">
+                    <div
+                      ref={progressBarRef}
+                      className="h-full w-1/2 rounded-full bg-[var(--accent)] will-change-transform"
+                    />
+                  </div>
+                )}
+
+                {/* Flying sweat droplet popping off on whip hit */}
+                {!reducedMotion && (
+                  <svg
+                    ref={sweatRef}
+                    width="12"
+                    height="12"
+                    viewBox="0 0 12 12"
+                    fill="none"
+                    aria-hidden="true"
+                    style={{ opacity: 0 }}
+                    className="shrink-0 will-change-transform"
+                  >
+                    <path
+                      d="M6 1.5C6 1.5 9.2 5.4 9.2 7.5C9.2 9.3 7.8 10.6 6 10.6C4.2 10.6 2.8 9.3 2.8 7.5C2.8 5.4 6 1.5 6 1.5Z"
+                      fill="#38BDF8"
+                      fillOpacity="0.85"
+                    />
+                  </svg>
+                )}
+
+                {onDisable && (
+                  <button
+                    type="button"
+                    onClick={onDisable}
+                    aria-label="Turn off stickman whip animation"
+                    title="Hide stickman whip (toggle back on anytime in the top utility bar)"
+                    className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+};

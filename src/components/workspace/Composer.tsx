@@ -68,6 +68,8 @@ import {
 import { BusySendMode } from '../../lib/workspace/workspaceStore';
 import { PaneWidthTier } from '../../hooks/ui/useContainerWidth';
 import { AnchoredPopover } from '../ui/AnchoredPopover';
+import { DEFAULT_WHIP_SETTINGS, StickmanWhipSettings, WhipContextMode } from '../../types/theme';
+import { StickmanWhipStage } from './StickmanWhipStage';
 
 const COMPOSER_MODE_KEY = 'eay_composer_bar_mode';
 
@@ -105,6 +107,12 @@ interface ComposerProps {
   gatewayUrl?: string;
   gatewayConfig?: GatewayConfig;
   workspaceFiles?: ProjectWorkspaceFilesController;
+  stickmanWhipOn?: boolean;
+  stickmanWhipSettings?: StickmanWhipSettings;
+  stickmanContextMode?: WhipContextMode;
+  stickmanPhaseLabel?: string;
+  reducedMotion?: boolean;
+  onDisableStickmanWhip?: () => void;
 }
 
 /** Prompt box with model picker, context menu (skills, MCP, team, guardrails), attachments and send/stop. */
@@ -134,6 +142,12 @@ export const Composer: React.FC<ComposerProps> = ({
   gatewayUrl,
   gatewayConfig,
   workspaceFiles,
+  stickmanWhipOn = false,
+  stickmanWhipSettings = DEFAULT_WHIP_SETTINGS,
+  stickmanContextMode,
+  stickmanPhaseLabel,
+  reducedMotion = false,
+  onDisableStickmanWhip,
 }) => {
   const { data: models = [] } = useModels();
   const { data: combos = {} } = useCombos();
@@ -590,7 +604,59 @@ export const Composer: React.FC<ComposerProps> = ({
           }}
         />
 
-        <div className="relative rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] focus-within:border-[var(--accent)]/50 transition-colors">
+        <StickmanWhipStage
+          isStreaming={isStreaming}
+          enabled={stickmanWhipOn}
+          whipSettings={stickmanWhipSettings}
+          contextMode={stickmanContextMode}
+          queuedCount={queuedCount}
+          modelLabel={session.model}
+          phaseLabel={stickmanPhaseLabel}
+          isTerminal={isTerminal}
+          compact={isCompactPane}
+          reducedMotion={reducedMotion}
+          onDisable={onDisableStickmanWhip}
+        />
+
+        <div
+          data-composer-whip-impact={
+            isStreaming &&
+            stickmanWhipOn &&
+            !(
+              stickmanWhipSettings.smartMode !== false &&
+              stickmanContextMode === 'waiting_approval'
+            )
+              ? 'active'
+              : 'off'
+          }
+          style={
+            isStreaming &&
+            stickmanWhipOn &&
+            !reducedMotion &&
+            !(
+              stickmanWhipSettings.smartMode !== false &&
+              stickmanContextMode === 'waiting_approval'
+            )
+              ? ({
+                  '--whip-cycle': `${Math.max(
+                    320,
+                    Math.round(1150 / Math.max(0.5, Math.min(2, stickmanWhipSettings.speed || 1)))
+                  )}ms`,
+                } as React.CSSProperties)
+              : undefined
+          }
+          className={`relative rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] focus-within:border-[var(--accent)]/50 transition-colors ${
+            isStreaming &&
+            stickmanWhipOn &&
+            !reducedMotion &&
+            !(
+              stickmanWhipSettings.smartMode !== false &&
+              stickmanContextMode === 'waiting_approval'
+            )
+              ? 'stickman-composer-hit'
+              : ''
+          }`}
+        >
           {showMentionPopover && (
             <MentionPopover
               items={mentionItems}
