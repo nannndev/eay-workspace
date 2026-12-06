@@ -38,6 +38,8 @@ export interface StickmanWhipStageProps {
   compact?: boolean;
   /** Respect reduced motion preference (also used by preview Pause) */
   reducedMotion?: boolean;
+  /** Whether to render the inline AI Engine status bar next to the stickman (true for settings preview) */
+  showTargetBar?: boolean;
   /** Quick one-click disable callback */
   onDisable?: () => void;
 }
@@ -216,6 +218,7 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
   isTerminal = false,
   compact = false,
   reducedMotion = false,
+  showTargetBar = true,
   onDisable,
 }) => {
   const [turbo, setTurbo] = useState(false);
@@ -342,6 +345,16 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
     }
   }, [visible]);
 
+  const getWhipScope = (): HTMLElement | null => {
+    const composerRoot = stageRootRef.current?.closest(
+      '[data-whip-composer-root]'
+    ) as HTMLElement | null;
+    if (composerRoot) {
+      return composerRoot.querySelector<HTMLElement>('[data-whip-scope="composer"]');
+    }
+    return (stageRootRef.current?.closest('[data-chat-pane]') as HTMLElement | null) ?? null;
+  };
+
   // Enable roaming portal only in real browser viewports (never in compact, terminal, reducedMotion, or jsdom)
   useEffect(() => {
     if (!visible || compact || isTerminal || reducedMotion) {
@@ -349,28 +362,34 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
       roamRef.current.enabled = false;
       return;
     }
-    const anchor = targetCardRef.current;
-    if (!anchor) return;
-    const rect = anchor.getBoundingClientRect();
-    if (rect.width < 16 || rect.height < 12) {
-      // jsdom or unmounted layout: stay docked inline
+    const scope = getWhipScope();
+    const bounds = scope?.getBoundingClientRect() ?? null;
+    const initialTarget =
+      showTargetBar && targetCardRef.current
+        ? targetCardRef.current
+        : pickNextWhipTarget(null, scope);
+    if (!initialTarget) {
       setIsRoaming(false);
       roamRef.current.enabled = false;
       return;
     }
-    const startPt = computeWhipStandPoint(anchor);
+    const startPt = computeWhipStandPoint(initialTarget, bounds);
     if (startPt) {
       roamRef.current.x = startPt.x;
       roamRef.current.y = startPt.y;
       roamRef.current.facing = startPt.facing;
-      roamRef.current.targetEl = anchor;
+      roamRef.current.targetEl = initialTarget;
       roamRef.current.walking = false;
-      roamRef.current.strikesLeft = 2;
+      roamRef.current.strikesLeft = 2 + Math.floor(Math.random() * 2);
       roamRef.current.initialized = true;
       roamRef.current.enabled = true;
       setIsRoaming(true);
+    } else {
+      // jsdom or unmounted layout: stay docked inline
+      setIsRoaming(false);
+      roamRef.current.enabled = false;
     }
-  }, [visible, compact, isTerminal, reducedMotion]);
+  }, [visible, compact, isTerminal, reducedMotion, showTargetBar]);
 
   useEffect(() => {
     return () => {
@@ -786,11 +805,13 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
       };
 
       if (r.enabled && r.initialized) {
-        const scope = stageRootRef.current?.closest('[data-chat-pane]') as HTMLElement | null;
-        let stand = r.targetEl ? computeWhipStandPoint(r.targetEl) : null;
+        const scope = getWhipScope();
+        const bounds = scope?.getBoundingClientRect() ?? null;
+        let stand = r.targetEl ? computeWhipStandPoint(r.targetEl, bounds) : null;
         if (!stand) {
-          r.targetEl = pickNextWhipTarget(r.targetEl, scope) ?? targetCardRef.current;
-          stand = r.targetEl ? computeWhipStandPoint(r.targetEl) : null;
+          r.targetEl =
+            pickNextWhipTarget(r.targetEl, scope) ?? (showTargetBar ? targetCardRef.current : null);
+          stand = r.targetEl ? computeWhipStandPoint(r.targetEl, bounds) : null;
           r.walking = Boolean(stand);
         }
 
@@ -885,7 +906,7 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
           if (r.enabled && r.initialized) {
             r.strikesLeft -= 1;
             if (r.strikesLeft <= 0) {
-              const scope = stageRootRef.current?.closest('[data-chat-pane]') as HTMLElement | null;
+              const scope = getWhipScope();
               const nextTarget = pickNextWhipTarget(r.targetEl, scope);
               r.strikesLeft = liveTurbo ? 3 : 2 + Math.floor(Math.random() * 2);
               if (nextTarget && nextTarget !== r.targetEl) {
@@ -1171,12 +1192,28 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
           animate={compact ? { opacity: 1 } : { opacity: 1, height: 'auto', y: 0 }}
           exit={compact ? { opacity: 0 } : { opacity: 0, height: 0, y: 4 }}
           transition={{ duration: reducedMotion ? 0.01 : 0.16, ease: [0.16, 1, 0.3, 1] }}
-          className={compact ? 'overflow-hidden' : 'overflow-visible mb-1'}
+          className={
+            !showTargetBar && isRoaming
+              ? 'h-0 overflow-visible'
+              : compact
+                ? 'overflow-hidden'
+                : 'overflow-visible mb-1'
+          }
           style={{ ...cycleStyle, contain: 'layout style' }}
         >
-          <div className="flex items-end gap-1.5 pl-1 pr-2 py-0.5 select-none">
-            {/* Inline stickman when docked (compact/terminal/reducedMotion/jsdom); when roaming, portal floats across viewport */}
-            {!isRoaming ? stickmanButton : <div className="w-[78px] h-[38px] shrink-0" aria-hidden="true" />}
+          <div
+            className={
+              !showTargetBar && isRoaming
+                ? 'select-none'
+                : 'flex items-end gap-1.5 pl-1 pr-2 py-0.5 select-none'
+            }
+          >
+            {/* Inline stickman when docked (compact/terminal/reducedMotion/jsdom); when roaming, portal floats inside composer toolbar */}
+            {!isRoaming ? (
+              stickmanButton
+            ) : showTargetBar ? (
+              <div className="w-[78px] h-[38px] shrink-0" aria-hidden="true" />
+            ) : null}
 
             {isRoaming &&
               typeof document !== 'undefined' &&
@@ -1196,13 +1233,14 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
                 document.body
               )}
 
-            {/* THE WHIPPED TARGET ELEMENT: Live AI Engine Bar that recoils with damped-spring physics! */}
-            <div
-              ref={targetCardRef}
-              data-stickman-target="true"
-              data-whip-target="engine-bar"
-              className="stickman-whip-target relative flex-1 min-w-0 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-surface)]/95 shadow-xs overflow-hidden"
-            >
+            {/* THE WHIPPED TARGET ELEMENT: Live AI Engine Bar (shown in settings preview; hidden in composer) */}
+            {showTargetBar && (
+              <div
+                ref={targetCardRef}
+                data-stickman-target="true"
+                data-whip-target="engine-bar"
+                className="stickman-whip-target relative flex-1 min-w-0 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-surface)]/95 shadow-xs overflow-hidden"
+              >
               {/* GPU-composited accent border rim highlight on exact whip impact */}
               <span
                 ref={hitRingRef}
@@ -1304,7 +1342,8 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
                   </button>
                 )}
               </div>
-            </div>
+              </div>
+            )}
           </div>
         </motion.div>
       )}

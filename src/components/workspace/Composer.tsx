@@ -569,6 +569,7 @@ export const Composer: React.FC<ComposerProps> = ({
   return (
     <div
       data-composer-tier={paneTier}
+      data-whip-composer-root="true"
       className={`${
         isCompactPane ? 'px-2.5 pb-2.5 pt-1.5' : isMediumPane ? 'px-3.5 pb-3 pt-2' : 'px-5 pb-4 pt-2'
       } bg-[var(--bg-canvas)]/90 backdrop-blur-[2px] workspace-composer-wrap`}
@@ -615,47 +616,12 @@ export const Composer: React.FC<ComposerProps> = ({
           isTerminal={isTerminal}
           compact={isCompactPane}
           reducedMotion={reducedMotion}
+          showTargetBar={false}
           onDisable={onDisableStickmanWhip}
         />
 
         <div
-          data-composer-whip-impact={
-            isStreaming &&
-            stickmanWhipOn &&
-            !(
-              stickmanWhipSettings.smartMode !== false &&
-              stickmanContextMode === 'waiting_approval'
-            )
-              ? 'active'
-              : 'off'
-          }
-          style={
-            isStreaming &&
-            stickmanWhipOn &&
-            !reducedMotion &&
-            !(
-              stickmanWhipSettings.smartMode !== false &&
-              stickmanContextMode === 'waiting_approval'
-            )
-              ? ({
-                  '--whip-cycle': `${Math.max(
-                    320,
-                    Math.round(1150 / Math.max(0.5, Math.min(2, stickmanWhipSettings.speed || 1)))
-                  )}ms`,
-                } as React.CSSProperties)
-              : undefined
-          }
-          className={`relative rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] focus-within:border-[var(--accent)]/50 transition-colors ${
-            isStreaming &&
-            stickmanWhipOn &&
-            !reducedMotion &&
-            !(
-              stickmanWhipSettings.smartMode !== false &&
-              stickmanContextMode === 'waiting_approval'
-            )
-              ? 'stickman-composer-hit'
-              : ''
-          }`}
+          className="relative rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] focus-within:border-[var(--accent)]/50 transition-colors"
         >
           {showMentionPopover && (
             <MentionPopover
@@ -841,6 +807,7 @@ export const Composer: React.FC<ComposerProps> = ({
 
             return (
               <div
+                data-whip-scope="composer"
                 className={`flex items-center justify-between ${
                   isCompactPane ? 'gap-1.5 px-2 py-1.5' : 'gap-2 px-3 py-2'
                 } border-t border-[var(--border-subtle)]/70`}
@@ -851,7 +818,10 @@ export const Composer: React.FC<ComposerProps> = ({
                   } min-w-0 flex-1`}
                 >
                   {/* Model / Agent Selector */}
-                  <div className={isCompactPane ? 'min-w-0 max-w-[116px]' : 'shrink-0'}>
+                  <div
+                    data-whip-target="model-picker"
+                    className={isCompactPane ? 'min-w-0 max-w-[116px]' : 'shrink-0'}
+                  >
                     <ComposerModelPicker
                       currentModel={session.model}
                       isOpen={modelPickerOpen}
@@ -882,6 +852,7 @@ export const Composer: React.FC<ComposerProps> = ({
                       <button
                         ref={compactOptionsBtnRef}
                         type="button"
+                        data-whip-target="compact-options"
                         onClick={() => {
                           setModelPickerOpen(false);
                           setContextMenuOpen(false);
@@ -1333,6 +1304,7 @@ export const Composer: React.FC<ComposerProps> = ({
                   {isStreaming && onToggleBusySendMode && (
                     <button
                       type="button"
+                      data-whip-target="queue-btn"
                       onClick={onToggleBusySendMode}
                       title={
                         busySendMode === 'queue'

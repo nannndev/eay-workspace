@@ -27,6 +27,7 @@ interface ProviderAuthModalsProps {
   onOAuthCallbackUrlChange: (val: string) => void;
   onCompleteOAuthCallback: (e: React.FormEvent) => void;
   onPollDeviceNow?: () => void;
+  onSubmitGoogleOAuthClient?: (clientId: string, clientSecret: string) => void;
 }
 
 export const ProviderAuthModals: React.FC<ProviderAuthModalsProps> = ({
@@ -44,8 +45,11 @@ export const ProviderAuthModals: React.FC<ProviderAuthModalsProps> = ({
   onOAuthCallbackUrlChange,
   onCompleteOAuthCallback,
   onPollDeviceNow,
+  onSubmitGoogleOAuthClient,
 }) => {
   const [copiedField, setCopiedField] = useState<'code' | 'url' | null>(null);
+  const [googleClientId, setGoogleClientId] = useState('');
+  const [googleClientSecret, setGoogleClientSecret] = useState('');
   const copyText = (field: 'code' | 'url', text: string) => {
     navigator.clipboard.writeText(text);
     setCopiedField(field);
@@ -294,6 +298,46 @@ export const ProviderAuthModals: React.FC<ProviderAuthModalsProps> = ({
               {oauthModal.error && (
                 <div className="text-red-400 font-mono">{oauthModal.error}</div>
               )}
+
+              {oauthModal.provider.needsGoogleOAuthClient &&
+                !oauthModal.session &&
+                !oauthModal.loading &&
+                onSubmitGoogleOAuthClient && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!googleClientId.trim()) return;
+                      onSubmitGoogleOAuthClient(googleClientId.trim(), googleClientSecret.trim());
+                    }}
+                    className="pt-3 border-t border-[var(--border-subtle)] space-y-2.5"
+                  >
+                    <div className="text-[11px] text-[var(--text-secondary)]">
+                      Enter a Google Cloud OAuth Client (Desktop app type) to continue. Redirect URI:{' '}
+                      <code className="font-mono text-[var(--text-primary)]">http://localhost:54545/callback</code>
+                    </div>
+                    <input
+                      type="text"
+                      value={googleClientId}
+                      onChange={(e) => setGoogleClientId(e.target.value)}
+                      placeholder="Google OAuth Client ID (*.apps.googleusercontent.com)"
+                      className="w-full px-3 py-2 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
+                    />
+                    <input
+                      type="password"
+                      value={googleClientSecret}
+                      onChange={(e) => setGoogleClientSecret(e.target.value)}
+                      placeholder="Google OAuth Client Secret (optional)"
+                      className="w-full px-3 py-2 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!googleClientId.trim()}
+                      className="w-full py-2 text-xs font-semibold rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] disabled:opacity-40 cursor-pointer"
+                    >
+                      Save &amp; Continue Sign-In
+                    </button>
+                  </form>
+                )}
             </div>
           </div>
         </div>

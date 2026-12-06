@@ -356,7 +356,6 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
 
   return (
     <div
-      data-whip-target={isStreaming ? 'live-activity' : undefined}
       className={`rounded-[var(--radius-sm)] border overflow-hidden transition-colors ${
         hasPendingApproval
           ? 'border-amber-500/45 bg-amber-500/5'

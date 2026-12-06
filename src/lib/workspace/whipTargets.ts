@@ -34,54 +34,75 @@ function isElementVisibleInViewport(el: HTMLElement): boolean {
 
 /**
  * Returns all currently visible `[data-whip-target]` elements, optionally scoped to a
- * container (e.g. the active chat pane) with fallback to the whole document.
+ * container (e.g. the composer toolbar). When a scope is provided, discovery stays strictly
+ * inside that scope.
  */
 export function findVisibleWhipTargets(scope?: HTMLElement | null): HTMLElement[] {
   const root: ParentNode = scope ?? document;
   const nodes = Array.from(root.querySelectorAll<HTMLElement>('[data-whip-target]'));
-  const visible = nodes.filter(isElementVisibleInViewport);
-  if (visible.length > 0 || !scope) return visible;
-  return Array.from(document.querySelectorAll<HTMLElement>('[data-whip-target]')).filter(
-    isElementVisibleInViewport
-  );
+  return nodes.filter(isElementVisibleInViewport);
 }
 
 /**
  * Computes where the stickman should stand so its whip tip (`x ≈ 72px` when facing right,
- * `x ≈ 6px` when flipped left) lands right on the target element's edge.
+ * `x ≈ 6px` when flipped left) lands right on the target element's edge, staying inside
+ * `bounds` (e.g. the composer toolbar) when provided and never jumping above into the
+ * message text box.
  */
-export function computeWhipStandPoint(el: HTMLElement): WhipStandPoint | null {
+export function computeWhipStandPoint(
+  el: HTMLElement,
+  bounds?: DOMRect | null
+): WhipStandPoint | null {
   if (!isElementVisibleInViewport(el)) return null;
   const rect = el.getBoundingClientRect();
   const vw = window.innerWidth;
   const vh = window.innerHeight;
 
+  const minX = bounds ? Math.max(VIEWPORT_PAD, bounds.left + 2) : VIEWPORT_PAD;
+  const maxX = bounds
+    ? Math.min(vw - STICKMAN_W - VIEWPORT_PAD, bounds.right - STICKMAN_W - 2)
+    : vw - STICKMAN_W - VIEWPORT_PAD;
+
   const targetMidY = rect.top + rect.height / 2;
   // Stickman whip contact sits at ~52% height of the 38px SVG
   const rawY = targetMidY - STICKMAN_H * 0.54;
-  const y = Math.min(Math.max(rawY, VIEWPORT_PAD), vh - STICKMAN_H - VIEWPORT_PAD);
+  const minY = bounds ? Math.max(VIEWPORT_PAD, bounds.top - 6) : VIEWPORT_PAD;
+  const maxY = bounds
+    ? Math.min(vh - STICKMAN_H - VIEWPORT_PAD, bounds.bottom - STICKMAN_H + 4)
+    : vh - STICKMAN_H - VIEWPORT_PAD;
+  const y =
+    minY <= maxY
+      ? Math.min(Math.max(rawY, minY), maxY)
+      : Math.min(Math.max(rawY, VIEWPORT_PAD), vh - STICKMAN_H - VIEWPORT_PAD);
 
-  const canStandLeft = rect.left >= STICKMAN_W - 6;
-  const canStandRight = rect.right + STICKMAN_W - 6 <= vw;
+  const leftStandX = rect.left - (STICKMAN_W - 8);
+  const rightStandX = rect.right - 8;
 
-  if (canStandLeft && (!canStandRight || rect.left > vw - rect.right + 40)) {
-    return {
-      x: Math.max(VIEWPORT_PAD, rect.left - (STICKMAN_W - 8)),
-      y,
-      facing: 1,
-    };
+  const canStandLeft = leftStandX >= minX;
+  const canStandRight = rightStandX <= maxX;
+
+  if (canStandLeft && canStandRight) {
+    const leftRoom = rect.left - minX;
+    const rightRoom = (bounds ? bounds.right : vw) - rect.right;
+    if (leftRoom >= rightRoom) {
+      return { x: leftStandX, y, facing: 1 };
+    }
+    return { x: rightStandX, y, facing: -1 };
+  }
+  if (canStandLeft) {
+    return { x: leftStandX, y, facing: 1 };
   }
   if (canStandRight) {
-    return {
-      x: Math.min(vw - STICKMAN_W - VIEWPORT_PAD, rect.right - 8),
-      y,
-      facing: -1,
-    };
+    return { x: rightStandX, y, facing: -1 };
   }
-  // Tight edge fallback: perch right at the left edge facing right
+  // Tight edge fallback: stay horizontally inside bounds on the same row
+  const clampedX =
+    minX <= maxX
+      ? Math.min(Math.max(rect.left - 16, minX), maxX)
+      : Math.max(VIEWPORT_PAD, Math.min(rect.left - 16, vw - STICKMAN_W - VIEWPORT_PAD));
   return {
-    x: Math.max(VIEWPORT_PAD, Math.min(rect.left - 24, vw - STICKMAN_W - VIEWPORT_PAD)),
-    y: Math.max(VIEWPORT_PAD, rect.top - STICKMAN_H + 6),
+    x: clampedX,
+    y,
     facing: 1,
   };
 }

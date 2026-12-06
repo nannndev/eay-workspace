@@ -132,4 +132,22 @@ describe('StickmanWhipStage', () => {
     expect(getStage()?.getAttribute('data-whip-frequency')).toBe('rapid');
     expect(screen.getByText('HURRY!')).toBeTruthy();
   });
+
+  it('hides the engine bar and renders only the stickman when showTargetBar is false', () => {
+    const { container } = render(
+      <StickmanWhipStage
+        isStreaming
+        enabled
+        showTargetBar={false}
+        modelLabel="auto"
+        phaseLabel="Streaming…"
+      />
+    );
+
+    expect(container.querySelector('[data-stickman-whip="active"]')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Boost stickman whip speed/i })).toBeTruthy();
+    expect(container.querySelector('[data-stickman-target="true"]')).toBeNull();
+    expect(container.querySelector('[data-whip-target="engine-bar"]')).toBeNull();
+    expect(screen.queryByText('Streaming…')).toBeNull();
+  });
 });
