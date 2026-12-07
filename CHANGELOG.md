@@ -2,6 +2,12 @@
 
 All notable changes to **EAY Workspace** (`eay-workspace`) are documented in this file.
 
+## [0.6.6] - 2026-12-07
+
+### Fixed
+- **Sidecar Version Detection (`/gateway/health`)**: fixed `probe_core_port` in `src-tauri/src/lib.rs` to recognize `eay-core`'s actual health payload (`status == "ok"` + `version` field), ensuring older running `eay-core` instances are detected and replaced in-place with the bundled `v0.15.1` sidecar.
+- **Reliable In-App Updater Manifest (`latest.json`)**: added 5-attempt retry around `gh release download` in `release-desktop.yml` and ensured `publish-updater-manifest` always publishes `latest.json` for completed platforms so in-app **Install & Restart** stays active even if one platform hits a transient GitHub API error.
+
 ## [0.6.5] - 2026-12-07
 
 ### Fixed
