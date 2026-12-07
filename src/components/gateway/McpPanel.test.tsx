@@ -69,4 +69,38 @@ describe('McpPanel', () => {
     await waitFor(() => expect(notices.length).toBe(1));
     expect(calls.some((c) => c.path === '/gateway/mcp/import')).toBe(false);
   });
+
+  it('parses OpenAI-shaped MCP tools from /gateway/mcp/:name/tools and displays unprefixed tool names', async () => {
+    mockGateway({
+      'GET /gateway/mcp': { body: { mcp_servers: [demo] } },
+      'POST /gateway/mcp/demo/tools': {
+        body: {
+          tools: [
+            {
+              type: 'function',
+              function: {
+                name: 'mcp__demo__list_issues',
+                description: 'List issues from demo',
+                parameters: { type: 'object', properties: {} },
+              },
+            },
+            {
+              type: 'function',
+              function: {
+                name: 'mcp__demo__create_issue',
+                description: 'Create an issue',
+                parameters: { type: 'object', properties: {} },
+              },
+            },
+          ],
+        },
+      },
+    });
+    renderWithGateway(<McpPanel onNotice={() => {}} />);
+
+    await userEvent.click(await screen.findByRole('button', { name: /^Tools$/i }));
+    expect(await screen.findByText('Discovered tools (2) — Direct Tool Runner (POST /gateway/mcp/demo/call)')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'list_issues' }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('button', { name: 'create_issue' })).toBeTruthy();
+  });
 });

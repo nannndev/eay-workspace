@@ -11,6 +11,7 @@ import {
   FileText,
   Globe,
   Monitor,
+  Printer,
   RefreshCw,
   RotateCcw,
   SendHorizontal,
@@ -328,6 +329,26 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
     a.download = active.title || 'artifact.txt';
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleExportPdf = () => {
+    if (!active || isBinaryArtifact) return;
+    const win = window.open('', '_blank', 'width=900,height=720');
+    if (!win) return;
+    const title = active.title || 'Document';
+    const isHtml = effectivePreviewKind === 'html' || effectivePreviewKind === 'svg';
+    const escapeHtml = (s: string) =>
+      s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const bodyHtml = isHtml
+      ? active.content
+      : `<pre style="white-space:pre-wrap;font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;line-height:1.6;font-size:13px;">${escapeHtml(active.content)}</pre>`;
+    win.document.open();
+    win.document.write(
+      `<!doctype html><html><head><meta charset="utf-8"/><title>${escapeHtml(title)}</title><style>@page{margin:16mm;}body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#111827;max-width:820px;margin:24px auto;padding:0 16px;}</style></head><body>${bodyHtml}</body></html>`
+    );
+    win.document.close();
+    win.focus();
+    window.setTimeout(() => win.print(), 200);
   };
 
   return (
@@ -806,6 +827,16 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
                   ) : (
                     <Copy className="w-3.5 h-3.5" />
                   )}
+                </button>
+              )}
+              {!isBinaryArtifact && (
+                <button
+                  type="button"
+                  onClick={handleExportPdf}
+                  title="Export / Print as PDF"
+                  className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+                >
+                  <Printer className="w-3.5 h-3.5" />
                 </button>
               )}
               <button
