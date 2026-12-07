@@ -2,6 +2,11 @@
 
 All notable changes to **EAY Workspace** (`eay-workspace`) are documented in this file.
 
+## [0.6.5] - 2026-12-07
+
+### Fixed
+- **Windows Post-Update Offline / `eay-core exited (code: 3)` (`gateway.lock`)**: fixed `src-tauri/src/lib.rs` to probe port `20129` with `Origin: http://tauri.localhost` on Windows and longer timeouts (`500ms`/`1500ms`), stop lingering `eay-core.exe` processes cleanly without flashing a PowerShell window (with `netstat`/`taskkill` fallback), always isolate `--data-dir` when falling back to ports `20130..=20139`, and upgrade older sidecars in-place (`MIN_CORE_VERSION = 0.15.1`).
+
 ## [0.6.4] - 2026-12-07
 
 ### Changed
