@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isTauriDesktop, openExternalUrl } from '../lib/tauri';
+import { isTauriDesktop, openExternalUrl, stopLocalCore } from '../lib/tauri';
 
 export const APP_VERSION = '0.3.0';
 export const GITHUB_REPO =
@@ -182,6 +182,9 @@ export function useDesktopUpdater(): DesktopUpdaterState {
     let downloadedBytes = 0;
 
     try {
+      // Stop the bundled eay-core sidecar before installing so Windows NSIS can cleanly
+      // overwrite eay-core.exe without hitting a file-in-use lock.
+      await stopLocalCore();
       await handle.downloadAndInstall((event) => {
         if (event.event === 'Started') {
           totalBytes = event.data?.contentLength ?? 0;

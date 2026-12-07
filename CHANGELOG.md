@@ -2,6 +2,11 @@
 
 All notable changes to **EAY Workspace** (`eay-workspace`) are documented in this file.
 
+## [0.6.7] - 2026-12-07
+
+### Fixed
+- **Zero-Touch Windows Sidecar Upgrade (`eay-core.exe` File Lock)**: added NSIS `NSIS_HOOK_PREINSTALL` and `NSIS_HOOK_PREUNINSTALL` hooks (`src-tauri/nsis/hooks.nsh`) plus a `stop_local_core` command invoked automatically before in-app `downloadAndInstall()`, so Windows cleanly unlocks and replaces `eay-core.exe` with the latest bundled version (`v0.15.1`) without any manual `taskkill` steps.
+
 ## [0.6.6] - 2026-12-07
 
 ### Fixed

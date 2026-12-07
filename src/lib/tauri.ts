@@ -38,6 +38,16 @@ export async function ensureLocalCoreRunning(): Promise<DesktopAppInfo | null> {
   }
 }
 
+export async function stopLocalCore(): Promise<void> {
+  if (!isTauriDesktop()) return;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('stop_local_core');
+  } catch {
+    // ignore if unavailable
+  }
+}
+
 export async function restartLocalCore(): Promise<DesktopAppInfo | null> {
   if (!isTauriDesktop()) return null;
   try {
