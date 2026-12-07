@@ -13,7 +13,7 @@ const FALLBACK_PORT_END: u16 = 20139;
 /// Minimum eay-core version required by this eay-workspace release. Older gateways (e.g. OpenNotchi
 /// bundling eay-core 0.10.0 on port 20129) trigger an automatic sidecar fallback to a free port so
 /// both apps can coexist without killing each other.
-const MIN_CORE_VERSION: (u32, u32, u32) = (0, 14, 0);
+const MIN_CORE_VERSION: (u32, u32, u32) = (0, 15, 1);
 
 struct CoreSidecarState {
     child: Mutex<Option<CommandChild>>,
@@ -74,14 +74,19 @@ enum CoreProbe {
 /// - Unrelated local service
 fn probe_core_port(port: u16) -> CoreProbe {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
-    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(250)) else {
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(500)) else {
         return CoreProbe::Free;
     };
-    let _ = stream.set_read_timeout(Some(Duration::from_millis(400)));
-    let _ = stream.set_write_timeout(Some(Duration::from_millis(300)));
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(1500)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
 
+    let origin = if cfg!(windows) {
+        "http://tauri.localhost"
+    } else {
+        "tauri://localhost"
+    };
     let req = format!(
-        "GET /gateway/health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: tauri://localhost\r\nConnection: close\r\n\r\n"
+        "GET /gateway/health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: {origin}\r\nConnection: close\r\n\r\n"
     );
     if stream.write_all(req.as_bytes()).is_err() {
         return CoreProbe::OtherService;
@@ -98,7 +103,9 @@ fn probe_core_port(port: u16) -> CoreProbe {
     let header_lines: Vec<&str> = lines.collect();
 
     if status_line.contains(" 403 ")
-        && (body.contains("--console-origin") || body.contains("Origin tauri://localhost"))
+        && (body.contains("--console-origin")
+            || body.contains("tauri://localhost")
+            || body.contains("tauri.localhost"))
     {
         return CoreProbe::IncompatibleEayGateway;
     }
@@ -118,7 +125,9 @@ fn probe_core_port(port: u16) -> CoreProbe {
     let allows_tauri_origin = header_lines.iter().any(|line| {
         let lower = line.to_ascii_lowercase();
         lower.starts_with("access-control-allow-origin:")
-            && (lower.contains("tauri://localhost") || lower.contains('*'))
+            && (lower.contains("tauri://localhost")
+                || lower.contains("tauri.localhost")
+                || lower.contains('*'))
     });
     if !allows_tauri_origin {
         return CoreProbe::IncompatibleEayGateway;
@@ -186,14 +195,51 @@ fn stop_incompatible_eay_gateway(port: u16) -> bool {
     }
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
         use std::process::Command;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
         let ps_cmd = format!(
-            "$p = (Get-NetTCPConnection -LocalPort {port} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty OwningProcess); if ($p) {{ $proc = Get-Process -Id $p -ErrorAction SilentlyContinue; if ($proc -and ($proc.ProcessName -like '*eay-gateway*' -or $proc.ProcessName -like '*eay-core*')) {{ Stop-Process -Id $p -Force }} }}"
+            "$pids = @(Get-NetTCPConnection -LocalPort {port} -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique); foreach ($p in $pids) {{ $proc = Get-Process -Id $p -ErrorAction SilentlyContinue; if ($proc -and ($proc.ProcessName -like '*eay-gateway*' -or $proc.ProcessName -like '*eay-core*')) {{ Stop-Process -Id $p -Force -ErrorAction SilentlyContinue }} }}"
         );
         let _ = Command::new("powershell")
-            .args(["-NoProfile", "-Command", &ps_cmd])
+            .args(["-NoProfile", "-NonInteractive", "-Command", &ps_cmd])
+            .creation_flags(CREATE_NO_WINDOW)
             .status();
-        for _ in 0..20 {
+        for _ in 0..25 {
+            std::thread::sleep(Duration::from_millis(100));
+            if !is_core_listening(port) {
+                return true;
+            }
+        }
+        // Fallback for older/restricted PowerShell environments: check netstat + taskkill only for eay-core/eay-gateway.
+        if let Ok(out) = Command::new("netstat")
+            .args(["-ano", "-p", "TCP"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+        {
+            let needle = format!(":{port}");
+            for line in String::from_utf8_lossy(&out.stdout).lines() {
+                if !line.contains(&needle) || !line.to_ascii_uppercase().contains("LISTENING") {
+                    continue;
+                }
+                if let Some(pid) = line.split_whitespace().last().filter(|s| s.chars().all(|c| c.is_ascii_digit())) {
+                    if let Ok(tl) = Command::new("tasklist")
+                        .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
+                        .creation_flags(CREATE_NO_WINDOW)
+                        .output()
+                    {
+                        let info = String::from_utf8_lossy(&tl.stdout).to_ascii_lowercase();
+                        if info.contains("eay-core") || info.contains("eay-gateway") {
+                            let _ = Command::new("taskkill")
+                                .args(["/F", "/PID", pid])
+                                .creation_flags(CREATE_NO_WINDOW)
+                                .status();
+                        }
+                    }
+                }
+            }
+        }
+        for _ in 0..15 {
             std::thread::sleep(Duration::from_millis(100));
             if !is_core_listening(port) {
                 return true;
@@ -254,31 +300,39 @@ fn spawn_eay_core(app: &tauri::AppHandle) -> (Option<CommandChild>, u16) {
             }
         }
         CoreProbe::OtherService => {
-            eprintln!(
-                "[eay-workspace] port {DEFAULT_CORE_PORT} is occupied by another service; selecting a fallback port"
-            );
-            let mut chosen = None;
-            for port in FALLBACK_PORT_START..=FALLBACK_PORT_END {
-                match probe_core_port(port) {
-                    CoreProbe::Compatible => return (None, port),
-                    CoreProbe::Free => {
-                        chosen = Some(port);
-                        break;
+            // A slow/hung eay-core.exe (e.g. lingering right after a Windows auto-update) can look
+            // like OtherService if its health probe timed out. Try stopping it only if the owning
+            // process is actually eay-core/eay-gateway; otherwise pick an isolated fallback port.
+            if stop_incompatible_eay_gateway(DEFAULT_CORE_PORT) {
+                DEFAULT_CORE_PORT
+            } else {
+                eprintln!(
+                    "[eay-workspace] port {DEFAULT_CORE_PORT} is occupied by another service; selecting an isolated fallback port"
+                );
+                use_isolated_data_dir = true;
+                let mut chosen = None;
+                for port in FALLBACK_PORT_START..=FALLBACK_PORT_END {
+                    match probe_core_port(port) {
+                        CoreProbe::Compatible => return (None, port),
+                        CoreProbe::Free => {
+                            chosen = Some(port);
+                            break;
+                        }
+                        _ => continue,
                     }
-                    _ => continue,
                 }
-            }
-            match chosen {
-                Some(p) => p,
-                None => {
-                    let msg = format!(
-                        "ports {DEFAULT_CORE_PORT}..={FALLBACK_PORT_END} are all occupied"
-                    );
-                    eprintln!("[eay-workspace] {msg}");
-                    if let Ok(mut e) = app.state::<CoreSidecarState>().last_error.lock() {
-                        *e = Some(msg);
+                match chosen {
+                    Some(p) => p,
+                    None => {
+                        let msg = format!(
+                            "ports {DEFAULT_CORE_PORT}..={FALLBACK_PORT_END} are all occupied"
+                        );
+                        eprintln!("[eay-workspace] {msg}");
+                        if let Ok(mut e) = app.state::<CoreSidecarState>().last_error.lock() {
+                            *e = Some(msg);
+                        }
+                        return (None, DEFAULT_CORE_PORT);
                     }
-                    return (None, DEFAULT_CORE_PORT);
                 }
             }
         }
@@ -341,10 +395,14 @@ fn spawn_eay_core(app: &tauri::AppHandle) -> (Option<CommandChild>, u16) {
                             }
                         }
                         CommandEvent::Terminated(payload) => {
-                            let msg = format!(
-                                "eay-core exited (code: {:?}, signal: {:?})",
-                                payload.code, payload.signal
-                            );
+                            let msg = if payload.code == Some(3) {
+                                "eay-core exited (code: 3 — gateway.lock is held by another eay-core instance)".to_string()
+                            } else {
+                                format!(
+                                    "eay-core exited (code: {:?}, signal: {:?})",
+                                    payload.code, payload.signal
+                                )
+                            };
                             eprintln!("[eay-workspace] {msg}");
                             if let Ok(mut guard) = handle.state::<CoreSidecarState>().child.lock() {
                                 *guard = None;
