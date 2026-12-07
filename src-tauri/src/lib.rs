@@ -497,6 +497,23 @@ fn ensure_local_core_running(
 }
 
 #[tauri::command]
+fn stop_local_core(state: tauri::State<'_, CoreSidecarState>) {
+    if let Ok(mut guard) = state.child.lock() {
+        if let Some(child) = guard.take() {
+            let _ = child.kill();
+        }
+    }
+    if let Ok(mut managed) = state.managed_by_app.lock() {
+        *managed = false;
+    }
+    let port = state.active_port.lock().map(|v| *v).unwrap_or(DEFAULT_CORE_PORT);
+    let _ = stop_incompatible_eay_gateway(port);
+    if port != DEFAULT_CORE_PORT {
+        let _ = stop_incompatible_eay_gateway(DEFAULT_CORE_PORT);
+    }
+}
+
+#[tauri::command]
 fn restart_local_core(
     app: tauri::AppHandle,
     state: tauri::State<'_, CoreSidecarState>,
@@ -568,6 +585,7 @@ pub fn run() {
             get_desktop_app_info,
             get_local_env_admin_token,
             ensure_local_core_running,
+            stop_local_core,
             restart_local_core
         ])
         .build(tauri::generate_context!())
