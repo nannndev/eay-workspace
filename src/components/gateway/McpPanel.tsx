@@ -293,6 +293,38 @@ export const McpPanel: React.FC<McpPanelProps> = ({
                       Discovered tools ({mcpToolsMap[srv.name].length}) — Direct Tool Runner (POST /gateway/mcp/{srv.name}/call)
                     </div>
                     {mcpToolsMap[srv.name].length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {mcpToolsMap[srv.name].map((t) => {
+                          const selected =
+                            (mcpRunnerState[srv.name]?.tool || mcpToolsMap[srv.name][0].name) ===
+                            t.name;
+                          return (
+                            <button
+                              key={t.name}
+                              type="button"
+                              title={t.description || t.name}
+                              onClick={() =>
+                                setMcpRunnerState((prev) => ({
+                                  ...prev,
+                                  [srv.name]: {
+                                    ...(prev[srv.name] || { argsJson: '{}', busy: false }),
+                                    tool: t.name,
+                                  },
+                                }))
+                              }
+                              className={`px-2 py-0.5 text-[11px] font-mono rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
+                                selected
+                                  ? 'border-[var(--accent)]/60 bg-[var(--accent-soft)] text-[var(--accent)]'
+                                  : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                              }`}
+                            >
+                              {t.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {mcpToolsMap[srv.name].length > 0 && (
                       <div className="space-y-2">
                         <div className="flex items-center gap-2">
                           <CustomSelect

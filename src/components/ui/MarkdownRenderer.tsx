@@ -9,8 +9,10 @@ import {
 import { renderFileIcon } from '../../lib/files/fileIcons';
 import {
   extractAuthActions,
+  InlineMediaCard,
   InlineWidgetCard,
   isGenerativeWidgetLang,
+  isMediaBlockLang,
   McpAuthActionCards,
 } from './GenerativeUiCards';
 import {
@@ -21,6 +23,7 @@ import {
 
 interface MarkdownRendererProps {
   content: string;
+  gatewayUrl?: string;
   onOpenArtifact?: (artifact: Omit<CanvasArtifact, 'id' | 'updatedAt'>) => void;
   onQuickReply?: (text: string) => void;
   onApplyToFile?: (payload: { pathHint: string; code: string; lang: string }) => void;
@@ -405,6 +408,7 @@ function CodeBlockView({
 
 export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
   content,
+  gatewayUrl,
   onOpenArtifact,
   onQuickReply,
   onApplyToFile,
@@ -436,6 +440,16 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
                   />
                 );
               }
+            }
+            if (isMediaBlockLang(block.lang)) {
+              return (
+                <InlineMediaCard
+                  key={idx}
+                  code={block.code}
+                  gatewayUrl={gatewayUrl}
+                  onOpenArtifact={onOpenArtifact}
+                />
+              );
             }
             if (isGenerativeWidgetLang(block.lang)) {
               return (

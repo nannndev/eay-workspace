@@ -51,16 +51,38 @@ export async function importMcpConfig(
   });
 }
 
+interface RawMcpTool {
+  name?: string;
+  description?: string;
+  function?: {
+    name?: string;
+    description?: string;
+  };
+}
+
+function normalizeMcpToolName(raw: string): string {
+  // eay-core's `/gateway/mcp/:name/tools` returns OpenAI function schemas whose names are
+  // prefixed as `mcp__<server>__<tool>`, while `/call` expects the raw unprefixed tool name.
+  const stripped = raw.replace(/^mcp__[^_]+(?:_[^_]+)*__/, '');
+  return stripped || raw;
+}
+
 export async function listMcpServerTools(
   config: GatewayConfig,
   name: string
 ): Promise<Array<{ name: string; description?: string }>> {
-  const data = await gwFetch<{ tools?: Array<{ name: string; description?: string }> }>(
+  const data = await gwFetch<{ tools?: RawMcpTool[] }>(
     config,
     `/gateway/mcp/${encodeURIComponent(name)}/tools`,
     { method: 'POST', body: '{}' }
   );
-  return data.tools || [];
+  return (data.tools || [])
+    .map((t) => {
+      const rawName = (t.name || t.function?.name || '').trim();
+      const description = (t.description || t.function?.description || '').trim() || undefined;
+      return { name: normalizeMcpToolName(rawName), description };
+    })
+    .filter((t) => Boolean(t.name));
 }
 
 export async function callMcpTool(

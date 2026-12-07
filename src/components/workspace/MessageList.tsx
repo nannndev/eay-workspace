@@ -1034,6 +1034,7 @@ export const MessageList: React.FC<MessageListProps> = ({
                 ) : msg.content && sanitizeAssistantOutput(msg.content) ? (
                   <MarkdownRenderer
                     content={sanitizeAssistantOutput(msg.content)}
+                    gatewayUrl={gatewayUrl}
                     onOpenArtifact={handleOpenArtifact}
                     onQuickReply={onPickStarter}
                     onApplyToFile={onApplyToFile}
