@@ -1056,6 +1056,21 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
             onRunLocalDemo={handleRunLocalCanvasDemo}
             battleUrl={config.battleUrl}
             gatewayUrl={config.baseUrl}
+            stickmanWhipOn={stickmanWhipOn}
+            stickmanWhipSettings={stickmanWhipSettings}
+            stickmanContextMode={stickmanContextMode}
+            stickmanPhaseLabel={
+              activeRunEvents[0]?.phase === 'calling_tool'
+                ? 'Running tool…'
+                : activeRunEvents[0]?.phase === 'thinking'
+                ? 'Thinking…'
+                : activeRunEvents[0]?.phase === 'routing'
+                ? 'Routing…'
+                : 'Working…'
+            }
+            queuedCount={currentQueue.length}
+            reducedMotion={appearance.motionPreset === 'reduced'}
+            onDisableStickmanWhip={disableStickmanWhip}
           />
           {snapshotLayout === 'rail' && (
             <SessionSnapshotRail {...sharedSnapshotProps} layout="rail" />
@@ -1161,20 +1176,6 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
             gatewayUrl={config.baseUrl}
             gatewayConfig={config}
             workspaceFiles={workspaceFiles}
-            stickmanWhipOn={stickmanWhipOn}
-            stickmanWhipSettings={stickmanWhipSettings}
-            stickmanContextMode={stickmanContextMode}
-            stickmanPhaseLabel={
-              activeRunEvents[0]?.phase === 'calling_tool'
-                ? 'Running tool…'
-                : activeRunEvents[0]?.phase === 'thinking'
-                ? 'Thinking…'
-                : activeRunEvents[0]?.phase === 'routing'
-                ? 'Routing…'
-                : 'Working…'
-            }
-            reducedMotion={appearance.motionPreset === 'reduced'}
-            onDisableStickmanWhip={disableStickmanWhip}
           />
         )}
       </div>

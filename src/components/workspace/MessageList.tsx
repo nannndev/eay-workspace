@@ -39,6 +39,8 @@ import { BATTLE_ENABLED, buildBattlePromptUrl } from '../../lib/workspace/battle
 import { ContextMenuEntry, useContextMenu } from '../ui/ContextMenuProvider';
 import { AgentCharacterAvatar } from '../agents/AgentCharacterAvatar';
 import { PaneWidthTier } from '../../hooks/ui/useContainerWidth';
+import { StickmanWhipStage } from './StickmanWhipStage';
+import { DEFAULT_WHIP_SETTINGS, StickmanWhipSettings, WhipContextMode } from '../../types/theme';
 
 
 const MODE_STARTERS: Record<
@@ -205,6 +207,13 @@ interface MessageListProps {
   onRunLocalDemo: () => void;
   battleUrl?: string;
   gatewayUrl?: string;
+  stickmanWhipOn?: boolean;
+  stickmanWhipSettings?: StickmanWhipSettings;
+  stickmanContextMode?: WhipContextMode;
+  stickmanPhaseLabel?: string;
+  queuedCount?: number;
+  reducedMotion?: boolean;
+  onDisableStickmanWhip?: () => void;
 }
 
 /** The conversation: empty-state starters, the scrubbed-to-zero notice, or the message rows. */
@@ -239,6 +248,13 @@ export const MessageList: React.FC<MessageListProps> = ({
   onRunLocalDemo: handleRunLocalCanvasDemo,
   battleUrl,
   gatewayUrl,
+  stickmanWhipOn = false,
+  stickmanWhipSettings = DEFAULT_WHIP_SETTINGS,
+  stickmanContextMode,
+  stickmanPhaseLabel,
+  queuedCount = 0,
+  reducedMotion = false,
+  onDisableStickmanWhip,
 }) => {
   const { openContextMenu } = useContextMenu();
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -788,35 +804,58 @@ export const MessageList: React.FC<MessageListProps> = ({
               >
                 {/* Unboxed quiet metadata header */}
                 <div className="flex items-center justify-between gap-3 text-xs text-[var(--text-muted)] font-mono tabular-nums">
-                  <div className="flex items-center gap-2 min-w-0 truncate">
-                    {(msg.model || session.model).toLowerCase().startsWith('agent/') ? (
-                      <AgentCharacterAvatar
-                        agentName={msg.model || session.model}
-                        mood={
-                          msg.error
-                            ? 'error'
-                            : streamingThis
-                            ? msg.reasoning && !msg.content
-                              ? 'thinking'
-                              : 'working'
-                            : 'idle'
-                        }
-                        variant="inline"
-                        isTerminal={isTerminal}
-                      />
-                    ) : streamingThis ? (
-                      <EayLogo
-                        size={16}
-                        terminal={isTerminal}
-                        state={msg.error ? 'error' : msg.reasoning && !msg.content ? 'thinking' : 'working'}
-                        interactive={false}
-                      />
-                    ) : (
-                      <ProviderIcon value={msg.model || session.model} size={13} />
-                    )}
-                    <span className="text-[var(--text-secondary)] font-medium">
-                      {msg.model || session.model}
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      data-whip-target={streamingThis ? 'response-agent' : undefined}
+                      className="inline-flex items-center gap-2 min-w-0 truncate rounded-[var(--radius-sm)] px-1 -mx-1"
+                    >
+                      {(msg.model || session.model).toLowerCase().startsWith('agent/') ? (
+                        <AgentCharacterAvatar
+                          agentName={msg.model || session.model}
+                          mood={
+                            msg.error
+                              ? 'error'
+                              : streamingThis
+                              ? msg.reasoning && !msg.content
+                                ? 'thinking'
+                                : 'working'
+                              : 'idle'
+                          }
+                          variant="inline"
+                          isTerminal={isTerminal}
+                        />
+                      ) : streamingThis ? (
+                        <EayLogo
+                          size={16}
+                          terminal={isTerminal}
+                          state={msg.error ? 'error' : msg.reasoning && !msg.content ? 'thinking' : 'working'}
+                          interactive={false}
+                        />
+                      ) : (
+                        <ProviderIcon value={msg.model || session.model} size={13} />
+                      )}
+                      <span className="text-[var(--text-secondary)] font-medium">
+                        {msg.model || session.model}
+                      </span>
                     </span>
+                    {streamingThis && stickmanWhipOn && (
+                      <StickmanWhipStage
+                        isStreaming={streamingThis}
+                        enabled={stickmanWhipOn}
+                        whipSettings={stickmanWhipSettings}
+                        contextMode={stickmanContextMode}
+                        queuedCount={queuedCount}
+                        modelLabel={msg.model || session.model}
+                        phaseLabel={stickmanPhaseLabel}
+                        isTerminal={isTerminal}
+                        compact={isCompactPane}
+                        reducedMotion={reducedMotion}
+                        showTargetBar={false}
+                        facing={-1}
+                        inlineTargetSelector='[data-whip-target="response-agent"]'
+                        onDisable={onDisableStickmanWhip}
+                      />
+                    )}
                     {msg.durationMs ? (
                       <>
                         <span aria-hidden="true">·</span>
