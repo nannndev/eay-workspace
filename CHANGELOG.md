@@ -2,6 +2,13 @@
 
 All notable changes to **EAY Workspace** (`eay-workspace`) are documented in this file.
 
+## [0.6.4] - 2026-12-07
+
+### Changed
+- **Top-Center Desktop Update Banner**: moved `DesktopUpdateBanner` from the bottom-right corner to a high-visibility top-center floating pill (`z-[60]`) with slide-down animation, accent border/glow, pulsing indicator, version badge, and inline progress bar.
+- **Response-Header Stickman Whip**: moved `StickmanWhipStage` out of the composer completely and anchored it inline next to the streaming assistant response's agent/model header (`facing={-1}`), whipping the active `[agent/model]` badge directly with recoil & rim flash while scrolling naturally with the message list.
+- Bundled `eay-core` sidecar updated to `v0.15.1` (OpenCode device OAuth flow, Gemini CLI env fallback, and per-turn token efficiency optimizations).
+
 ## [0.6.3] - 2026-12-06
 
 ### Changed

@@ -69,7 +69,6 @@ import { BusySendMode } from '../../lib/workspace/workspaceStore';
 import { PaneWidthTier } from '../../hooks/ui/useContainerWidth';
 import { AnchoredPopover } from '../ui/AnchoredPopover';
 import { DEFAULT_WHIP_SETTINGS, StickmanWhipSettings, WhipContextMode } from '../../types/theme';
-import { StickmanWhipStage } from './StickmanWhipStage';
 
 const COMPOSER_MODE_KEY = 'eay_composer_bar_mode';
 
@@ -603,21 +602,6 @@ export const Composer: React.FC<ComposerProps> = ({
             setModelPickerOpen(false);
             setToolsMenuOpen(false);
           }}
-        />
-
-        <StickmanWhipStage
-          isStreaming={isStreaming}
-          enabled={stickmanWhipOn}
-          whipSettings={stickmanWhipSettings}
-          contextMode={stickmanContextMode}
-          queuedCount={queuedCount}
-          modelLabel={session.model}
-          phaseLabel={stickmanPhaseLabel}
-          isTerminal={isTerminal}
-          compact={isCompactPane}
-          reducedMotion={reducedMotion}
-          showTargetBar={false}
-          onDisable={onDisableStickmanWhip}
         />
 
         <div

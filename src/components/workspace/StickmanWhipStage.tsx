@@ -40,6 +40,10 @@ export interface StickmanWhipStageProps {
   reducedMotion?: boolean;
   /** Whether to render the inline AI Engine status bar next to the stickman (true for settings preview) */
   showTargetBar?: boolean;
+  /** Facing direction when docked inline (+1 = whips right, -1 = whips left toward an adjacent badge) */
+  facing?: 1 | -1;
+  /** Optional sibling CSS selector to recoil on whip impact while staying docked inline (disables viewport roaming) */
+  inlineTargetSelector?: string;
   /** Quick one-click disable callback */
   onDisable?: () => void;
 }
@@ -219,6 +223,8 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
   compact = false,
   reducedMotion = false,
   showTargetBar = true,
+  facing = 1,
+  inlineTargetSelector,
   onDisable,
 }) => {
   const [turbo, setTurbo] = useState(false);
@@ -355,9 +361,9 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
     return (stageRootRef.current?.closest('[data-chat-pane]') as HTMLElement | null) ?? null;
   };
 
-  // Enable roaming portal only in real browser viewports (never in compact, terminal, reducedMotion, or jsdom)
+  // Enable roaming portal only in real browser viewports (never when inlineTargetSelector is set, or in compact/terminal/reducedMotion/jsdom)
   useEffect(() => {
-    if (!visible || compact || isTerminal || reducedMotion) {
+    if (!visible || compact || isTerminal || reducedMotion || inlineTargetSelector) {
       setIsRoaming(false);
       roamRef.current.enabled = false;
       return;
@@ -389,7 +395,7 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
       setIsRoaming(false);
       roamRef.current.enabled = false;
     }
-  }, [visible, compact, isTerminal, reducedMotion, showTargetBar]);
+  }, [visible, compact, isTerminal, reducedMotion, showTargetBar, inlineTargetSelector]);
 
   useEffect(() => {
     return () => {
@@ -666,10 +672,11 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
         const opacity = p < 0.16 ? p / 0.16 : p < 0.65 ? 1 : 1 - (p - 0.65) / 0.35;
         const dy = 3.5 - p * 10.5;
         const sc = p < 0.18 ? 0.75 + (p / 0.18) * 0.33 : 1.08 - ((p - 0.18) / 0.82) * 0.14;
+        const sxText = !roamRef.current.enabled && facing === -1 ? -sc : sc;
         crackTextRef.current.style.opacity = opacity.toFixed(3);
         crackTextRef.current.setAttribute(
           'transform',
-          `translate(77, ${f1(10.5 + dy)}) scale(${sc.toFixed(3)})`
+          `translate(77, ${f1(10.5 + dy)}) scale(${sxText.toFixed(3)}, ${sc.toFixed(3)})`
         );
       } else {
         crackTextRef.current.style.opacity = '0';
@@ -898,6 +905,12 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
           }
           if (r.enabled && r.targetEl && r.targetEl !== targetCardRef.current) {
             triggerWhipTargetImpact(r.targetEl, r.facing, liveTurbo);
+          } else if (!r.enabled && inlineTargetSelector) {
+            const inlineTarget =
+              stageRootRef.current?.parentElement?.querySelector<HTMLElement>(inlineTargetSelector);
+            if (inlineTarget) {
+              triggerWhipTargetImpact(inlineTarget, facing, liveTurbo);
+            }
           }
         }
 
@@ -992,6 +1005,8 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
     '--whip-iterations': isContinuous ? 'infinite' : '1',
   } as React.CSSProperties;
 
+  const isInlineCompact = Boolean(inlineTargetSelector) && !showTargetBar;
+
   const stickmanButton = (
     <button
       type="button"
@@ -1002,7 +1017,10 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
           ? 'TURBO WHIPPING! Click again to keep boosting'
           : 'Click stickman for TURBO whip overdrive!'
       }
-      className="group relative shrink-0 -mb-0.5 flex items-end cursor-pointer pointer-events-auto focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent)] rounded"
+      style={!isRoaming && facing === -1 ? { transform: 'scaleX(-1)' } : undefined}
+      className={`group relative shrink-0 ${
+        isInlineCompact ? '-my-2' : '-mb-0.5'
+      } flex items-end cursor-pointer pointer-events-auto focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent)] rounded`}
     >
       {isTerminal ? (
         <div
@@ -1015,8 +1033,8 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
         </div>
       ) : (
         <svg
-          width={compact ? 64 : 78}
-          height={compact ? 32 : 38}
+          width={compact || isInlineCompact ? 56 : 78}
+          height={compact || isInlineCompact ? 28 : 38}
           viewBox="0 0 88 44"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
@@ -1188,24 +1206,28 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
           data-whip-smart={smartProfile.smartActive ? 'true' : 'false'}
           data-whip-context={smartProfile.activeContext || 'manual'}
           data-whip-paused={smartPaused ? 'true' : 'false'}
-          initial={compact ? { opacity: 0 } : { opacity: 0, height: 0, y: 4 }}
-          animate={compact ? { opacity: 1 } : { opacity: 1, height: 'auto', y: 0 }}
-          exit={compact ? { opacity: 0 } : { opacity: 0, height: 0, y: 4 }}
+          initial={compact || isInlineCompact ? { opacity: 0 } : { opacity: 0, height: 0, y: 4 }}
+          animate={compact || isInlineCompact ? { opacity: 1 } : { opacity: 1, height: 'auto', y: 0 }}
+          exit={compact || isInlineCompact ? { opacity: 0 } : { opacity: 0, height: 0, y: 4 }}
           transition={{ duration: reducedMotion ? 0.01 : 0.16, ease: [0.16, 1, 0.3, 1] }}
           className={
-            !showTargetBar && isRoaming
-              ? 'h-0 overflow-visible'
-              : compact
-                ? 'overflow-hidden'
-                : 'overflow-visible mb-1'
+            isInlineCompact
+              ? 'inline-flex items-center overflow-visible shrink-0'
+              : !showTargetBar && isRoaming
+                ? 'h-0 overflow-visible'
+                : compact
+                  ? 'overflow-hidden'
+                  : 'overflow-visible mb-1'
           }
           style={{ ...cycleStyle, contain: 'layout style' }}
         >
           <div
             className={
-              !showTargetBar && isRoaming
-                ? 'select-none'
-                : 'flex items-end gap-1.5 pl-1 pr-2 py-0.5 select-none'
+              isInlineCompact
+                ? 'inline-flex items-center select-none'
+                : !showTargetBar && isRoaming
+                  ? 'select-none'
+                  : 'flex items-end gap-1.5 pl-1 pr-2 py-0.5 select-none'
             }
           >
             {/* Inline stickman when docked (compact/terminal/reducedMotion/jsdom); when roaming, portal floats inside composer toolbar */}
