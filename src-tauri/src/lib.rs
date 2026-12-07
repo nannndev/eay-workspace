@@ -115,7 +115,8 @@ fn probe_core_port(port: u16) -> CoreProbe {
     }
 
     let is_eay = extract_json_string_field(body, "status") == Some("ok")
-        && (extract_json_string_field(body, "service").is_some_and(|s| s.contains("eay"))
+        && (extract_json_string_field(body, "version").is_some()
+            || extract_json_string_field(body, "service").is_some_and(|s| s.contains("eay"))
             || body.contains("eay-gateway")
             || body.contains("eay-core"));
     if !is_eay {
