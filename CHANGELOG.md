@@ -2,6 +2,21 @@
 
 All notable changes to **EAY Workspace** (`eay-workspace`) are documented in this file.
 
+## [0.8.2] - 2026-12-08
+
+### Fixed
+- **Split-pane chat padding**: chat column no longer overflows narrow split panes (`min-w-0` + `overflow-x-hidden`), so the side padding stays visible; long reasoning text now wraps.
+
+### Added
+- **Send to all panes**: composer toggle that mirrors a prompt to every chat visible in other split panes (busy panes are skipped, not interrupted).
+- **Drag file into chat**: drop a file from the explorer onto the composer to attach it as context.
+- **Prompt navigation**: ↑/↓ buttons (and `Alt+↑/↓`) to jump between your prompts in long sessions.
+- Full model name tooltip on truncated response headers.
+
+### Changed
+- Reasoning trace auto-collapses once the answer starts streaming.
+- Split panes use a compact one-line skills strip and starter chips instead of large cards.
+
 ## [0.6.7] - 2026-12-07
 
 ### Fixed

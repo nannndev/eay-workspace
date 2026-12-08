@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useDrop } from 'react-dnd';
+import { DND_ITEM_TYPES, TreeEntryDragItem } from '../../lib/files/dndTypes';
 import {
   useModels,
   useCombos,
@@ -12,6 +14,7 @@ import { getWebMode, hasKeyedSearchProvider, nextWebMode, webModePatch } from '.
 import {
   ArrowUp,
   AtSign,
+  Columns2,
   BookMarked,
   FileText,
   Globe,
@@ -112,10 +115,23 @@ interface ComposerProps {
   stickmanPhaseLabel?: string;
   reducedMotion?: boolean;
   onDisableStickmanWhip?: () => void;
+  /** Number of other split panes showing a chat; > 0 enables the "send to all panes" toggle. */
+  broadcastTargetCount?: number;
+  broadcastOn?: boolean;
+  onToggleBroadcast?: () => void;
 }
 
+import { SafeDndProvider } from '../ui/SafeDndProvider';
+
 /** Prompt box with model picker, context menu (skills, MCP, team, guardrails), attachments and send/stop. */
-export const Composer: React.FC<ComposerProps> = ({
+// SafeDndProvider: the file drop target needs a react-dnd context even when rendered standalone.
+export const Composer: React.FC<ComposerProps> = (props) => (
+  <SafeDndProvider>
+    <ComposerInner {...props} />
+  </SafeDndProvider>
+);
+
+const ComposerInner: React.FC<ComposerProps> = ({
   session,
   onUpdateSession,
   input,
@@ -147,6 +163,9 @@ export const Composer: React.FC<ComposerProps> = ({
   stickmanPhaseLabel,
   reducedMotion = false,
   onDisableStickmanWhip,
+  broadcastTargetCount = 0,
+  broadcastOn = false,
+  onToggleBroadcast,
 }) => {
   const { data: models = [] } = useModels();
   const { data: combos = {} } = useCombos();
@@ -486,6 +505,20 @@ export const Composer: React.FC<ComposerProps> = ({
     }
   };
 
+  // Drag a file from the explorer onto the composer to attach it (same path as @file).
+  const [{ isFileOver }, fileDropRef] = useDrop(
+    () => ({
+      accept: DND_ITEM_TYPES.TREE_ENTRY,
+      canDrop: (item: TreeEntryDragItem) => !item.isDir,
+      drop: (item: TreeEntryDragItem) => {
+        void handleSelectMention({ id: `drop_${item.path}`, kind: 'file', label: item.name, path: item.path });
+        return { handled: true };
+      },
+      collect: (m) => ({ isFileOver: m.isOver({ shallow: true }) && m.canDrop() }),
+    }),
+    [handleSelectMention]
+  );
+
   const handleSelectPromptTemplate = (tpl: PromptTemplate) => {
     if (tpl.id.startsWith('skill_tpl_')) {
       const skName = tpl.id.slice('skill_tpl_'.length);
@@ -597,6 +630,7 @@ export const Composer: React.FC<ComposerProps> = ({
           inheritedAgentSkills={inheritedAgentSkills}
           allSkillsActive={allSkillsActive}
           onUpdateSession={onUpdateSession}
+          compact={paneTier !== 'wide'}
           onOpenContextMenu={() => {
             setContextMenuOpen(true);
             setModelPickerOpen(false);
@@ -605,7 +639,14 @@ export const Composer: React.FC<ComposerProps> = ({
         />
 
         <div
-          className="relative rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] focus-within:border-[var(--accent)]/50 transition-colors"
+          ref={(node) => {
+            fileDropRef(node);
+          }}
+          className={`relative rounded-[var(--radius-lg)] border bg-[var(--bg-surface)] focus-within:border-[var(--accent)]/50 transition-colors ${
+            isFileOver
+              ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/30'
+              : 'border-[var(--border-strong)]'
+          }`}
         >
           {showMentionPopover && (
             <MentionPopover
@@ -1337,6 +1378,27 @@ export const Composer: React.FC<ComposerProps> = ({
                       } rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 transition-opacity cursor-pointer`}
                     >
                       <ArrowUp className="w-4 h-4" />
+                    </button>
+                  )}
+
+                  {broadcastTargetCount > 0 && onToggleBroadcast && (
+                    <button
+                      type="button"
+                      onClick={onToggleBroadcast}
+                      aria-pressed={broadcastOn}
+                      title={
+                        broadcastOn
+                          ? `Sending to this chat + ${broadcastTargetCount} other pane(s) — click to send here only`
+                          : `Send to all ${broadcastTargetCount + 1} chat panes at once`
+                      }
+                      className={`inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-mono rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
+                        broadcastOn
+                          ? 'bg-[var(--accent-soft)] border-[var(--accent)]/60 text-[var(--text-primary)]'
+                          : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                      }`}
+                    >
+                      <Columns2 className="w-3 h-3" />
+                      {paneTier === 'wide' && <span>×{broadcastTargetCount + 1}</span>}
                     </button>
                   )}
 

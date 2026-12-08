@@ -96,6 +96,8 @@ export interface ChatSessionPaneProps {
   onToggleSplitLayout?: () => void;
   showGatewayBanner?: boolean;
   paneWidth?: number;
+  /** Chat sessions visible in the other split panes (targets for "send to all panes"). */
+  broadcastSessions?: WorkspaceSession[];
 }
 
 export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
@@ -125,6 +127,7 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
   onToggleSplitLayout,
   showGatewayBanner = true,
   paneWidth,
+  broadcastSessions = [],
 }) => {
   const { ref: paneContainerRef, tier: paneTier } = useContainerWidth<HTMLDivElement>(paneWidth);
   const { config, health, liveEvents } = useGateway();
@@ -165,6 +168,7 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
   const activeRunId = localRunId || remoteActiveRunId;
 
   const [input, setInputState] = useState<string>(() => loadSessionDraft(session.id));
+  const [broadcastOn, setBroadcastOn] = useState(false);
   const [busySendMode, setBusySendMode] = useState<BusySendMode>(() => loadBusySendMode());
   const [queuedBySession, setQueuedBySession] = useState<
     Record<string, Array<{ id: string; text: string; attachments: MessageAttachment[] }>>
@@ -525,6 +529,14 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
     const sent = attachments;
     setInput('');
     setAttachments([]);
+    if (broadcastOn) {
+      // Mirror the prompt to idle chats in the other panes; busy ones are skipped, not interrupted.
+      for (const other of broadcastSessions) {
+        if (!chat.isSessionStreaming(other.id)) {
+          void chat.send(other, other.messages, promptText, sent);
+        }
+      }
+    }
     await chat.send(session, baseMessages, promptText, sent);
   };
 
@@ -1168,6 +1180,9 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
             isTerminal={isTerminal}
             containerWidthClass={effectiveContainerWidthClass}
             paneTier={paneTier}
+            broadcastTargetCount={broadcastSessions.length}
+            broadcastOn={broadcastOn && broadcastSessions.length > 0}
+            onToggleBroadcast={() => setBroadcastOn((v) => !v)}
             onSend={() => handleSend()}
             onStop={handleStop}
             onOpenInspector={() => setInspectOpen(true)}

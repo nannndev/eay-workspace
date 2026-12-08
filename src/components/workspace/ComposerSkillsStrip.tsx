@@ -9,6 +9,8 @@ interface ComposerSkillsStripProps {
   allSkillsActive: boolean;
   onUpdateSession: (updater: (prev: WorkspaceSession) => WorkspaceSession) => void;
   onOpenContextMenu: () => void;
+  /** Narrow split pane: icon-only label and a "+" picker so the strip stays on one line. */
+  compact?: boolean;
 }
 
 export const ComposerSkillsStrip: React.FC<ComposerSkillsStripProps> = ({
@@ -18,6 +20,7 @@ export const ComposerSkillsStrip: React.FC<ComposerSkillsStripProps> = ({
   allSkillsActive,
   onUpdateSession,
   onOpenContextMenu,
+  compact = false,
 }) => {
   const [agentSkillsExpanded, setAgentSkillsExpanded] = useState(false);
 
@@ -43,7 +46,7 @@ export const ComposerSkillsStrip: React.FC<ComposerSkillsStripProps> = ({
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)] mr-0.5">
           <Sparkles className="w-3 h-3 text-[var(--accent)]" />
-          <span>Skills</span>
+          {!compact && <span>Skills</span>}
         </span>
 
         {/* Compact collapsible summary for inherited agent skills */}
@@ -71,7 +74,7 @@ export const ComposerSkillsStrip: React.FC<ComposerSkillsStripProps> = ({
             title="All enabled skills in the Skills tab are automatically discoverable on-demand by the agent"
             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono text-[10.5px] bg-[var(--accent-soft)] border border-[var(--accent)]/40 text-[var(--text-primary)]"
           >
-            <span>Auto ({enabledSkills.length} enabled)</span>
+            <span>{compact ? `Auto ${enabledSkills.length}` : `Auto (${enabledSkills.length} enabled)`}</span>
             <button
               type="button"
               aria-label="Disable auto skills for this session"
@@ -131,9 +134,11 @@ export const ComposerSkillsStrip: React.FC<ComposerSkillsStripProps> = ({
         <button
           type="button"
           onClick={onOpenContextMenu}
+          title="Pick skills (or type @ in the prompt)"
+          aria-label="Pick skills"
           className="text-[10.5px] font-mono text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors cursor-pointer px-1"
         >
-          Pick / @skill…
+          {compact ? '+' : 'Pick / @skill…'}
         </button>
       </div>
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
 import { MessageList } from './MessageList';
@@ -13,6 +13,12 @@ const msg = (role: 'user' | 'assistant', content: string, extra: Partial<Workspa
   ({ id: `${role}_${content}`, role, content, createdAt: 0, ...extra }) as WorkspaceMessage;
 
 function setup(messages: WorkspaceMessage[] = [], overrides = {}) {
+  const props = makeProps(messages, overrides);
+  const view = render(<MessageList {...props} />);
+  return Object.assign(props, { rerender: (o = {}) => view.rerender(<MessageList {...props} {...o} />) });
+}
+
+function makeProps(messages: WorkspaceMessage[], overrides = {}) {
   const session = createSession('vibe', null, { messages });
   const props = {
     session,
@@ -30,7 +36,6 @@ function setup(messages: WorkspaceMessage[] = [], overrides = {}) {
     onRunLocalDemo: vi.fn(),
     ...overrides,
   };
-  render(<MessageList {...props} />);
   return props;
 }
 
@@ -73,5 +78,22 @@ describe('MessageList', () => {
   it('hides actions on the reply that is still streaming', () => {
     setup([msg('user', 'q'), msg('assistant', 'partial')], { isStreaming: true });
     expect(screen.queryByTitle('Copy response')).toBeNull();
+  });
+
+  it('shows prompt-jump buttons once there are two user turns and scrolls to a prompt', async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    setup([msg('user', 'one'), msg('assistant', 'a'), msg('user', 'two'), msg('assistant', 'b')]);
+    await userEvent.click(screen.getByLabelText('Jump to next prompt'));
+    expect(scrollIntoView).toHaveBeenCalled();
+  });
+
+  it('collapses the reasoning trace once the answer starts streaming', async () => {
+    const turns = [msg('user', 'q'), msg('assistant', '', { reasoning: 'thinking hard' })];
+    const props = setup(turns, { isStreaming: true });
+    expect(screen.getByText('thinking hard')).toBeTruthy();
+    const withAnswer = [turns[0], { ...turns[1], content: 'answer' }];
+    props.rerender({ visibleMessages: withAnswer, session: { ...props.session, messages: withAnswer } });
+    await waitFor(() => expect(screen.queryByText('thinking hard')).toBeNull());
   });
 });

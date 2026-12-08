@@ -1,7 +1,8 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowDown,
+  ChevronUp,
   BookmarkPlus,
   BookOpen,
   Brain,
@@ -139,6 +140,12 @@ function ReasoningAccordion({
   defaultOpen?: boolean;
 }) {
   const [open, setOpen] = useState(Boolean(isStreaming || defaultOpen));
+  // Auto-collapse once the answer starts; the user can still reopen it.
+  const wasStreamingRef = useRef(isStreaming);
+  useEffect(() => {
+    if (wasStreamingRef.current && !isStreaming) setOpen(false);
+    wasStreamingRef.current = isStreaming;
+  }, [isStreaming]);
 
   return (
     <div className="mb-3 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
@@ -165,7 +172,7 @@ function ReasoningAccordion({
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             className="overflow-hidden"
           >
-            <div className="px-3.5 py-2.5 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs leading-relaxed font-mono text-[var(--text-secondary)] whitespace-pre-wrap max-h-64 overflow-y-auto">
+            <div className="px-3.5 py-2.5 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs leading-relaxed font-mono text-[var(--text-secondary)] whitespace-pre-wrap break-words max-h-64 overflow-y-auto">
               {reasoning}
             </div>
           </motion.div>
@@ -390,12 +397,34 @@ export const MessageList: React.FC<MessageListProps> = ({
   const isCompactPane = paneTier === 'compact';
   const isMediumPane = paneTier === 'medium';
 
+  // Scroll to the previous/next user prompt relative to the current scroll position.
+  const jumpToTurn = (dir: -1 | 1) => {
+    const box = scrollContainerRef.current;
+    if (!box) return;
+    const top = box.getBoundingClientRect().top;
+    const turns = Array.from(box.querySelectorAll<HTMLElement>('[data-user-turn]'));
+    const offsets = turns.map((el) => el.getBoundingClientRect().top - top);
+    const target =
+      dir < 0
+        ? [...turns].reverse().find((_, i) => offsets[turns.length - 1 - i] < -8)
+        : turns.find((_, i) => offsets[i] > 8);
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else if (dir > 0) messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
+
   return (
-  <div className="relative flex-1 min-h-0 flex flex-col">
+  <div className="relative flex-1 min-w-0 min-h-0 flex flex-col">
   <div
     ref={scrollContainerRef}
     onScroll={handleScroll}
-    className={`flex-1 overflow-y-auto ${
+    tabIndex={-1}
+    onKeyDown={(e) => {
+      if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        e.preventDefault();
+        jumpToTurn(e.key === 'ArrowUp' ? -1 : 1);
+      }
+    }}
+    className={`flex-1 overflow-y-auto overflow-x-hidden outline-none ${
       isCompactPane ? 'px-4 py-3.5' : isMediumPane ? 'px-5 py-4' : 'px-6 py-6'
     }`}
   >
@@ -482,7 +511,22 @@ export const MessageList: React.FC<MessageListProps> = ({
             </p>
           </div>
 
-          {/* Starter grid — adapts to pane container width instead of window viewport */}
+          {/* Starters: one-line chips in split panes, cards otherwise */}
+          {isCompactPane || isMediumPane ? (
+            <div className="flex flex-wrap gap-1.5">
+              {MODE_STARTERS[session.mode].map((item, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => onPickStarter(item.prompt)}
+                  title={item.prompt}
+                  className="max-w-full truncate px-2.5 py-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+                >
+                  {item.title}
+                </button>
+              ))}
+            </div>
+          ) : (
           <div
             className={
               isCompactPane || isMediumPane
@@ -530,6 +574,7 @@ export const MessageList: React.FC<MessageListProps> = ({
               </motion.button>
             ))}
           </div>
+          )}
 
           {/* Quick canvas launcher */}
           <div
@@ -541,7 +586,7 @@ export const MessageList: React.FC<MessageListProps> = ({
               type="button"
               onClick={handleRunLocalCanvasDemo}
               className={`inline-flex items-center gap-1.5 ${
-                isCompactPane ? 'px-2.5 py-1 w-full justify-start' : 'px-3 py-1.5'
+                isCompactPane ? 'px-2.5 py-1' : 'px-3 py-1.5'
               } rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer`}
             >
               <Code2 className="w-3.5 h-3.5 shrink-0" />
@@ -559,7 +604,7 @@ export const MessageList: React.FC<MessageListProps> = ({
                 });
               }}
               className={`inline-flex items-center gap-1.5 ${
-                isCompactPane ? 'px-2.5 py-1 w-full justify-start' : 'px-3 py-1.5'
+                isCompactPane ? 'px-2.5 py-1' : 'px-3 py-1.5'
               } rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer`}
             >
               <BookOpen className="w-3.5 h-3.5 shrink-0" />
@@ -596,6 +641,7 @@ export const MessageList: React.FC<MessageListProps> = ({
               return (
                 <motion.div
                   key={msg.id}
+                  data-user-turn="true"
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
@@ -835,6 +881,7 @@ export const MessageList: React.FC<MessageListProps> = ({
                         <ProviderIcon value={msg.model || session.model} size={13} />
                       )}
                       <span
+                        title={msg.model || session.model}
                         className={`text-[var(--text-secondary)] font-medium ${
                           isCompactPane ? 'truncate max-w-[165px]' : ''
                         }`}
@@ -1104,6 +1151,30 @@ export const MessageList: React.FC<MessageListProps> = ({
       )}
     </div>
   </div>
+  {visibleMessages.filter((m) => m.role === 'user').length > 1 && (
+    <div
+      className={`absolute ${showScrollBottom ? 'bottom-12' : 'bottom-3'} right-6 z-20 flex flex-col rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)]/95 backdrop-blur-sm shadow-lg overflow-hidden`}
+    >
+      <button
+        type="button"
+        onClick={() => jumpToTurn(-1)}
+        title="Previous prompt (Alt+↑)"
+        aria-label="Jump to previous prompt"
+        className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+      >
+        <ChevronUp className="w-3.5 h-3.5" />
+      </button>
+      <button
+        type="button"
+        onClick={() => jumpToTurn(1)}
+        title="Next prompt (Alt+↓)"
+        aria-label="Jump to next prompt"
+        className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+      >
+        <ChevronDown className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  )}
   {showScrollBottom && (
     <button
       type="button"

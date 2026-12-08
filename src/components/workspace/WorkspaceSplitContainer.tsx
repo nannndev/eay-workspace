@@ -118,6 +118,8 @@ export interface WorkspaceSplitContainerProps {
   onOpenGatewaySettings: () => void;
   onOpenArtifact: (art: Omit<CanvasArtifact, 'id' | 'updatedAt'>) => void;
   onSendFileToChat: (payload: { prompt: string; title?: string }) => void;
+  /** Session id showing in each leaf pane's active tab, for cross-pane "send to all". */
+  visibleSessionIds?: string[];
 }
 
 const DROP_OVERLAY_POSITION: Record<PaneDropZonePlacement, string> = {
@@ -557,6 +559,7 @@ const LeafPaneView: React.FC<LeafPaneViewProps> = ({
   onOpenGatewaySettings,
   onOpenArtifact,
   onSendFileToChat,
+  visibleSessionIds,
 }) => {
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const { ref: paneMeasureRef, width: paneWidth, tier: paneTier } =
@@ -707,6 +710,10 @@ const LeafPaneView: React.FC<LeafPaneViewProps> = ({
             onToggleSplitLayout={isFocused ? onToggleSplitLayout : undefined}
             showGatewayBanner={false}
             paneWidth={paneWidth}
+            broadcastSessions={(visibleSessionIds || [])
+              .filter((id) => id !== activeSession.id)
+              .map((id) => sessionsById.get(id))
+              .filter((x): x is WorkspaceSession => Boolean(x))}
           />
         ) : activeTab?.kind === 'file' && workspaceFiles ? (
           activeFile ? (
