@@ -3,20 +3,25 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CortexKnowledgeInput,
   CortexSettings,
+  approveAllCortexProposals,
   approveCortexProposal,
+  bootstrapCortex,
   createCortexKnowledge,
   deleteCortexKnowledge,
   generateCortexSummaries,
   getCortexCore,
   getCortexGraph,
   getCortexStatus,
+  getCortexTargetDetail,
   listCortexKnowledge,
   listCortexProposals,
   rebuildCortex,
+  rejectAllCortexProposals,
   rejectCortexProposal,
   searchCortex,
   updateCortexKnowledge,
   updateCortexSettings,
+  verifyCortexKnowledge,
 } from '../../lib/gateway';
 import { gwKey } from '../gateway/gatewayQueries';
 import { useGateway } from '../gateway/useGatewayConnection';
@@ -152,6 +157,25 @@ export function useProjectCortex(projectId: string, hasRoot: boolean) {
     mutationFn: (maxFiles?: number) => generateCortexSummaries(config, projectId, maxFiles),
     onSuccess,
   });
+  const bootstrap = useMutation({
+    mutationFn: () => bootstrapCortex(config, projectId),
+    onSuccess,
+  });
+  const verifyKnowledge = useMutation({
+    mutationFn: (id: string) => verifyCortexKnowledge(config, projectId, id),
+    onSuccess,
+  });
+  const approveAllProposals = useMutation({
+    mutationFn: () => approveAllCortexProposals(config, projectId),
+    onSuccess,
+  });
+  const rejectAllProposals = useMutation({
+    mutationFn: () => rejectAllCortexProposals(config, projectId),
+    onSuccess,
+  });
+
+  const runSearch = (query: string, limit = 20) => searchCortex(config, projectId, query, limit);
+  const inspectTarget = (query: string) => getCortexTargetDetail(config, projectId, query);
 
   return {
     status,
@@ -159,12 +183,18 @@ export function useProjectCortex(projectId: string, hasRoot: boolean) {
     knowledge,
     proposals,
     rebuild,
+    bootstrap,
     updateSettings,
     createKnowledge,
     updateKnowledge,
     deleteKnowledge,
+    verifyKnowledge,
     approveProposal,
     rejectProposal,
+    approveAllProposals,
+    rejectAllProposals,
     generateSummaries,
+    runSearch,
+    inspectTarget,
   };
 }

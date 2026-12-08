@@ -103,4 +103,35 @@ describe('McpPanel', () => {
     expect(screen.getAllByRole('button', { name: 'list_issues' }).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByRole('button', { name: 'create_issue' })).toBeTruthy();
   });
+
+  it('displays built-in MCP servers and expandable tools even when no external servers are installed', async () => {
+    mockGateway({
+      'GET /gateway/mcp': {
+        body: {
+          mcp_servers: [],
+          builtin_servers: [
+            {
+              name: 'eay_media',
+              label: 'Media & Documents',
+              description: 'Generate images, TTS audio, and documents.',
+              status: 'active',
+              intent_gated: true,
+              tools: [
+                { name: 'generate_image', description: 'Generate image' },
+                { name: 'generate_document', description: 'Generate PDF/DOCX' },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    renderWithGateway(<McpPanel onNotice={() => {}} />);
+
+    expect(await screen.findByText('Built-in MCP Servers')).toBeTruthy();
+    expect(await screen.findByText('Media & Documents')).toBeTruthy();
+    expect(screen.getByText('eay_media')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /2 tools/i }));
+    expect(await screen.findByText('generate_image')).toBeTruthy();
+    expect(screen.getByText('generate_document')).toBeTruthy();
+  });
 });
