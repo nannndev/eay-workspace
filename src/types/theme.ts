@@ -272,7 +272,7 @@ export const DEFAULT_APPEARANCE: AppearancePreferences = {
   snapshotLayout: 'popover',
   agentSoundOn: true,
   agentSoundStyle: 'ping',
-  stickmanWhipOn: true,
+  stickmanWhipOn: false,
   stickmanWhipSettings: DEFAULT_WHIP_SETTINGS,
   toast: DEFAULT_TOAST_PREFERENCES,
   privacyEmails: false,

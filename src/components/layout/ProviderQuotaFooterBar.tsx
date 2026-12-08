@@ -285,8 +285,8 @@ export const ProviderQuotaFooterBar: React.FC<ProviderQuotaFooterBarProps> = ({
     const step = (nowTs: number) => {
       const dt = Math.min(48, nowTs - lastTs);
       lastTs = nowTs;
-      // Pause while any context menu / dropdown menu is open so zero scroll events fire during user menu interaction
-      if (!document.querySelector('[role="menu"]')) {
+      // Pause while hidden or any context menu / dropdown menu is open
+      if (!document.hidden && !document.querySelector('[role="menu"]')) {
         const maxScroll = el.scrollWidth - el.clientWidth;
         if (maxScroll > 4) {
           virtualPos += direction * (dt * 0.028);
@@ -302,11 +302,36 @@ export const ProviderQuotaFooterBar: React.FC<ProviderQuotaFooterBarProps> = ({
           }
         }
       }
-      rafId = window.requestAnimationFrame(step);
+      if (!document.hidden) {
+        rafId = window.requestAnimationFrame(step);
+      } else {
+        rafId = 0;
+      }
     };
 
-    rafId = window.requestAnimationFrame(step);
-    return () => window.cancelAnimationFrame(rafId);
+    const startLoop = () => {
+      if (!document.hidden && rafId === 0) {
+        lastTs = performance.now();
+        rafId = window.requestAnimationFrame(step);
+      }
+    };
+    const onVisChange = () => {
+      if (document.hidden) {
+        if (rafId !== 0) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else {
+        startLoop();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisChange);
+    startLoop();
+    return () => {
+      document.removeEventListener('visibilitychange', onVisChange);
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+    };
   }, [autoScroll, hasOverflow, isHovered, selectedItem]);
 
   // Close popup modal on Escape

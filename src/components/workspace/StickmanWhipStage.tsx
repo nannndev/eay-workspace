@@ -88,22 +88,25 @@ function evalHermite(u: number, keys: readonly HermiteKey[], seamTangent = 0): n
 }
 
 // Smooth C1-continuous keyframe tracks for stickman body & continuous whip rope.
-// Note: Every track starts & ends at the exact same Ready pose with 0 tangent (or matching flow)
-// so looping into the next whip never snaps or jerks.
+// Includes a sprint run-up ("ancang-ancang lari") from u=0.0..0.34 before planting and cracking.
 const LUNGE_X_KEYS: readonly HermiteKey[] = [
   { t: 0.0, v: 0, m: 0 },
-  { t: 0.36, v: -2.4, m: 0 },
-  { t: 0.47, v: 0.9, m: 34 },
-  { t: 0.54, v: 3.6, m: 4 },
-  { t: 0.68, v: 1.9, m: -10 },
+  { t: 0.11, v: -10.5, m: 0 },
+  { t: 0.26, v: -3.2, m: 42 },
+  { t: 0.36, v: -1.6, m: 0 },
+  { t: 0.47, v: 1.4, m: 36 },
+  { t: 0.54, v: 4.2, m: 4 },
+  { t: 0.68, v: 2.0, m: -10 },
   { t: 1.0, v: 0, m: 0 },
 ];
 
 const TORSO_ANGLE_KEYS: readonly HermiteKey[] = [
   { t: 0.0, v: 0.04, m: 0 },
-  { t: 0.36, v: -0.24, m: 0 },
-  { t: 0.47, v: 0.05, m: 3.2 },
-  { t: 0.54, v: 0.26, m: 0.3 },
+  { t: 0.11, v: -0.1, m: 0 },
+  { t: 0.24, v: 0.28, m: 0.4 },
+  { t: 0.36, v: -0.26, m: 0 },
+  { t: 0.47, v: 0.06, m: 3.4 },
+  { t: 0.54, v: 0.28, m: 0.3 },
   { t: 0.68, v: 0.14, m: -0.6 },
   { t: 1.0, v: 0.04, m: 0 },
 ];
@@ -526,29 +529,42 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
       (isResting ? ELBOW_BEND_KEYS[0].v : evalHermite(u, ELBOW_BEND_KEYS, 0.41 * loopMul)) +
       breath * 0.03 * idleWeight;
 
-    // 1. Hip, legs & ground shadow
+    // 1. Hip, legs & ground shadow (with sprint run-up strides during u ∈ [0.04, 0.34])
+    const runUpWeight =
+      !isResting && u >= 0.04 && u <= 0.35
+        ? Math.sin(((u - 0.04) / 0.31) * Math.PI)
+        : 0;
+    const runPhase = u * Math.PI * 10;
+    const runBounce = Math.abs(Math.sin(runPhase)) * 2.1 * runUpWeight;
     const hipX = 24 + lungeX;
-    const hipY = 30 + breath * 0.25 * idleWeight;
+    const hipY = 30 - runBounce + breath * 0.25 * idleWeight;
 
     if (shadowRef.current) {
-      shadowRef.current.setAttribute('cx', f1(24.5 + lungeX * 0.55));
-      shadowRef.current.setAttribute('rx', f1(11 + Math.abs(lungeX) * 0.45));
+      shadowRef.current.setAttribute('cx', f1(hipX + 0.5));
+      shadowRef.current.setAttribute('rx', f1(11 - runBounce * 1.1 + Math.abs(lungeX) * 0.22));
     }
     if (backLegRef.current) {
-      const bKneeX = 18.2 + lungeX * 0.35;
-      const bKneeY = 35.4 + lungeX * 0.12;
+      const stride = Math.sin(runPhase) * 6.8 * runUpWeight;
+      const lift = Math.max(0, -Math.cos(runPhase)) * 3.2 * runUpWeight;
+      const bFootX = 14.5 + lungeX * 0.65 - stride;
+      const bFootY = 40 - lift;
+      const bKneeX = (hipX + bFootX) * 0.5 + 1.5 * runUpWeight - (1 - runUpWeight) * 1.0;
+      const bKneeY = 35.4 - lift * 0.55 + lungeX * 0.06;
       backLegRef.current.setAttribute(
         'd',
-        `M${f1(hipX - 0.6)} ${f1(hipY)}L${f1(bKneeX)} ${f1(bKneeY)}L14.5 40`
+        `M${f1(hipX - 0.6)} ${f1(hipY)}L${f1(bKneeX)} ${f1(bKneeY)}L${f1(bFootX)} ${f1(bFootY)}`
       );
     }
     if (frontLegRef.current) {
-      const fFootX = 31.8 + lungeX * 0.55;
-      const fKneeX = 29.4 + lungeX * 0.78;
-      const fKneeY = 35.1 - lungeX * 0.12;
+      const stride = Math.sin(runPhase) * 6.8 * runUpWeight;
+      const lift = Math.max(0, Math.cos(runPhase)) * 3.2 * runUpWeight;
+      const fFootX = 31.8 + lungeX * 0.72 + stride;
+      const fFootY = 40 - lift;
+      const fKneeX = (hipX + fFootX) * 0.5 + 2.4 * runUpWeight + (1 - runUpWeight) * 1.4;
+      const fKneeY = 35.1 - lift * 0.55 - lungeX * 0.06;
       frontLegRef.current.setAttribute(
         'd',
-        `M${f1(hipX + 0.6)} ${f1(hipY)}L${f1(fKneeX)} ${f1(fKneeY)}L${f1(fFootX)} 40`
+        `M${f1(hipX + 0.6)} ${f1(hipY)}L${f1(fKneeX)} ${f1(fKneeY)}L${f1(fFootX)} ${f1(fFootY)}`
       );
     }
 
@@ -704,18 +720,12 @@ export const StickmanWhipStage: React.FC<StickmanWhipStageProps> = ({
       }
     }
 
-    // 7. GPU-composited hit rim + left flash + speed surge wave + face wince + sweat drop
-    const flashOpacity =
-      hittingEngineBar && dtHit >= 0 && dtHit <= 0.22
-        ? dtHit < 0.035
-          ? dtHit / 0.035
-          : 1 - (dtHit - 0.035) / 0.185
-        : 0;
+    // 7. Smooth energy surge wave + face wince + sweat drop (no blinking border ring)
     if (hitRingRef.current) {
-      hitRingRef.current.style.opacity = flashOpacity.toFixed(3);
+      hitRingRef.current.style.opacity = '0';
     }
     if (hitFlashRef.current) {
-      hitFlashRef.current.style.opacity = flashOpacity.toFixed(3);
+      hitFlashRef.current.style.opacity = '0';
     }
 
     if (surgeWaveRef.current) {

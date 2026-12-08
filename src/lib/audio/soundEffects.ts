@@ -1,22 +1,42 @@
 import { AgentSoundStyle, WhipSoundEffect } from '../../types/theme';
 
+let sharedAudioCtx: AudioContext | null = null;
+let idleSuspendTimer: number | null = null;
+
+/**
+ * Reuses a single AudioContext across all sound effects instead of spawning a new one per sound.
+ * Creating/closing a new AudioContext on every whip crack leaks OS audio threads in macOS WKWebView.
+ */
 function createAudioContext(): AudioContext | null {
   try {
     if (typeof window === 'undefined') return null;
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return null;
-    return new AudioCtx();
+    if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return null;
+      sharedAudioCtx = new AudioCtx();
+    }
+    if (sharedAudioCtx.state === 'suspended') {
+      void sharedAudioCtx.resume().catch(() => {});
+    }
+    return sharedAudioCtx;
   } catch {
     return null;
   }
 }
 
 function closeLater(ctx: AudioContext, delayMs: number): void {
-  window.setTimeout(() => {
-    void ctx.close().catch(() => {});
-  }, delayMs);
+  if (idleSuspendTimer !== null) {
+    window.clearTimeout(idleSuspendTimer);
+  }
+  const suspendAfter = Math.max(delayMs + 4000, 8000);
+  idleSuspendTimer = window.setTimeout(() => {
+    idleSuspendTimer = null;
+    if (ctx.state === 'running') {
+      void ctx.suspend().catch(() => {});
+    }
+  }, suspendAfter);
 }
 
 /** Gentle two-tone Web Audio API chime when a new tool approval gate triggers. */

@@ -547,6 +547,13 @@ fn restart_local_core(
     get_desktop_app_info(state)
 }
 
+#[tauri::command]
+fn set_app_zoom(window: tauri::WebviewWindow, factor: f64) -> Result<f64, String> {
+    let clamped = factor.clamp(0.75, 1.5);
+    window.set_zoom(clamped).map_err(|e| e.to_string())?;
+    Ok(clamped)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -586,7 +593,8 @@ pub fn run() {
             get_local_env_admin_token,
             ensure_local_core_running,
             stop_local_core,
-            restart_local_core
+            restart_local_core,
+            set_app_zoom
         ])
         .build(tauri::generate_context!())
         .expect("error while building EAY Workspace");

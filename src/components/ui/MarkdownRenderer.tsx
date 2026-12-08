@@ -24,6 +24,7 @@ import {
 interface MarkdownRendererProps {
   content: string;
   gatewayUrl?: string;
+  compact?: boolean;
   onOpenArtifact?: (artifact: Omit<CanvasArtifact, 'id' | 'updatedAt'>) => void;
   onQuickReply?: (text: string) => void;
   onApplyToFile?: (payload: { pathHint: string; code: string; lang: string }) => void;
@@ -409,6 +410,7 @@ function CodeBlockView({
 export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
   content,
   gatewayUrl,
+  compact = false,
   onOpenArtifact,
   onQuickReply,
   onApplyToFile,
@@ -421,7 +423,11 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
   );
 
   return (
-    <div className="space-y-3 text-[15px] leading-[1.65] text-[var(--text-primary)] break-words">
+    <div
+      className={`min-w-0 text-[var(--text-primary)] break-words ${
+        compact ? 'space-y-2.5 text-[13.5px] leading-[1.6]' : 'space-y-3 text-[15px] leading-[1.65]'
+      }`}
+    >
       {blocks.map((block, idx) => {
         switch (block.type) {
           case 'code': {
@@ -473,8 +479,13 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
             );
           }
           case 'heading': {
-            const cls =
-              block.level === 1
+            const cls = compact
+              ? block.level === 1
+                ? 'text-base font-semibold tracking-tight pt-1.5'
+                : block.level === 2
+                  ? 'text-[14.5px] font-semibold tracking-tight pt-1'
+                  : 'text-[13.5px] font-semibold pt-0.5'
+              : block.level === 1
                 ? 'text-xl font-semibold tracking-tight pt-2'
                 : block.level === 2
                   ? 'text-lg font-semibold tracking-tight pt-1.5'
@@ -518,15 +529,17 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
             return (
               <div
                 key={idx}
-                className="my-3 overflow-x-auto rounded-[var(--radius-base)] border border-[var(--border-subtle)]"
+                className="my-3 max-w-full overflow-x-auto rounded-[var(--radius-base)] border border-[var(--border-subtle)]"
               >
-                <table className="w-full text-left border-collapse text-sm">
+                <table className={`w-full text-left border-collapse ${compact ? 'text-xs' : 'text-sm'}`}>
                   <thead>
                     <tr className="bg-[var(--bg-surface)] border-b border-[var(--border-subtle)]">
                       {block.headers.map((h, hi) => (
                         <th
                           key={hi}
-                          className="px-3.5 py-2.5 font-semibold text-xs text-[var(--text-secondary)]"
+                          className={`${
+                            compact ? 'px-2.5 py-1.5 text-[11px]' : 'px-3.5 py-2.5 text-xs'
+                          } font-semibold text-[var(--text-secondary)] whitespace-nowrap`}
                         >
                           {renderInline(h)}
                         </th>

@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { CheckCircle2, ChevronUp, FileText, Folder, FolderOpen, FolderPlus, GitBranch, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronUp, ExternalLink, FileText, Folder, FolderOpen, FolderPlus, GitBranch, RefreshCw, X } from 'lucide-react';
 import { GatewayConfig, GatewayProject, GatewayProjectFootprint } from '../../types/gateway';
 import { getProjectFootprint, syncProjectFootprint, type GatewayDirListing } from '../../lib/gateway';
 import { ProjectGitHubClonePane } from './ProjectGitHubClonePane';
@@ -15,6 +15,8 @@ import {
 interface ProjectModalProps {
   isOpen: boolean;
   editingProject: GatewayProject | null;
+  existingProjects?: GatewayProject[];
+  onOpenExistingProject?: (projectId: string) => void;
   config?: GatewayConfig;
   onClose: () => void;
   onSave: (payload: {
@@ -28,9 +30,16 @@ interface ProjectModalProps {
   listDirs: (path?: string) => Promise<GatewayDirListing>;
 }
 
+function normalizeProjectPath(raw?: string | null): string {
+  if (!raw) return '';
+  return raw.trim().replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+}
+
 export const ProjectModal: React.FC<ProjectModalProps> = ({
   isOpen,
   editingProject,
+  existingProjects = [],
+  onOpenExistingProject,
   config,
   onClose,
   onSave,
@@ -62,6 +71,16 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
   const [footprint, setFootprint] = useState<GatewayProjectFootprint | null>(null);
   const [syncingFootprint, setSyncingFootprint] = useState(false);
   const [footprintMsg, setFootprintMsg] = useState('');
+
+  const duplicateProject = useMemo(() => {
+    const normalized = normalizeProjectPath(root);
+    if (!normalized) return null;
+    return (
+      existingProjects.find(
+        (p) => p.id !== editingProject?.id && normalizeProjectPath(p.root) === normalized
+      ) || null
+    );
+  }, [root, existingProjects, editingProject?.id]);
 
   useEffect(() => {
     if (isOpen) {
@@ -231,6 +250,11 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
             <ProjectGitHubClonePane
               config={config}
               listDirs={listDirs}
+              existingProjects={existingProjects}
+              onOpenExistingProject={(id) => {
+                onClose();
+                onOpenExistingProject?.(id);
+              }}
               onCloned={onClose}
             />
           ) : (
@@ -311,6 +335,34 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
             <p className="mt-1.5 text-[11px] text-[var(--text-tertiary,var(--text-secondary))] m-0">
               Agents in this project can list, read, search and edit files inside this folder only.
             </p>
+            {duplicateProject && (
+              <div className="mt-2.5 p-3 rounded-[var(--radius-sm)] border border-amber-500/40 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex items-start gap-2 min-w-0">
+                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <div className="text-xs text-[var(--text-primary)]">
+                    <div className="font-medium">
+                      Folder already registered as <span className="font-mono">{duplicateProject.name}</span>
+                    </div>
+                    <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 m-0">
+                      Opening the existing project keeps Cortex, memory, and chat sessions together. You can still submit below to create a separate workspace.
+                    </p>
+                  </div>
+                </div>
+                {onOpenExistingProject && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenExistingProject(duplicateProject.id);
+                    }}
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-[var(--radius-sm)] bg-amber-500 text-black hover:opacity-90 cursor-pointer"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Open Existing</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           <div>

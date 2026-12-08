@@ -1,6 +1,6 @@
 [package]
 name = "eay-workspace"
-version = "0.8.0"
+version = "0.8.1"
 description = "EAY Workspace desktop app for AI workflows"
 authors = ["EAY Core" , "nannndev",]
 edition = "2024"
