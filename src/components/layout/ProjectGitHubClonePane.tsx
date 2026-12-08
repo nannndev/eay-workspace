@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, GitBranch, Loader2, Lock, Search } from 'lucide-react';
-import { GatewayConfig } from '../../types/gateway';
+import { AlertTriangle, Download, ExternalLink, GitBranch, Loader2, Lock, Search } from 'lucide-react';
+import { GatewayConfig, GatewayProject } from '../../types/gateway';
 import {
   cloneGitHubRepo,
   getGitHubStatus,
@@ -17,12 +17,16 @@ import { FolderBrowserInput } from '../ui/FolderBrowserInput';
 interface ProjectGitHubClonePaneProps {
   config: GatewayConfig;
   listDirs: (path?: string) => Promise<GatewayDirListing>;
+  existingProjects?: GatewayProject[];
+  onOpenExistingProject?: (projectId: string) => void;
   onCloned: () => void;
 }
 
 export const ProjectGitHubClonePane: React.FC<ProjectGitHubClonePaneProps> = ({
   config,
   listDirs,
+  existingProjects = [],
+  onOpenExistingProject,
   onCloned,
 }) => {
   const queryClient = useQueryClient();
@@ -83,6 +87,22 @@ export const ProjectGitHubClonePane: React.FC<ProjectGitHubClonePaneProps> = ({
           (r.description || '').toLowerCase().includes(query.trim().toLowerCase())
       )
     : repos;
+
+  const existingCloneProject = useMemo(() => {
+    if (!selectedRepo) return null;
+    const norm = (s?: string | null) =>
+      (s || '').trim().replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+    const targetPath = destParent.trim()
+      ? norm(`${destParent.trim().replace(/[\\/]+$/, '')}/${selectedRepo.name}`)
+      : '';
+    return (
+      existingProjects.find(
+        (p) =>
+          (targetPath && norm(p.root) === targetPath) ||
+          norm(p.name) === selectedRepo.name.toLowerCase()
+      ) || null
+    );
+  }, [selectedRepo, destParent, existingProjects]);
 
   const handleClone = async () => {
     if (!selectedRepo || !destParent.trim()) return;
@@ -197,6 +217,26 @@ export const ProjectGitHubClonePane: React.FC<ProjectGitHubClonePaneProps> = ({
               <p className="mt-1 text-[10.5px] font-mono text-[var(--text-muted)] truncate m-0">
                 Destination: {destParent.trim().replace(/\/$/, '')}/{selectedRepo.name}
               </p>
+            )}
+            {existingCloneProject && (
+              <div className="mt-2 p-2.5 rounded-[var(--radius-sm)] border border-amber-500/40 bg-amber-500/10 flex items-center justify-between gap-2">
+                <div className="flex items-start gap-2 min-w-0 text-xs">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                  <span className="text-[var(--text-primary)]">
+                    Project <span className="font-mono font-medium">{existingCloneProject.name}</span> already exists at this repo/folder.
+                  </span>
+                </div>
+                {onOpenExistingProject && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenExistingProject(existingCloneProject.id)}
+                    className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-[var(--radius-sm)] bg-amber-500 text-black hover:opacity-90 cursor-pointer"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    <span>Open Existing</span>
+                  </button>
+                )}
+              </div>
             )}
           </div>
 

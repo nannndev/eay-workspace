@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   ArrowUpRight,
+  Columns3,
   Command,
   Copy,
   FolderOpen,
@@ -63,6 +64,8 @@ interface AppTopBarProps {
   onToggleCanvas: () => void;
   showFiles: boolean;
   onToggleFiles: () => void;
+  ideLayout?: boolean;
+  onToggleIdeLayout?: () => void;
   changesCount: number;
   onOpenGlobalSearch?: () => void;
   onOpenCommandPalette: () => void;
@@ -289,6 +292,18 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
             className="inline-flex items-center justify-center h-7 w-7 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors shrink-0 cursor-pointer"
           >
             <Keyboard className="w-3.5 h-3.5" />
+          </button>
+        )}
+        {props.onToggleIdeLayout && (
+          <button
+            type="button"
+            onClick={props.onToggleIdeLayout}
+            aria-pressed={Boolean(props.ideLayout)}
+            title="IDE Layout (VS Code / Antigravity style): Files Left · Editor Center · Agent Right"
+            className={toggleClass(Boolean(props.ideLayout))}
+          >
+            <Columns3 className="w-3.5 h-3.5 shrink-0 text-[var(--accent)]" />
+            <span>IDE</span>
           </button>
         )}
         <button

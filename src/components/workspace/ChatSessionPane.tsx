@@ -232,13 +232,13 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
   };
 
   const [localStickmanWhipOn, setLocalStickmanWhipOn] = useState<boolean>(
-    () => appearance.stickmanWhipOn ?? true
+    () => appearance.stickmanWhipOn ?? false
   );
   const [localStickmanWhipSettings, setLocalStickmanWhipSettings] = useState<StickmanWhipSettings>(
     () => appearance.stickmanWhipSettings ?? DEFAULT_WHIP_SETTINGS
   );
   const stickmanWhipOn = onUpdateAppearance
-    ? appearance.stickmanWhipOn ?? true
+    ? appearance.stickmanWhipOn ?? false
     : localStickmanWhipOn;
   const stickmanWhipSettings = onUpdateAppearance
     ? appearance.stickmanWhipSettings ?? DEFAULT_WHIP_SETTINGS

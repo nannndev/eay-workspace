@@ -126,8 +126,56 @@ export function pickNextWhipTarget(
 const hitTimers = new WeakMap<HTMLElement, number>();
 
 /**
- * Fires a GPU-composited damped recoil + accent rim flash directly on the whipped UI element
- * (zero React re-renders).
+ * Spawns a lightweight, GPU-composited kinetic spark + shockwave ripple at the exact whip
+ * contact point on the target's edge (replaces the old blinking border rim).
+ */
+function spawnWhipImpactBurst(el: HTMLElement, facing: 1 | -1, isTurbo: boolean): void {
+  if (typeof document === 'undefined' || !document.body) return;
+  const rect = el.getBoundingClientRect();
+  if (rect.width < 8 || rect.height < 8) return;
+
+  const contactX = facing === 1 ? rect.left + 4 : rect.right - 4;
+  const contactY = rect.top + rect.height * 0.5;
+  const size = isTurbo ? 40 : 32;
+
+  const burst = document.createElement('div');
+  burst.setAttribute('aria-hidden', 'true');
+  burst.style.position = 'fixed';
+  burst.style.left = `${(contactX - size / 2).toFixed(1)}px`;
+  burst.style.top = `${(contactY - size / 2).toFixed(1)}px`;
+  burst.style.width = `${size}px`;
+  burst.style.height = `${size}px`;
+  burst.style.pointerEvents = 'none';
+  burst.style.zIndex = '9999';
+  burst.style.color = 'var(--accent)';
+  burst.innerHTML = `<svg viewBox="0 0 40 40" width="${size}" height="${size}" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="20" cy="20" r="10" stroke="currentColor" stroke-width="2" stroke-opacity="0.75"/>
+    <path d="M20 3L20 10M20 30L20 37M3 20L10 20M30 20L37 20M8 8L13 13M27 27L32 32M32 8L27 13M13 27L8 32" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+  </svg>`;
+
+  document.body.appendChild(burst);
+
+  if (typeof burst.animate === 'function') {
+    const anim = burst.animate(
+      [
+        { transform: 'scale(0.35) rotate(0deg)', opacity: 0.95 },
+        { transform: `scale(${isTurbo ? 1.35 : 1.15}) rotate(${facing * 24}deg)`, opacity: 0.85, offset: 0.45 },
+        { transform: `scale(${isTurbo ? 1.65 : 1.4}) rotate(${facing * 40}deg)`, opacity: 0 },
+      ],
+      { duration: isTurbo ? 260 : 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
+    );
+    anim.onfinish = () => burst.remove();
+    window.setTimeout(() => {
+      if (burst.isConnected) burst.remove();
+    }, 420);
+  } else {
+    window.setTimeout(() => burst.remove(), 300);
+  }
+}
+
+/**
+ * Fires a GPU-composited damped recoil + kinetic spark shockwave directly at the whip
+ * contact point on the UI element (no border blinking, zero React re-renders).
  */
 export function triggerWhipTargetImpact(
   el: HTMLElement,
@@ -166,18 +214,13 @@ export function triggerWhipTargetImpact(
     }
   }
 
-  // 2. Crisp accent rim flash class
-  el.classList.remove('whip-target-hit');
-  void el.offsetWidth;
-  el.classList.add('whip-target-hit');
+  // 2. Kinetic spark starburst + shockwave ripple at the exact contact edge
+  spawnWhipImpactBurst(el, facing, isTurbo);
 
+  // Keep hitTimers cleanup compatibility without adding any blinking border
   const prevTimer = hitTimers.get(el);
   if (prevTimer !== undefined) {
     window.clearTimeout(prevTimer);
-  }
-  const timer = window.setTimeout(() => {
-    el.classList.remove('whip-target-hit');
     hitTimers.delete(el);
-  }, 260);
-  hitTimers.set(el, timer);
+  }
 }

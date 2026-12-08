@@ -396,7 +396,7 @@ export const MessageList: React.FC<MessageListProps> = ({
     ref={scrollContainerRef}
     onScroll={handleScroll}
     className={`flex-1 overflow-y-auto ${
-      isCompactPane ? 'px-3 py-3' : isMediumPane ? 'px-4 py-4' : 'px-5 py-6'
+      isCompactPane ? 'px-4 py-3.5' : isMediumPane ? 'px-5 py-4' : 'px-6 py-6'
     }`}
   >
     <div className={containerWidthClass}>
@@ -834,7 +834,11 @@ export const MessageList: React.FC<MessageListProps> = ({
                       ) : (
                         <ProviderIcon value={msg.model || session.model} size={13} />
                       )}
-                      <span className="text-[var(--text-secondary)] font-medium">
+                      <span
+                        className={`text-[var(--text-secondary)] font-medium ${
+                          isCompactPane ? 'truncate max-w-[165px]' : ''
+                        }`}
+                      >
                         {msg.model || session.model}
                       </span>
                     </span>
@@ -859,13 +863,13 @@ export const MessageList: React.FC<MessageListProps> = ({
                     {msg.durationMs ? (
                       <>
                         <span aria-hidden="true">·</span>
-                        <span>{(msg.durationMs / 1000).toFixed(2)}s</span>
+                        <span className="whitespace-nowrap">{(msg.durationMs / 1000).toFixed(2)}s</span>
                       </>
                     ) : null}
                     {msg.usage?.total_tokens ? (
                       <>
                         <span aria-hidden="true">·</span>
-                        <span>{msg.usage.total_tokens.toLocaleString()} tok</span>
+                        <span className="whitespace-nowrap">{msg.usage.total_tokens.toLocaleString()} tok</span>
                       </>
                     ) : null}
                     {msgBranches.length > 0 && onSelectBranch && (
@@ -1035,6 +1039,7 @@ export const MessageList: React.FC<MessageListProps> = ({
                   <MarkdownRenderer
                     content={sanitizeAssistantOutput(msg.content)}
                     gatewayUrl={gatewayUrl}
+                    compact={isCompactPane}
                     onOpenArtifact={handleOpenArtifact}
                     onQuickReply={onPickStarter}
                     onApplyToFile={onApplyToFile}

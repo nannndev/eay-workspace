@@ -43,6 +43,7 @@ import { hydrateWorkspacePrefs } from './lib/workspace/prefSync';
 import { BUILTIN_THEMES } from './lib/theme/themePresets';
 import { useWorkspaceSessions } from './hooks/workspace/useWorkspaceSessions';
 import { useProjectWorkspaceFiles } from './hooks/files/useProjectWorkspaceFiles';
+import { useAppZoom } from './hooks/useAppZoom';
 import { useChatStream } from './hooks/workspace/useChatStream';
 import { useEyaSessionNotice } from './hooks/workspace/useEyaSessionNotice';
 import { useApprovalWatcher } from './hooks/workspace/useApprovalWatcher';
@@ -229,6 +230,17 @@ export default function App() {
       return false;
     }
   });
+  const ideLayout = sidebarsSwapped && showFiles && !sidebarOpen;
+  const toggleIdeLayout = useCallback(() => {
+    if (ideLayout) {
+      setSidebarsSwapped(false);
+      setSidebarOpen(true);
+    } else {
+      setSidebarsSwapped(true);
+      setShowFiles(true);
+      setSidebarOpen(false);
+    }
+  }, [ideLayout]);
   useEffect(() => {
     try {
       localStorage.setItem('eay_sidebars_swapped', sidebarsSwapped ? '1' : '0');
@@ -259,6 +271,7 @@ export default function App() {
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [quickOpenOpen, setQuickOpenOpen] = useState(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
+  const appZoom = useAppZoom();
   const [welcomeOpen, setWelcomeOpen] = useState<boolean>(() => !hasCompletedOnboarding());
   const [projectModal, setProjectModal] = useState<{ open: boolean; editing: GatewayProject | null }>({
     open: false,
@@ -861,6 +874,8 @@ export default function App() {
               onToggleCanvas={() => setShowCanvas((v) => !v)}
               showFiles={showFiles}
               onToggleFiles={() => setShowFiles((v) => !v)}
+              ideLayout={ideLayout}
+              onToggleIdeLayout={toggleIdeLayout}
               changesCount={projectChangesCount}
               onOpenGlobalSearch={() => setGlobalSearchOpen(true)}
               onOpenCommandPalette={() => setCommandPaletteOpen(true)}
@@ -1075,12 +1090,33 @@ export default function App() {
               <ProjectModal
                 isOpen={projectModal.open}
                 editingProject={projectModal.editing}
+                existingProjects={projects}
+                onOpenExistingProject={openProjectPage}
                 config={config}
                 onClose={() => setProjectModal({ open: false, editing: null })}
                 onSave={saveProject}
                 listDirs={(path) => listGatewayDirs(config, path)}
               />
             </Suspense>
+          )}
+
+          {appZoom.showHud && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="fixed top-3 right-4 z-[90] flex items-center gap-2 px-3 py-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)]/95 backdrop-blur-md shadow-xl text-xs font-mono text-[var(--text-primary)]"
+            >
+              <span>Zoom {appZoom.zoomPercent}%</span>
+              {appZoom.zoom !== 1 && (
+                <button
+                  type="button"
+                  onClick={appZoom.resetZoom}
+                  className="text-[10.5px] px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
           )}
 
           {commandPaletteOpen && (
