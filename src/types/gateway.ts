@@ -159,6 +159,20 @@ export interface GatewayMcpServer {
   updated_at?: number;
 }
 
+export interface GatewayBuiltinMcpTool {
+  name: string;
+  description?: string;
+}
+
+export interface GatewayBuiltinMcpServer {
+  name: string;
+  label: string;
+  description: string;
+  status: 'active' | 'requires_auth' | string;
+  intent_gated?: boolean;
+  tools: GatewayBuiltinMcpTool[];
+}
+
 export interface GatewayProviderExtraKey {
   id: string;
   label?: string | null;

@@ -3,14 +3,19 @@ import {
   AlertTriangle,
   BrainCircuit,
   Check,
+  CheckCheck,
+  Flame,
   Inbox,
   Loader2,
   Pencil,
   Pin,
   Plus,
   RefreshCw,
+  Search,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
+  Wand2,
   X,
 } from 'lucide-react';
 import {
@@ -18,6 +23,7 @@ import {
   CortexKnowledgeInput,
   CortexKnowledgeKind,
   CortexProposal,
+  CortexSearchHit,
 } from '../../lib/gateway';
 import { useProjectCortex } from '../../hooks/projects/useProjectCortex';
 import { useToast } from '../ui/ToastProvider';
@@ -43,6 +49,11 @@ export const CortexControlPanel: React.FC<CortexControlPanelProps> = ({ projectI
   const [draft, setDraft] = useState<Draft | null>(null);
   const [showCore, setShowCore] = useState(false);
   const [confirmSummaries, setConfirmSummaries] = useState(false);
+  const [showInspector, setShowInspector] = useState(false);
+  const [searchInput, setSearchInput] = useState('');
+  const [searchBusy, setSearchBusy] = useState(false);
+  const [searchHits, setSearchHits] = useState<CortexSearchHit[] | null>(null);
+  const [inspectedDetail, setInspectedDetail] = useState<Record<string, unknown> | null>(null);
 
   if (!hasRoot) {
     return (
@@ -58,9 +69,47 @@ export const CortexControlPanel: React.FC<CortexControlPanelProps> = ({ projectI
   const proposals = c.proposals.data || [];
   const knowledge = c.knowledge.data || [];
   const budget = status?.settings.core_budget_tokens || 3000;
+  const minFiles = status?.settings.min_files ?? 40;
   const coreTokens = c.core.data?.tokens ?? status?.core_tokens ?? 0;
   const budgetPct = Math.min(100, Math.round((coreTokens / budget) * 100));
   const summaries = status?.summaries;
+  const hotspots = status?.hotspots || [];
+  const belowMinFiles =
+    enabled &&
+    (status?.active_in_prompt === false ||
+      Boolean(status?.map && minFiles > 0 && status.map.files < minFiles));
+
+  const handleSearch = async (rawQuery?: string) => {
+    const q = (rawQuery ?? searchInput).trim();
+    if (!q) return;
+    setSearchBusy(true);
+    try {
+      const [hits, detail] = await Promise.all([
+        c.runSearch(q, 16),
+        c.inspectTarget(q).catch(() => null),
+      ]);
+      setSearchHits(hits);
+      setInspectedDetail(detail);
+    } catch (e) {
+      toast(errMsg(e, 'Cortex search failed'), 'error');
+    } finally {
+      setSearchBusy(false);
+    }
+  };
+
+  const handleInspectTarget = async (target: string) => {
+    setSearchInput(target);
+    setShowInspector(true);
+    setSearchBusy(true);
+    try {
+      const detail = await c.inspectTarget(target);
+      setInspectedDetail(detail);
+    } catch (e) {
+      toast(errMsg(e, 'Failed to inspect target'), 'error');
+    } finally {
+      setSearchBusy(false);
+    }
+  };
 
   const run = async (fn: () => Promise<unknown>, ok: string, fail: string) => {
     try {
@@ -150,12 +199,59 @@ export const CortexControlPanel: React.FC<CortexControlPanelProps> = ({ projectI
                 <span className="text-[var(--status-warn)]"> · {status.stale_knowledge} stale</span>
               )}
             </span>
+            {belowMinFiles && (
+              <button
+                type="button"
+                onClick={() => setShowInspector(true)}
+                title="Project has fewer files than min_files threshold, so Cortex stays out of prompts until lowered."
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-mono bg-[var(--status-warn)]/15 text-[var(--status-warn)] hover:opacity-90 cursor-pointer"
+              >
+                <span>Idle (&lt; {minFiles} files)</span>
+              </button>
+            )}
           </>
         ) : c.status.isError ? (
           <span className="text-[var(--status-err)]">{errMsg(c.status.error, 'Cortex unavailable')}</span>
         ) : null}
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setShowInspector((v) => !v)}
+            aria-expanded={showInspector}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] border text-[11.5px] cursor-pointer ${
+              showInspector
+                ? 'border-[var(--accent-secondary)] bg-[var(--accent-secondary-soft)] text-[var(--text-primary)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            Search &amp; Tune
+          </button>
+          <button
+            type="button"
+            disabled={c.bootstrap.isPending}
+            onClick={() =>
+              run(
+                async () => {
+                  const r = await c.bootstrap.mutateAsync();
+                  toast(
+                    r.proposed > 0
+                      ? `Auto-scanned architecture: ${r.proposed} proposals filed in Review Inbox.`
+                      : 'Auto-scan finished (no new proposals needed).',
+                    'info'
+                  );
+                },
+                'Architecture scan complete.',
+                'Auto-scan failed'
+              )
+            }
+            title="Scan repository manifests, structure, and hotspot modules to propose starter Knowledge"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
+          >
+            <Wand2 className={`w-3.5 h-3.5 ${c.bootstrap.isPending ? 'animate-pulse' : ''}`} />
+            Auto-Scan
+          </button>
           <button
             type="button"
             disabled={c.rebuild.isPending}
@@ -191,6 +287,147 @@ export const CortexControlPanel: React.FC<CortexControlPanelProps> = ({ projectI
         </pre>
       )}
 
+      {showInspector && (
+        <div className="mx-5 mb-3 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 space-y-3 text-[12px]">
+          {/* Budget & min_files controls */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5 border-b border-[var(--border-subtle)]">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-mono text-[var(--text-muted)] mr-1">Core budget:</span>
+              {[1200, 2400, 4000, 8000].map((tok) => (
+                <button
+                  key={tok}
+                  type="button"
+                  onClick={() =>
+                    run(
+                      () => c.updateSettings.mutateAsync({ core_budget_tokens: tok }),
+                      `Core budget set to ${tok.toLocaleString()} tokens.`,
+                      'Failed to update budget'
+                    )
+                  }
+                  className={`px-2 py-0.5 rounded-[6px] font-mono text-[11px] border cursor-pointer ${
+                    budget === tok
+                      ? 'border-[var(--accent-secondary)] bg-[var(--accent-secondary-soft)] text-[var(--text-primary)]'
+                      : 'border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {tok.toLocaleString()} tok
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-mono text-[var(--text-muted)] mr-1">Inject threshold:</span>
+              {[
+                { label: 'Always (0 files)', value: 0 },
+                { label: 'Auto (≥ 40 files)', value: 40 },
+              ].map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() =>
+                    run(
+                      () => c.updateSettings.mutateAsync({ min_files: opt.value }),
+                      opt.value === 0 ? 'Cortex now injects on every project size.' : 'Cortex auto-activates at 40+ files.',
+                      'Failed to update threshold'
+                    )
+                  }
+                  className={`px-2 py-0.5 rounded-[6px] font-mono text-[11px] border cursor-pointer ${
+                    minFiles === opt.value
+                      ? 'border-[var(--accent-secondary)] bg-[var(--accent-secondary-soft)] text-[var(--text-primary)]'
+                      : 'border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Hotspots quick pills */}
+          {hotspots.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 text-[11px] font-mono text-[var(--text-muted)] mr-1">
+                <Flame className="w-3 h-3 text-[var(--accent-secondary)]" />
+                Hotspots:
+              </span>
+              {hotspots.map((h) => (
+                <button
+                  key={h.path}
+                  type="button"
+                  onClick={() => void handleInspectTarget(h.path)}
+                  className="px-2 py-0.5 rounded-[6px] font-mono text-[11px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  {h.path} ({h.importers})
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Live Cortex search & target inspector */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleSearch();
+            }}
+            className="flex items-center gap-2"
+          >
+            <div className="relative flex-1">
+              <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                aria-label="Search Cortex symbols, files, or knowledge"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Query symbol (camelCase/snake_case), suffix path (e.g. token.rs), or knowledge…"
+                className="w-full pl-8 pr-3 py-1.5 rounded-[7px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[12px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-secondary)]"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={searchBusy || !searchInput.trim()}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[7px] font-semibold bg-[var(--accent)] text-[var(--accent-fg)] disabled:opacity-40 cursor-pointer"
+            >
+              {searchBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+              Query
+            </button>
+          </form>
+
+          {(inspectedDetail || searchHits) && (
+            <div className="grid gap-2.5 lg:grid-cols-2">
+              {searchHits && (
+                <div className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 max-h-48 overflow-auto space-y-1">
+                  <div className="text-[10.5px] font-mono uppercase text-[var(--text-muted)]">
+                    Search hits ({searchHits.length})
+                  </div>
+                  {searchHits.length === 0 ? (
+                    <p className="text-[11.5px] text-[var(--text-muted)]">No Cortex matches.</p>
+                  ) : (
+                    searchHits.map((h, idx) => (
+                      <button
+                        key={`${h.kind}-${h.path}-${h.line || idx}`}
+                        type="button"
+                        onClick={() => void handleInspectTarget(h.symbol || h.path)}
+                        className="w-full text-left px-2 py-1 rounded-[5px] hover:bg-[var(--bg-hover)] font-mono text-[11px] flex items-baseline gap-1.5 cursor-pointer"
+                      >
+                        <span className="text-[var(--accent-secondary)] shrink-0">[{h.kind}]</span>
+                        <span className="text-[var(--text-primary)] truncate">
+                          {h.path}
+                          {h.line ? `:${h.line}` : ''}
+                        </span>
+                        <span className="text-[var(--text-muted)] truncate">— {h.excerpt}</span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
+              {inspectedDetail && (
+                <pre className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 max-h-48 overflow-auto text-[11px] font-mono text-[var(--text-secondary)] whitespace-pre-wrap m-0">
+                  {JSON.stringify(inspectedDetail, null, 2)}
+                </pre>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="grid gap-3 px-5 pb-3 lg:grid-cols-2">
         {/* Review inbox */}
         <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
@@ -198,12 +435,46 @@ export const CortexControlPanel: React.FC<CortexControlPanelProps> = ({ projectI
             <Inbox className="w-3.5 h-3.5" />
             Review inbox
             {proposals.length > 0 && (
-              <span
-                aria-label={`${proposals.length} proposals pending`}
-                className="ml-1 rounded-full bg-[var(--accent-secondary)] px-1.5 text-[10px] font-bold text-[var(--accent-fg)]"
-              >
-                {proposals.length}
-              </span>
+              <>
+                <span
+                  aria-label={`${proposals.length} proposals pending`}
+                  className="ml-1 rounded-full bg-[var(--accent-secondary)] px-1.5 text-[10px] font-bold text-[var(--accent-fg)]"
+                >
+                  {proposals.length}
+                </span>
+                <span className="ml-auto flex items-center gap-1.5 normal-case font-normal">
+                  <button
+                    type="button"
+                    aria-label="Approve all proposals"
+                    disabled={c.approveAllProposals.isPending}
+                    onClick={() =>
+                      run(
+                        () => c.approveAllProposals.mutateAsync(),
+                        `Approved all ${proposals.length} proposals.`,
+                        'Batch approve failed'
+                      )
+                    }
+                    className="px-2 py-0.5 rounded-[5px] text-[10.5px] font-medium text-[var(--status-ok)] border border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                  >
+                    Approve all
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Reject all proposals"
+                    disabled={c.rejectAllProposals.isPending}
+                    onClick={() =>
+                      run(
+                        () => c.rejectAllProposals.mutateAsync(),
+                        'Cleared review inbox.',
+                        'Batch reject failed'
+                      )
+                    }
+                    className="px-2 py-0.5 rounded-[5px] text-[10.5px] font-medium text-[var(--status-err)] border border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                  >
+                    Reject all
+                  </button>
+                </span>
+              </>
             )}
           </h3>
           {proposals.length === 0 ? (
@@ -294,6 +565,24 @@ export const CortexControlPanel: React.FC<CortexControlPanelProps> = ({ projectI
                     <p className="text-[11.5px] text-[var(--text-secondary)] line-clamp-2">{k.body}</p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
+                    {k.stale && (
+                      <button
+                        type="button"
+                        aria-label={`Verify ${k.title}`}
+                        title="Confirm this entry is still accurate and refresh its source file hashes"
+                        disabled={c.verifyKnowledge.isPending}
+                        onClick={() =>
+                          run(
+                            () => c.verifyKnowledge.mutateAsync(k.id),
+                            'Knowledge verified against latest files.',
+                            'Verify failed'
+                          )
+                        }
+                        className="p-1 rounded-[6px] text-[var(--status-ok)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                      >
+                        <CheckCheck className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       aria-label={`Edit ${k.title}`}

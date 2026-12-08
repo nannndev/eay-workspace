@@ -24,10 +24,17 @@ export interface CortexSummaryEstimate {
   used_today: number;
 }
 
+export interface CortexHotspot {
+  path: string;
+  importers: number;
+}
+
 export interface CortexStatus {
   enabled: boolean;
+  active_in_prompt?: boolean;
   settings: CortexSettings;
   map: { files: number; symbols: number; built_at: number } | null;
+  hotspots?: CortexHotspot[];
   knowledge: number;
   stale_knowledge: number;
   proposals: number;
@@ -233,4 +240,48 @@ export async function searchCortex(
   const params = new URLSearchParams({ q: query, limit: String(limit) });
   const data = await gwFetch<{ hits?: CortexSearchHit[] }>(config, `${base(projectId)}/search?${params.toString()}`);
   return data.hits || [];
+}
+
+export async function getCortexTargetDetail(
+  config: GatewayConfig,
+  projectId: string,
+  query: string
+): Promise<Record<string, unknown> | null> {
+  const params = new URLSearchParams({ q: query });
+  const data = await gwFetch<{ detail?: Record<string, unknown> | null }>(
+    config,
+    `${base(projectId)}/get?${params.toString()}`
+  );
+  return data.detail ?? null;
+}
+
+export function verifyCortexKnowledge(
+  config: GatewayConfig,
+  projectId: string,
+  entryId: string
+): Promise<CortexKnowledgeEntry> {
+  return gwFetch(config, `${base(projectId)}/knowledge/${encodeURIComponent(entryId)}/verify`, {
+    method: 'POST',
+  });
+}
+
+export function approveAllCortexProposals(
+  config: GatewayConfig,
+  projectId: string
+): Promise<{ approved: number; entries: CortexKnowledgeEntry[] }> {
+  return gwFetch(config, `${base(projectId)}/proposals/approve-all`, { method: 'POST' });
+}
+
+export function rejectAllCortexProposals(
+  config: GatewayConfig,
+  projectId: string
+): Promise<{ rejected: number }> {
+  return gwFetch(config, `${base(projectId)}/proposals/reject-all`, { method: 'POST' });
+}
+
+export function bootstrapCortex(
+  config: GatewayConfig,
+  projectId: string
+): Promise<{ proposed: number; mode: 'llm' | 'heuristic' | string; proposals: CortexProposal[] }> {
+  return gwFetch(config, `${base(projectId)}/bootstrap`, { method: 'POST' });
 }

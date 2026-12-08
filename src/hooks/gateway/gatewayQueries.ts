@@ -10,6 +10,7 @@ import {
   listAccounts,
   listAgents,
   listApprovals,
+  listBuiltinMcpServers,
   listCombos,
   listGatewaySessions,
   listMcpServers,
@@ -48,6 +49,8 @@ export const useAgents = () => useGatewayResource('agents', listAgents);
 export const useTeams = () => useGatewayResource('teams', listTeams);
 export const useSkills = () => useGatewayResource('skills', listSkills);
 export const useMcpServers = () => useGatewayResource('mcpServers', listMcpServers);
+export const useBuiltinMcpServers = () =>
+  useGatewayResource('builtinMcpServers', listBuiltinMcpServers);
 export const useProviders = () => useGatewayResource('providers', listProviders);
 export const useAccounts = () =>
   useGatewayResource('accounts', async (c) => (await listAccounts(c)).accounts);

@@ -1,19 +1,127 @@
 import {
+  GatewayBuiltinMcpServer,
   GatewayConfig,
   GatewayMcpCallResult,
   GatewayMcpServer,
 } from '../../types/gateway';
 import { gwFetch } from './http';
 
+/** Fallback list shown when connected to an older eay-core that does not yet emit `builtin_servers`. */
+export const DEFAULT_BUILTIN_MCP_SERVERS: GatewayBuiltinMcpServer[] = [
+  {
+    name: 'eay_media',
+    label: 'Media & Documents',
+    description: 'Generate images, TTS audio, and downloadable PDF/DOCX/HTML/CSV/MD files.',
+    status: 'active',
+    intent_gated: true,
+    tools: [
+      { name: 'generate_image', description: 'Generate an image from a text prompt.' },
+      { name: 'generate_audio', description: 'Generate spoken audio (TTS) from text.' },
+      { name: 'generate_document', description: 'Generate PDF, DOCX, HTML, CSV, or Markdown documents.' },
+    ],
+  },
+  {
+    name: 'eay_workspace',
+    label: 'Workspace Files & Terminal',
+    description: 'Read, edit, search files, and run commands inside the active project folder.',
+    status: 'active',
+    intent_gated: false,
+    tools: [
+      { name: 'read_file' },
+      { name: 'write_file' },
+      { name: 'edit_file' },
+      { name: 'list_dir' },
+      { name: 'find_files' },
+      { name: 'grep' },
+      { name: 'run_command' },
+    ],
+  },
+  {
+    name: 'eay_cortex',
+    label: 'Project Cortex',
+    description: 'Symbol-aware codebase search, outline, call graph, and project knowledge.',
+    status: 'active',
+    intent_gated: false,
+    tools: [
+      { name: 'cortex_search' },
+      { name: 'cortex_outline' },
+      { name: 'cortex_graph' },
+    ],
+  },
+  {
+    name: 'eay_web',
+    label: 'Web Search & Fetch',
+    description: 'Search the web and read live documentation pages.',
+    status: 'active',
+    intent_gated: false,
+    tools: [
+      { name: 'web_search' },
+      { name: 'web_fetch' },
+    ],
+  },
+  {
+    name: 'eay_github',
+    label: 'GitHub',
+    description: 'Inspect pull requests, issues, workflows, and create PRs.',
+    status: 'requires_auth',
+    intent_gated: true,
+    tools: [
+      { name: 'list_prs' },
+      { name: 'list_issues' },
+      { name: 'create_pr' },
+    ],
+  },
+  {
+    name: 'eay_tasks',
+    label: 'Project Tasks',
+    description: 'Create, update, and track project Kanban tasks and blockers.',
+    status: 'active',
+    intent_gated: true,
+    tools: [
+      { name: 'list_tasks' },
+      { name: 'create_task' },
+      { name: 'update_task' },
+    ],
+  },
+  {
+    name: 'eay_control',
+    label: 'Gateway Control',
+    description: 'Inspect gateway health, providers, and routing status via Assistant.',
+    status: 'active',
+    intent_gated: false,
+    tools: [
+      { name: 'gateway_status' },
+      { name: 'list_providers' },
+    ],
+  },
+];
+
 // MCP Servers
 export async function listMcpServers(config: GatewayConfig): Promise<GatewayMcpServer[]> {
   const data = await gwFetch<
-    | { mcp_servers?: GatewayMcpServer[]; servers?: GatewayMcpServer[]; mcp?: GatewayMcpServer[] }
+    | {
+        mcp_servers?: GatewayMcpServer[];
+        servers?: GatewayMcpServer[];
+        mcp?: GatewayMcpServer[];
+        builtin_servers?: GatewayBuiltinMcpServer[];
+      }
     | GatewayMcpServer[]
   >(config, '/gateway/mcp');
   if (Array.isArray(data)) return data;
   // The gateway answers { mcp_servers: [...] }; the other keys are kept for older builds.
   return data.mcp_servers || data.servers || data.mcp || [];
+}
+
+export async function listBuiltinMcpServers(
+  config: GatewayConfig
+): Promise<GatewayBuiltinMcpServer[]> {
+  const data = await gwFetch<
+    { builtin_servers?: GatewayBuiltinMcpServer[] } | GatewayMcpServer[]
+  >(config, '/gateway/mcp');
+  if (!Array.isArray(data) && Array.isArray(data.builtin_servers) && data.builtin_servers.length > 0) {
+    return data.builtin_servers;
+  }
+  return DEFAULT_BUILTIN_MCP_SERVERS;
 }
 
 export async function saveMcpServer(

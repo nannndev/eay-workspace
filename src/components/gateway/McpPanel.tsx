@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Play, Plus, Server, Store, Trash2, Wrench } from 'lucide-react';
+import { ChevronDown, ChevronRight, Cpu, Play, Plus, Server, Store, Trash2, Wrench } from 'lucide-react';
 import { GatewayMcpCallResult } from '../../types/gateway';
 import {
   callMcpTool,
+  DEFAULT_BUILTIN_MCP_SERVERS,
   deleteMcpServer,
   importMcpConfig,
   listMcpServerTools,
@@ -10,7 +11,7 @@ import {
   toggleMcpServer,
 } from '../../lib/gateway';
 import { useGateway } from '../../hooks/gateway/useGatewayConnection';
-import { useMcpServers } from '../../hooks/gateway/gatewayQueries';
+import { useBuiltinMcpServers, useMcpServers } from '../../hooks/gateway/gatewayQueries';
 import { CustomSelect } from '../ui/CustomSelect';
 import { McpCatalogSection } from './McpCatalogSection';
 import { MCP_CATALOG } from '../../lib/gateway/mcpCatalog';
@@ -27,7 +28,9 @@ export const McpPanel: React.FC<McpPanelProps> = ({
 }) => {
   const { config, isConnected, refresh: onRefreshAll } = useGateway();
   const { data: mcpServers = [] } = useMcpServers();
+  const { data: builtinServers = DEFAULT_BUILTIN_MCP_SERVERS } = useBuiltinMcpServers();
   const [subTab, setSubTab] = useState<'catalog' | 'installed'>(defaultTab);
+  const [expandedBuiltins, setExpandedBuiltins] = useState<Record<string, boolean>>({});
   // MCP form & Direct Tool Runner state
   const [mcpName, setMcpName] = useState('');
   const [mcpTransport, setMcpTransport] = useState<'http' | 'stdio'>('http');
@@ -152,7 +155,7 @@ export const McpPanel: React.FC<McpPanelProps> = ({
             <Server className="w-3.5 h-3.5 text-[var(--accent)]" />
             <span>Installed &amp; Custom</span>
             <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
-              {mcpServers.length}
+              {builtinServers.length + mcpServers.length}
             </span>
           </button>
         </div>
@@ -180,7 +183,109 @@ export const McpPanel: React.FC<McpPanelProps> = ({
         />
       ) : (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-7 space-y-3">
+        <div className="lg:col-span-7 space-y-5">
+          {/* Built-in MCP Servers (always available in eay-core) */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Cpu className="w-3.5 h-3.5 text-[var(--accent)]" />
+                <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                  Built-in MCP Servers
+                </span>
+                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-muted)]">
+                  {builtinServers.length} active in eay-core
+                </span>
+              </div>
+            </div>
+            <div className="space-y-2">
+              {builtinServers.map((b) => {
+                const isExpanded = Boolean(expandedBuiltins[b.name]);
+                const needsAuth = b.status === 'requires_auth';
+                return (
+                  <div
+                    key={b.name}
+                    className="p-3.5 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span
+                            className={`w-2 h-2 rounded-full shrink-0 ${
+                              needsAuth ? 'bg-amber-400' : 'bg-emerald-400'
+                            }`}
+                          />
+                          <span className="text-sm font-semibold text-[var(--text-primary)]">
+                            {b.label}
+                          </span>
+                          <span className="text-[11px] font-mono text-[var(--text-muted)]">
+                            {b.name}
+                          </span>
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)]">
+                            Built-in
+                          </span>
+                          {b.intent_gated && (
+                            <span
+                              title="Loaded automatically only when relevant to save context tokens"
+                              className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+                            >
+                              On-demand
+                            </span>
+                          )}
+                          {needsAuth && (
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400">
+                              Connect GitHub
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-[var(--text-secondary)] mt-1 pl-4">
+                          {b.description}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedBuiltins((prev) => ({ ...prev, [b.name]: !prev[b.name] }))
+                        }
+                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0 cursor-pointer"
+                      >
+                        {isExpanded ? (
+                          <ChevronDown className="w-3 h-3" />
+                        ) : (
+                          <ChevronRight className="w-3 h-3" />
+                        )}
+                        <span>{b.tools.length} tools</span>
+                      </button>
+                    </div>
+                    {isExpanded && b.tools.length > 0 && (
+                      <div className="pt-2 pl-4 border-t border-[var(--border-subtle)] flex flex-wrap gap-1.5">
+                        {b.tools.map((t) => (
+                          <span
+                            key={t.name}
+                            title={t.description || t.name}
+                            className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
+                          >
+                            {t.name}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* External & Custom MCP Servers */}
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-2">
+              <Server className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+              <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                External &amp; Custom MCP Servers
+              </span>
+              <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                ({mcpServers.length})
+              </span>
+            </div>
           {mcpServers.length === 0 ? (
             <div className="p-8 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-center space-y-3">
               <Server className="w-6 h-6 text-[var(--text-muted)] mx-auto" />
@@ -408,6 +513,7 @@ export const McpPanel: React.FC<McpPanelProps> = ({
               </div>
             ))
           )}
+          </div>
         </div>
 
         <div className="lg:col-span-5 space-y-4">

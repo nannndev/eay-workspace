@@ -195,4 +195,53 @@ describe('CortexControlPanel', () => {
     });
     await waitFor(() => expect(calls.filter((c) => c.path === `${P}/proposals`).length).toBeGreaterThan(before));
   });
+
+  it('auto-scans architecture, batch-approves proposals, verifies stale knowledge, and searches Cortex', async () => {
+    const calls = mockGateway(
+      routes({
+        [`POST ${P}/bootstrap`]: { body: { proposed: 3, mode: 'heuristic', proposals: [] } },
+        [`POST ${P}/proposals/approve-all`]: { body: { approved: 1, entries: [] } },
+        [`POST ${P}/knowledge/money/verify`]: { body: { ...knowledge[0], stale: false } },
+        [`GET ${P}/search`]: {
+          body: {
+            hits: [
+              {
+                kind: 'symbol',
+                path: 'src/billing.rs',
+                symbol: 'charge_cents',
+                line: 12,
+                excerpt: 'fn charge_cents',
+                stale: false,
+              },
+            ],
+          },
+        },
+        [`GET ${P}/get`]: {
+          body: {
+            detail: { kind: 'file', path: 'src/billing.rs', symbols: [{ name: 'charge_cents', line: 12 }] },
+          },
+        },
+      })
+    );
+    renderWithGateway(<CortexControlPanel projectId="prj_1" hasRoot />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /Auto-Scan/i }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === `${P}/bootstrap`)).toBe(true));
+
+    fireEvent.click(await screen.findByLabelText('Approve all proposals'));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === `${P}/proposals/approve-all`)).toBe(true));
+
+    fireEvent.click(await screen.findByLabelText('Verify Amounts are integer cents'));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === `${P}/knowledge/money/verify`)).toBe(true));
+
+    fireEvent.click(screen.getByRole('button', { name: /Search & Tune/i }));
+    fireEvent.click(screen.getByRole('button', { name: '4,000 tok' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && (c.body as { core_budget_tokens?: number })?.core_budget_tokens === 4000)).toBe(true));
+
+    fireEvent.change(screen.getByLabelText('Search Cortex symbols, files, or knowledge'), {
+      target: { value: 'billing.rs' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Query/i }));
+    expect((await screen.findAllByText(/charge_cents/)).length).toBeGreaterThanOrEqual(1);
+  });
 });
