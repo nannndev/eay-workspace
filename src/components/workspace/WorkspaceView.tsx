@@ -898,6 +898,18 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
   }, [pendingPrompt, localPendingPrompt, onConsumePendingPrompt]);
 
   const totalPanes = countLeafPanes(layoutState.root);
+  const visibleSessionIds = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          listLeafPanes(layoutState.root).flatMap((p) => {
+            const t = p.tabs.find((x) => x.id === p.activeTabId) || p.tabs[0];
+            return t?.kind === 'session' ? [t.sessionId] : [];
+          })
+        )
+      ),
+    [layoutState.root]
+  );
   const focusedActiveTab =
     focusedPane.tabs.find((t) => t.id === focusedPane.activeTabId) ||
     focusedPane.tabs[0] ||
@@ -1029,6 +1041,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
                   onOpenGatewaySettings={onOpenGatewaySettings}
                   onOpenArtifact={handleOpenArtifact}
                   onSendFileToChat={handleSendFileToChat}
+                  visibleSessionIds={visibleSessionIds}
                 />
 
                 <DragOverlay dropAnimation={null} zIndex={60}>
