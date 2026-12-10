@@ -117,6 +117,7 @@ export interface WorkspaceSplitContainerProps {
   onImportJsonSession?: (imported: WorkspaceSession) => void;
   onOpenGatewaySettings: () => void;
   onOpenArtifact: (art: Omit<CanvasArtifact, 'id' | 'updatedAt'>) => void;
+  onPreviewUrlInCanvas?: (url: string) => void;
   onSendFileToChat: (payload: { prompt: string; title?: string }) => void;
   /** Session id showing in each leaf pane's active tab, for cross-pane "send to all". */
   visibleSessionIds?: string[];
@@ -558,6 +559,7 @@ const LeafPaneView: React.FC<LeafPaneViewProps> = ({
   onImportJsonSession,
   onOpenGatewaySettings,
   onOpenArtifact,
+  onPreviewUrlInCanvas,
   onSendFileToChat,
   visibleSessionIds,
 }) => {
@@ -702,6 +704,7 @@ const LeafPaneView: React.FC<LeafPaneViewProps> = ({
             onConsumePendingArtifactAttachment={onConsumePendingArtifactAttachment}
             workspaceFiles={workspaceFiles}
             onOpenArtifact={onOpenArtifact}
+            onPreviewUrlInCanvas={onPreviewUrlInCanvas}
             onOpenFileInPane={(path, preferDiff) =>
               onOpenFileInPane(pane.id, path, preferDiff)
             }

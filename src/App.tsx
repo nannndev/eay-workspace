@@ -556,6 +556,20 @@ export default function App() {
         if (existing) {
           return { ...prev, activeArtifactId: existing.id };
         }
+        const existingByTitle = prev.artifacts.find(
+          (a) => a.title.toLowerCase() === artifact.title.toLowerCase()
+        );
+        if (existingByTitle) {
+          const now = Date.now();
+          return {
+            ...prev,
+            artifacts: prev.artifacts.map((a) =>
+              a.id === existingByTitle.id ? { ...a, ...artifact, updatedAt: now } : a
+            ),
+            activeArtifactId: existingByTitle.id,
+            updatedAt: now,
+          };
+        }
         return {
           ...prev,
           artifacts: [...prev.artifacts, { ...artifact, id, updatedAt: Date.now() }],

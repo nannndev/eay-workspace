@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useId, useMemo } from 'react';
 import {
   AlertCircle,
   Download,
@@ -10,6 +10,13 @@ import { CSVPreview } from './CSVPreview';
 import { ImagePreview } from './ImagePreview';
 import { MarkdownPreview } from './MarkdownPreview';
 
+export interface HtmlPreviewRuntimeError {
+  message: string;
+  line?: number;
+  col?: number;
+  timestamp: number;
+}
+
 export interface FileRichPreviewProps {
   path: string;
   content: string;
@@ -19,7 +26,12 @@ export interface FileRichPreviewProps {
   size?: number;
   error?: string;
   compact?: boolean;
+  defaultShowOutline?: boolean;
+  htmlViewport?: 'desktop' | 'tablet' | 'mobile';
+  reloadKey?: number;
   onOpenCode?: () => void;
+  onPreviewUrl?: (url: string) => void;
+  onRuntimeError?: (err: HtmlPreviewRuntimeError) => void;
 }
 
 function formatBytes(bytes?: number): string {
@@ -37,6 +49,42 @@ function triggerDownload(filename: string, href: string, mime = 'application/pdf
   a.click();
 }
 
+function injectHtmlErrorBridge(html: string, previewId: string): string {
+  const bridge = `<script>(function(){
+  var pid=${JSON.stringify(previewId)};
+  function emit(msg,line,col){
+    try{parent.postMessage({type:'eay-canvas-preview-error',previewId:pid,message:String(msg||'Runtime error'),line:typeof line==='number'?line:undefined,col:typeof col==='number'?col:undefined},'*');}catch(_){}
+  }
+  window.addEventListener('error',function(e){
+    emit(e.message||(e.error&&e.error.message)||'Uncaught error',e.lineno,e.colno);
+  });
+  window.addEventListener('unhandledrejection',function(e){
+    var r=e.reason;
+    emit('Unhandled Promise rejection: '+(r&&r.message?r.message:String(r)));
+  });
+  var origErr=console.error;
+  console.error=function(){
+    try{
+      var parts=[];
+      for(var i=0;i<arguments.length;i++){
+        var a=arguments[i];
+        parts.push(typeof a==='object'&&a!==null?(a.message||JSON.stringify(a)):String(a));
+      }
+      emit(parts.join(' '));
+    }catch(_){}
+    if(origErr) origErr.apply(console,arguments);
+  };
+})();</script>`;
+
+  if (/<head[\s>]/i.test(html)) {
+    return html.replace(/<head([^>]*)>/i, `<head$1>${bridge}`);
+  }
+  if (/<html[\s>]/i.test(html)) {
+    return html.replace(/<html([^>]*)>/i, `<html$1><head>${bridge}</head>`);
+  }
+  return `<!doctype html><html><head><meta charset="utf-8" />${bridge}</head><body>${html}</body></html>`;
+}
+
 export const FileRichPreview: React.FC<FileRichPreviewProps> = ({
   path,
   content,
@@ -46,8 +94,42 @@ export const FileRichPreview: React.FC<FileRichPreviewProps> = ({
   size,
   error,
   compact = false,
+  defaultShowOutline = false,
+  htmlViewport = 'desktop',
+  reloadKey = 0,
   onOpenCode,
+  onPreviewUrl,
+  onRuntimeError,
 }) => {
+  const previewId = useId();
+
+  useEffect(() => {
+    if (previewKind !== 'html' || !onRuntimeError) return;
+    const handleMessage = (ev: MessageEvent) => {
+      const data = ev.data;
+      if (
+        data &&
+        data.type === 'eay-canvas-preview-error' &&
+        data.previewId === previewId &&
+        typeof data.message === 'string'
+      ) {
+        onRuntimeError({
+          message: data.message,
+          line: typeof data.line === 'number' ? data.line : undefined,
+          col: typeof data.col === 'number' ? data.col : undefined,
+          timestamp: Date.now(),
+        });
+      }
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [previewKind, previewId, onRuntimeError]);
+
+  const htmlSrcDoc = useMemo(
+    () => (previewKind === 'html' ? injectHtmlErrorBridge(content, previewId) : ''),
+    [previewKind, content, previewId]
+  );
+
   const formattedJson = useMemo(() => {
     if (previewKind !== 'json') return { ok: true, text: content, err: null as string | null };
     try {
@@ -82,18 +164,49 @@ export const FileRichPreview: React.FC<FileRichPreviewProps> = ({
   }
 
   if (previewKind === 'markdown') {
-    return <MarkdownPreview path={path} content={content} compact={compact} />;
+    return (
+      <MarkdownPreview
+        path={path}
+        content={content}
+        compact={compact}
+        defaultShowOutline={defaultShowOutline}
+        onPreviewUrl={onPreviewUrl}
+      />
+    );
   }
 
   if (previewKind === 'html') {
+    const isConstrainedViewport = htmlViewport !== 'desktop';
     return (
-      <div className="h-full w-full bg-white flex flex-col">
-        <iframe
-          title={`Preview ${path}`}
-          sandbox="allow-scripts"
-          srcDoc={content}
-          className="w-full flex-1 border-0 bg-white"
-        />
+      <div
+        className={`h-full w-full flex flex-col ${
+          isConstrainedViewport ? 'bg-[var(--bg-code)] items-center overflow-auto p-2' : 'bg-white'
+        }`}
+      >
+        <div
+          className={`h-full flex-1 flex flex-col bg-white transition-[width] duration-200 ${
+            isConstrainedViewport
+              ? 'rounded-[var(--radius-sm)] overflow-hidden border border-[var(--border-subtle)] shadow-md'
+              : 'w-full'
+          }`}
+          style={{
+            width:
+              htmlViewport === 'mobile'
+                ? '390px'
+                : htmlViewport === 'tablet'
+                  ? '768px'
+                  : '100%',
+            maxWidth: '100%',
+          }}
+        >
+          <iframe
+            key={`${previewId}-${reloadKey}`}
+            title={`Preview ${path}`}
+            sandbox="allow-scripts"
+            srcDoc={htmlSrcDoc}
+            className="w-full flex-1 border-0 bg-white"
+          />
+        </div>
       </div>
     );
   }

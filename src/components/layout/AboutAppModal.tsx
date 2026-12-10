@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   BookOpen,
   ExternalLink,
@@ -73,19 +74,31 @@ export const AboutAppModal: React.FC<AboutAppModalProps> = ({
   health,
   updater,
 }) => {
-  if (!open) return null;
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  if (!open || typeof document === 'undefined') return null;
 
   const workspaceVersion = updater?.currentVersion || '0.3.0';
   const gatewayVersion = health.status === 'ok' ? `v${health.version || '0.13.0'}` : 'Offline';
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-[3px] p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="About EAY Workspace"
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 backdrop-blur-[3px] p-4"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-2xl overflow-hidden"
+        className="w-full max-w-md max-h-[calc(100vh-2rem)] flex flex-col rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-2xl overflow-hidden"
       >
         {/* Header / Brand Hero */}
         <div
@@ -131,7 +144,7 @@ export const AboutAppModal: React.FC<AboutAppModalProps> = ({
         </div>
 
         {/* Links */}
-        <div className="p-3 space-y-1">
+        <div className="p-3 space-y-1 overflow-y-auto min-h-0 flex-1">
           {COMMUNITY_LINKS.map((item) => {
             const Icon = item.icon;
             return (
@@ -213,6 +226,7 @@ export const AboutAppModal: React.FC<AboutAppModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

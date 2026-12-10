@@ -96,4 +96,94 @@ describe('MessageList', () => {
     props.rerender({ visibleMessages: withAnswer, session: { ...props.session, messages: withAnswer } });
     await waitFor(() => expect(screen.queryByText('thinking hard')).toBeNull());
   });
+
+  it('virtualizes large conversations so only the visible window plus overscan mounts in the DOM', async () => {
+    const originalClientHeight = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'clientHeight'
+    );
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+      configurable: true,
+      get() {
+        return 600;
+      },
+    });
+
+    try {
+      const longThread: WorkspaceMessage[] = Array.from({ length: 100 }, (_, i) =>
+        msg(i % 2 === 0 ? 'user' : 'assistant', `Message number ${i}`, { id: `m_${i}` })
+      );
+      const props = makeProps(longThread, { virtualizeThreshold: 16, virtualizeOverscan: 3 });
+      const { container } = render(<MessageList {...props} />);
+
+      const listEl = container.querySelector('[data-virtualized]');
+      expect(listEl?.getAttribute('data-virtualized')).toBe('true');
+
+      const mountedRows = container.querySelectorAll('[data-message-id]');
+      expect(mountedRows.length).toBeLessThan(25);
+      expect(mountedRows.length).toBeGreaterThan(3);
+      expect(container.querySelector('[data-virtual-spacer="bottom"]')).toBeTruthy();
+    } finally {
+      if (originalClientHeight) {
+        Object.defineProperty(HTMLElement.prototype, 'clientHeight', originalClientHeight);
+      } else {
+        delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
+      }
+    }
+  });
+
+  it('keeps the active streaming assistant turn mounted even when scrolled to the top of a long thread', async () => {
+    const originalClientHeight = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'clientHeight'
+    );
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+      configurable: true,
+      get() {
+        return 600;
+      },
+    });
+
+    try {
+      const longThread: WorkspaceMessage[] = Array.from({ length: 80 }, (_, i) =>
+        msg(
+          i % 2 === 0 ? 'user' : 'assistant',
+          i === 79 ? 'Streaming token chunk 1' : `Historical turn ${i}`,
+          { id: `m_${i}` }
+        )
+      );
+      const props = makeProps(longThread, {
+        isStreaming: true,
+        virtualizeThreshold: 16,
+        virtualizeOverscan: 2,
+      });
+      const { container, rerender } = render(<MessageList {...props} />);
+
+      // Top items are mounted, middle items are virtualized out, and the streaming tail stays mounted
+      expect(container.querySelector('[data-message-id="m_0"]')).toBeTruthy();
+      expect(container.querySelector('[data-message-id="m_40"]')).toBeNull();
+      expect(container.querySelector('[data-message-id="m_79"]')).toBeTruthy();
+      expect(screen.getByText('Streaming token chunk 1')).toBeTruthy();
+
+      // Updating the streaming message updates only the tail cleanly
+      const updated = [
+        ...longThread.slice(0, 79),
+        { ...longThread[79], content: 'Streaming token chunk 1 + chunk 2' },
+      ];
+      rerender(
+        <MessageList
+          {...props}
+          visibleMessages={updated}
+          session={{ ...props.session, messages: updated }}
+        />
+      );
+      expect(screen.getByText('Streaming token chunk 1 + chunk 2')).toBeTruthy();
+    } finally {
+      if (originalClientHeight) {
+        Object.defineProperty(HTMLElement.prototype, 'clientHeight', originalClientHeight);
+      } else {
+        delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
+      }
+    }
+  });
 });

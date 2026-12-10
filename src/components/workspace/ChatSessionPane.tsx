@@ -52,6 +52,8 @@ import { detectWhipContext } from '../../lib/workspace/smartWhip';
 import { WorkspaceBannersAndUtilityBar } from './WorkspaceBannersAndUtilityBar';
 import { getWebMode } from '../../lib/workspace/webMode';
 import { useContainerWidth } from '../../hooks/ui/useContainerWidth';
+import { ResearchClarifyCard } from './ResearchClarifyCard';
+import { shouldPromptResearchClarification } from '../../lib/workspace/modeGuidance';
 
 const SessionActivityHistoryPanel = lazy(() =>
   import('./SessionActivityHistoryPanel').then((m) => ({
@@ -90,6 +92,7 @@ export interface ChatSessionPaneProps {
   onConsumePendingArtifactAttachment?: () => void;
   workspaceFiles?: ProjectWorkspaceFilesController;
   onOpenArtifact: (art: Omit<CanvasArtifact, 'id' | 'updatedAt'>) => void;
+  onPreviewUrlInCanvas?: (url: string) => void;
   onOpenFileInPane?: (path: string, preferDiff?: boolean) => void;
   splitLayoutVisible?: boolean;
   splitPaneCount?: number;
@@ -121,6 +124,7 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
   onConsumePendingArtifactAttachment,
   workspaceFiles,
   onOpenArtifact,
+  onPreviewUrlInCanvas,
   onOpenFileInPane,
   splitLayoutVisible,
   splitPaneCount,
@@ -212,6 +216,10 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
   const [scrubCount, setScrubCount] = useState<number | null>(null);
   const [hasDockedQuestion, setHasDockedQuestion] = useState(false);
   const [showComposerOverride, setShowComposerOverride] = useState(false);
+  const [pendingResearchClarify, setPendingResearchClarify] = useState<{
+    prompt: string;
+    attachments: MessageAttachment[];
+  } | null>(null);
   const [undoBuffer, setUndoBuffer] = useState<{
     sessionId: string;
     messages: WorkspaceMessage[];
@@ -293,6 +301,7 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
     setScrubCount(null);
     setUndoBuffer(null);
     setShowComposerOverride(false);
+    setPendingResearchClarify(null);
   }, [session.id]);
 
   useEffect(() => {
@@ -307,9 +316,15 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
     }
   }, [scrubCount, session.messages.length]);
 
+  const prevVisibleCountRef = useRef(visibleMessages.length);
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [visibleMessages.length, isStreaming]);
+    const prevCount = prevVisibleCountRef.current;
+    prevVisibleCountRef.current = visibleMessages.length;
+    // Scroll to bottom when a new message is appended; live streaming follow is handled by MessageList
+    if (visibleMessages.length > prevCount) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [visibleMessages.length]);
 
   useEffect(() => {
     if (!textareaRef.current) return;
@@ -484,6 +499,34 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
     setScrubCount(null);
   };
 
+  const dispatchPrompt = async (promptText: string, sent: MessageAttachment[]) => {
+    const baseMessages = isScrubbing
+      ? session.messages.slice(0, scrubCount)
+      : session.messages;
+
+    if (isScrubbing) {
+      setUndoBuffer({
+        sessionId: session.id,
+        messages: session.messages,
+        artifacts: session.artifacts,
+        activeArtifactId: session.activeArtifactId,
+      });
+      setScrubCount(null);
+    } else {
+      setUndoBuffer(null);
+    }
+
+    if (broadcastOn) {
+      // Mirror the prompt to idle chats in the other panes; busy ones are skipped, not interrupted.
+      for (const other of broadcastSessions) {
+        if (!chat.isSessionStreaming(other.id)) {
+          void chat.send(other, other.messages, promptText, sent);
+        }
+      }
+    }
+    await chat.send(session, baseMessages, promptText, sent);
+  };
+
   const handleSend = async (overridePrompt?: string) => {
     const promptText = (overridePrompt ?? input).trim();
     if (!promptText && attachments.length === 0) return;
@@ -510,34 +553,22 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
       return;
     }
 
-    const baseMessages = isScrubbing
-      ? session.messages.slice(0, scrubCount)
-      : session.messages;
-
-    if (isScrubbing) {
-      setUndoBuffer({
-        sessionId: session.id,
-        messages: session.messages,
-        artifacts: session.artifacts,
-        activeArtifactId: session.activeArtifactId,
-      });
-      setScrubCount(null);
-    } else {
-      setUndoBuffer(null);
+    const activeMessageCount = isScrubbing ? scrubCount : session.messages.length;
+    if (
+      !overridePrompt &&
+      session.mode === 'research' &&
+      shouldPromptResearchClarification(promptText, activeMessageCount)
+    ) {
+      setPendingResearchClarify({ prompt: promptText, attachments });
+      setInput('');
+      setAttachments([]);
+      return;
     }
 
     const sent = attachments;
     setInput('');
     setAttachments([]);
-    if (broadcastOn) {
-      // Mirror the prompt to idle chats in the other panes; busy ones are skipped, not interrupted.
-      for (const other of broadcastSessions) {
-        if (!chat.isSessionStreaming(other.id)) {
-          void chat.send(other, other.messages, promptText, sent);
-        }
-      }
-    }
-    await chat.send(session, baseMessages, promptText, sent);
+    await dispatchPrompt(promptText, sent);
   };
 
   // Auto-dispatch the next queued prompt as soon as streaming finishes for this session
@@ -634,9 +665,20 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
     [session.teamId, teams]
   );
 
+  const messageRunIdSignature = useMemo(() => {
+    let sig = '';
+    for (let i = 0; i < session.messages.length; i++) {
+      const rid = session.messages[i].runId;
+      if (rid) sig += `${rid}|`;
+    }
+    return sig;
+  }, [session.messages]);
+
   const { eventsByRunId, subagentsByRunId, activeLineageIds } = useMemo(
     () => computeRunLineageMaps(liveEvents, subagentTree, session.messages, activeRunId),
-    [liveEvents, subagentTree, session.messages, activeRunId]
+    // computeRunLineageMaps only inspects msg.runId; keying on messageRunIdSignature keeps Maps stable during text streaming
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [liveEvents, subagentTree, messageRunIdSignature, activeRunId]
   );
 
   const activeRunEvents = useMemo(
@@ -652,7 +694,8 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
       if (m.runId) ids.add(m.runId);
     }
     return ids;
-  }, [activeRunId, activeLineageIds, session.messages]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeRunId, activeLineageIds, messageRunIdSignature]);
 
   useEffect(() => {
     if (!activeRunId || activeRunEvents.length === 0) return;
@@ -748,6 +791,7 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
   );
 
   const requestPreview = useMemo(() => {
+    if (!inspectOpen) return null;
     const msgs = [
       ...session.messages.slice(-4).map((m) => ({ role: m.role, content: m.content })),
       ...(input.trim() ? [{ role: 'user' as const, content: input.trim() }] : []),
@@ -772,7 +816,7 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
       maxContextChars: session.maxContextChars,
       temperature: session.temperature,
     });
-  }, [config, session, input]);
+  }, [inspectOpen, config, session, input]);
 
   const corsCommand = `eay-gateway --console-origin ${window.location.origin}`;
 
@@ -795,8 +839,16 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
   const navigate = useNavigate();
   const { tasks: projectTasks } = useProjectTasks(session.projectId);
 
+  // Freeze task-reference full-thread scan while streaming tokens; refreshes when turn count changes or stream finishes
+  const linkedTasksCacheRef = useRef<typeof projectTasks>([]);
   const linkedTasks = useMemo(() => {
-    if (!session.projectId || projectTasks.length === 0) return [];
+    if (!session.projectId || projectTasks.length === 0) {
+      linkedTasksCacheRef.current = [];
+      return [];
+    }
+    if (isStreaming && linkedTasksCacheRef.current.length > 0) {
+      return linkedTasksCacheRef.current;
+    }
     const seen = new Set<string>();
     const result: typeof projectTasks = [];
     // 1. Direct task run session match
@@ -806,10 +858,11 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
         result.push(t);
       }
     }
-    // 2. Tasks mentioned in session title or messages (@KEY or [KEY])
+    // 2. Tasks mentioned in session title or completed messages (@KEY or [KEY])
+    const scanMessages = isStreaming ? session.messages.slice(0, -1) : session.messages;
     const haystack = [
       session.title || '',
-      ...session.messages.map((m) => m.content || ''),
+      ...scanMessages.map((m) => m.content || ''),
     ].join('\n');
     for (const t of projectTasks) {
       if (seen.has(t.id)) continue;
@@ -818,8 +871,11 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
         result.push(t);
       }
     }
-    return result.slice(0, 6);
-  }, [session.id, session.projectId, session.title, session.messages, projectTasks]);
+    const sliced = result.slice(0, 6);
+    linkedTasksCacheRef.current = sliced;
+    return sliced;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.id, session.projectId, session.title, session.messages.length, isStreaming, projectTasks]);
 
   const snapshotLayout = appearance.snapshotLayout || 'popover';
   const sharedSnapshotProps: SessionSnapshotProps = {
@@ -1060,6 +1116,7 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
               textareaRef.current?.focus();
             }}
             onOpenArtifact={onOpenArtifact}
+            onPreviewUrl={onPreviewUrlInCanvas}
             onPinMessage={handlePinMessageToCanvas}
             onSaveToMemory={
               session.projectId ? (msg) => void handleSaveMessageToMemory(msg) : undefined
@@ -1161,7 +1218,32 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
           </div>
         )}
 
-        {(!hasDockedQuestion || showComposerOverride) && (
+        {pendingResearchClarify && !isStreaming && (
+          <div className={`w-full px-4 pb-3 ${effectiveContainerWidthClass}`}>
+            <ResearchClarifyCard
+              prompt={pendingResearchClarify.prompt}
+              onConfirm={(enrichedPrompt) => {
+                const pending = pendingResearchClarify;
+                setPendingResearchClarify(null);
+                void dispatchPrompt(enrichedPrompt, pending.attachments);
+              }}
+              onSkipAndSendRaw={() => {
+                const pending = pendingResearchClarify;
+                setPendingResearchClarify(null);
+                void dispatchPrompt(pending.prompt, pending.attachments);
+              }}
+              onCancel={() => {
+                const pending = pendingResearchClarify;
+                setPendingResearchClarify(null);
+                setInput(pending.prompt);
+                setAttachments(pending.attachments);
+                requestAnimationFrame(() => textareaRef.current?.focus());
+              }}
+            />
+          </div>
+        )}
+
+        {(!hasDockedQuestion || showComposerOverride) && !(pendingResearchClarify && !isStreaming) && (
           <Composer
             busySendMode={busySendMode}
             onToggleBusySendMode={toggleBusySendMode}
@@ -1196,7 +1278,7 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
       </div>
 
       {/* Request Inspector Modal */}
-      {inspectOpen && (
+      {inspectOpen && requestPreview && (
         <Suspense fallback={null}>
           <RequestInspectorModal
             isOpen={inspectOpen}

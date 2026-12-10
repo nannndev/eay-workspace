@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
@@ -658,18 +659,20 @@ export const ProviderQuotaFooterBar: React.FC<ProviderQuotaFooterBarProps> = ({
       </footer>
       )}
 
-      {/* Animated Provider Quota Detail Modal */}
-      <AnimatePresence>
-        {selectedItem && (
-          <motion.div
-            key="provider-quota-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
-            onClick={() => setSelectedId(null)}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[3px] p-4"
-          >
+      {/* Animated Provider Quota Detail Modal (portaled to body so sidebar transforms never clip it) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {selectedItem && (
+              <motion.div
+                key="provider-quota-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.16 }}
+                onClick={() => setSelectedId(null)}
+                className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 backdrop-blur-[3px] p-4"
+              >
             <motion.div
               key={selectedItem.providerId}
               initial={{ opacity: 0, scale: 0.94, y: 12 }}
@@ -901,7 +904,9 @@ export const ProviderQuotaFooterBar: React.FC<ProviderQuotaFooterBarProps> = ({
             </motion.div>
           </motion.div>
         )}
-      </AnimatePresence>
+          </AnimatePresence>,
+          document.body
+        )}
     </>
   );
 };

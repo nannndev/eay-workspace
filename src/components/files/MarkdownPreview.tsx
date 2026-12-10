@@ -176,6 +176,8 @@ export interface MarkdownPreviewProps {
   path: string;
   content: string;
   compact?: boolean;
+  defaultShowOutline?: boolean;
+  onPreviewUrl?: (url: string) => void;
 }
 
 /**
@@ -186,8 +188,10 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
   path,
   content,
   compact = false,
+  defaultShowOutline = false,
+  onPreviewUrl,
 }) => {
-  const [showOutline, setShowOutline] = useState(false);
+  const [showOutline, setShowOutline] = useState(defaultShowOutline);
   const [copiedRaw, setCopiedRaw] = useState(false);
 
   const headings = useMemo(() => extractHeadings(content), [content]);
@@ -251,14 +255,29 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
         const safeHref = sanitizeHref(href);
         const isExternal = safeHref?.startsWith('http://') || safeHref?.startsWith('https://');
         return (
-          <a
-            href={safeHref}
-            target={isExternal ? '_blank' : undefined}
-            rel={isExternal ? 'noopener noreferrer' : undefined}
-            className="text-[var(--accent)] underline decoration-[var(--accent)]/40 underline-offset-2 hover:decoration-[var(--accent)] transition-colors"
-          >
-            {children}
-          </a>
+          <span className="inline-flex items-baseline gap-1">
+            <a
+              href={safeHref}
+              target={isExternal ? '_blank' : undefined}
+              rel={isExternal ? 'noopener noreferrer' : undefined}
+              className="text-[var(--accent)] underline decoration-[var(--accent)]/40 underline-offset-2 hover:decoration-[var(--accent)] transition-colors"
+            >
+              {children}
+            </a>
+            {isExternal && safeHref && onPreviewUrl && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onPreviewUrl(safeHref);
+                }}
+                title="Preview URL in Canvas"
+                className="text-[10px] font-mono text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors cursor-pointer"
+              >
+                [preview]
+              </button>
+            )}
+          </span>
         );
       },
       ul: ({ children, className }) => {
@@ -374,7 +393,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
         );
       },
     };
-  }, []);
+  }, [onPreviewUrl]);
 
   if (!content.trim()) {
     return (

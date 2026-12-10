@@ -13,6 +13,7 @@ import {
 } from '../../lib/gateway';
 import { extractArtifactsFromMarkdown } from '../../lib/workspace/workspaceStore';
 import { getWebMode } from '../../lib/workspace/webMode';
+import { getWorkspaceModeGuidance } from '../../lib/workspace/modeGuidance';
 
 type SessionUpdater = (updater: (prev: WorkspaceSession) => WorkspaceSession) => void;
 type SessionByIdUpdater = (
@@ -144,15 +145,67 @@ export function useChatStream(
       streamsRef.current.set(targetSessionId, { runId, controller });
       setActiveRunsBySession((prev) => ({ ...prev, [targetSessionId]: runId }));
 
-      const messages = [...baseMessages, userMsg].map((m) => ({
+      const baseFormattedMessages = [...baseMessages, userMsg].map((m) => ({
         role: m.role,
         content: m.content,
         attachments: m.attachments,
       }));
+      const modeGuidance = getWorkspaceModeGuidance(session.mode);
+      const hasSystemMsg = baseFormattedMessages.some((m) => m.role === 'system');
+      const messages =
+        modeGuidance && !hasSystemMsg
+          ? [{ role: 'system' as const, content: modeGuidance }, ...baseFormattedMessages]
+          : baseFormattedMessages;
 
       let content = '';
       let reasoning = '';
       let model = session.model;
+      let hasFlushedFirstToken = false;
+      let pendingTokenFlush = false;
+      let flushRafId: number | null = null;
+      let flushTimerId: number | null = null;
+
+      const clearPendingFlushTimers = () => {
+        if (flushRafId !== null && typeof window !== 'undefined') {
+          window.cancelAnimationFrame(flushRafId);
+          flushRafId = null;
+        }
+        if (flushTimerId !== null && typeof window !== 'undefined') {
+          window.clearTimeout(flushTimerId);
+          flushTimerId = null;
+        }
+      };
+
+      const flushPendingTokens = () => {
+        clearPendingFlushTimers();
+        if (!pendingTokenFlush) return;
+        pendingTokenFlush = false;
+        patchAssistant({ content, reasoning, model });
+      };
+
+      const scheduleTokenFlush = () => {
+        pendingTokenFlush = true;
+        // Commit the very first token immediately for zero-latency TTFT
+        if (!hasFlushedFirstToken) {
+          hasFlushedFirstToken = true;
+          flushPendingTokens();
+          return;
+        }
+        if (flushRafId !== null || flushTimerId !== null) return;
+        if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+          flushRafId = window.requestAnimationFrame(() => {
+            flushRafId = null;
+            flushPendingTokens();
+          });
+          // Fallback if tab is backgrounded and rAF is throttled
+          flushTimerId = window.setTimeout(() => {
+            flushTimerId = null;
+            flushPendingTokens();
+          }, 48);
+        } else {
+          flushPendingTokens();
+        }
+      };
 
       try {
         if (session.projectId) {
@@ -202,39 +255,81 @@ export function useChatStream(
             if (t.content) content += t.content;
             if (t.reasoning) reasoning += t.reasoning;
             if (t.model) model = t.model;
-            patchAssistant({ content, reasoning, model });
+            scheduleTokenFlush();
           },
-          onUsage: (usage) => patchAssistant({ usage }),
+          onUsage: (usage) => {
+            flushPendingTokens();
+            patchAssistant({ usage });
+          },
         });
 
+        flushPendingTokens();
         const durationMs = elapsed();
         const extracted = extractArtifactsFromMarkdown(content);
         updateTarget((prev) => {
-          const art: CanvasArtifact | null = extracted[0]
-            ? {
-              ...extracted[0],
-              id: `art_${Math.random().toString(36).slice(2, 9)}`,
-              updatedAt: Date.now(),
+          const extractedFirst = extracted[0] || null;
+          let nextArtifacts = prev.artifacts;
+          let nextActiveArtifactId = prev.activeArtifactId;
+
+          if (extractedFirst) {
+            const matchingExisting = prev.artifacts.find(
+              (a) => a.title.toLowerCase() === extractedFirst.title.toLowerCase()
+            );
+            if (matchingExisting) {
+              nextArtifacts = prev.artifacts.map((a) =>
+                a.id === matchingExisting.id
+                  ? {
+                      ...a,
+                      content: extractedFirst.content,
+                      language: extractedFirst.language,
+                      kind: extractedFirst.kind,
+                      updatedAt: Date.now(),
+                    }
+                  : a
+              );
+              nextActiveArtifactId = matchingExisting.id;
+            } else {
+              const art: CanvasArtifact = {
+                ...extractedFirst,
+                id: `art_${Math.random().toString(36).slice(2, 9)}`,
+                updatedAt: Date.now(),
+              };
+              nextArtifacts = [...prev.artifacts, art];
+              nextActiveArtifactId = art.id;
             }
-            : null;
+          }
+
           return {
             ...prev,
-            artifacts: art ? [...prev.artifacts, art] : prev.artifacts,
-            activeArtifactId: art ? art.id : prev.activeArtifactId,
-            messages: prev.messages.map((m) => (m.id === assistantId ? { ...m, durationMs } : m)),
+            artifacts: nextArtifacts,
+            activeArtifactId: nextActiveArtifactId,
+            messages: prev.messages.map((m) =>
+              m.id === assistantId ? { ...m, content, reasoning, model, durationMs } : m
+            ),
             updatedAt: Date.now(),
           };
         });
       } catch (err) {
+        clearPendingFlushTimers();
+        pendingTokenFlush = false;
         if ((err as Error)?.name === 'AbortError') {
-          patchAssistant({ content: content || 'Generation stopped.', durationMs: elapsed() });
+          patchAssistant({
+            content: content || 'Generation stopped.',
+            reasoning,
+            model,
+            durationMs: elapsed(),
+          });
         } else {
           patchAssistant({
+            content,
+            reasoning,
+            model,
             error: err instanceof Error ? err.message : 'Request failed',
             durationMs: elapsed(),
           });
         }
       } finally {
+        clearPendingFlushTimers();
         if (streamsRef.current.get(targetSessionId)?.runId === runId) {
           streamsRef.current.delete(targetSessionId);
           setActiveRunsBySession((prev) => {

@@ -210,6 +210,10 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
     id: number;
     artifact: CanvasArtifact;
   } | null>(null);
+  const [pendingLiveUrl, setPendingLiveUrl] = useState<{
+    id: number;
+    url: string;
+  } | null>(null);
 
   // dnd-kit drag state for smooth intra-workspace tab reordering, cross-pane move, swap, and split
   const [activeDndItem, setActiveDndItem] = useState<WorkspaceDndActiveData | null>(null);
@@ -832,6 +836,19 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
         if (existing) {
           return { ...prev, activeArtifactId: existing.id };
         }
+        const existingByTitle = prev.artifacts.find(
+          (a) => a.title.toLowerCase() === art.title.toLowerCase()
+        );
+        if (existingByTitle) {
+          const now = Date.now();
+          return {
+            ...prev,
+            artifacts: prev.artifacts.map((a) =>
+              a.id === existingByTitle.id ? { ...a, ...art, updatedAt: now } : a
+            ),
+            activeArtifactId: existingByTitle.id,
+          };
+        }
         const next: CanvasArtifact = {
           ...art,
           id: newId,
@@ -846,6 +863,14 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
       onToggleCanvas(true);
     },
     [onOpenFileInCanvas, handleUpdateSessionForId, focusedSession.id, onToggleCanvas]
+  );
+
+  const handlePreviewUrlInCanvas = useCallback(
+    (url: string) => {
+      setPendingLiveUrl({ id: Date.now(), url });
+      onToggleCanvas(true);
+    },
+    [onToggleCanvas]
   );
 
   const focusChatTabForPrompt = useCallback(() => {
@@ -1040,6 +1065,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
                   onImportJsonSession={onImportJsonSession}
                   onOpenGatewaySettings={onOpenGatewaySettings}
                   onOpenArtifact={handleOpenArtifact}
+                  onPreviewUrlInCanvas={handlePreviewUrlInCanvas}
                   onSendFileToChat={handleSendFileToChat}
                   visibleSessionIds={visibleSessionIds}
                 />
@@ -1237,6 +1263,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
                   onConsumePendingArtifactAttachment={() => setPendingArtifactAttachment(null)}
                   workspaceFiles={workspaceFiles}
                   onOpenArtifact={handleOpenArtifact}
+                  onPreviewUrlInCanvas={handlePreviewUrlInCanvas}
                   onOpenFileInPane={(path, preferDiff) =>
                     handleOpenFileInPane(focusedPane.id, path, preferDiff)
                   }
@@ -1342,6 +1369,8 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
                   mode={focusedSession.mode}
                   artifacts={focusedSession.artifacts}
                   activeArtifactId={focusedSession.activeArtifactId}
+                  pendingLiveUrl={pendingLiveUrl}
+                  onConsumePendingLiveUrl={() => setPendingLiveUrl(null)}
                   onSelectArtifact={(id) =>
                     handleUpdateSessionForId(focusedSession.id, (prev) => ({
                       ...prev,
