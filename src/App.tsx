@@ -783,6 +783,12 @@ export default function App() {
             onDismissEyaSessionNotice={dismissEyaSessionNotice}
             activeProjectName={activeProject?.name}
             reducedMotion={appearance.motionPreset === 'reduced'}
+            quotaSlot={
+              <ProviderQuotaFooterBar
+                variant="compact"
+                onOpenGatewayProviders={() => navigate('/gateway/providers')}
+              />
+            }
           />
         </div>
       </motion.aside>
@@ -1062,9 +1068,6 @@ export default function App() {
               </AnimatePresence>
               {!sidebarsSwapped && filesExplorerNode}
             </div>
-            <ProviderQuotaFooterBar
-              onOpenGatewayProviders={() => navigate('/gateway/providers')}
-            />
           </div>
           {sidebarsSwapped && mainSidebarNode}
 
@@ -1147,6 +1150,7 @@ export default function App() {
                 onToggleSidebar={() => setSidebarOpen((v) => !v)}
                 onToggleCanvas={() => setShowCanvas((v) => !v)}
                 onOpenThemeStudio={() => setThemeModalOpen(true)}
+                onOpenGlobalSearch={() => setGlobalSearchOpen(true)}
                 onOpenShortcutsModal={() => setShortcutsModalOpen(true)}
                 onOpenWelcome={() => setWelcomeOpen(true)}
                 onSelectTheme={theme.selectTheme}

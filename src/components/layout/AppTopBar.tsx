@@ -34,20 +34,20 @@ const SECTION_TITLES: Record<Exclude<NavSection, 'workspace'>, string> = {
 };
 
 const TOGGLE_BASE =
-  'inline-flex items-center justify-center gap-1.5 h-7 px-2.5 text-xs font-medium rounded-[var(--radius-sm)] border transition-colors whitespace-nowrap shrink-0 cursor-pointer';
+  'inline-flex items-center justify-center gap-1.5 h-7 px-2 text-xs font-medium rounded-[var(--radius-sm)] border transition-colors whitespace-nowrap shrink-0 cursor-pointer';
 const toggleClass = (on: boolean) =>
   `${TOGGLE_BASE} ${
     on
-      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
-      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+      ? 'border-[var(--accent)]/45 bg-[var(--accent-soft)] text-[var(--text-primary)]'
+      : 'border-transparent bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
   }`;
 const iconToggleClass = (on: boolean, hasBadge = false) =>
   `inline-flex items-center justify-center h-7 ${
     hasBadge ? 'px-2 gap-1' : 'w-7'
   } text-xs font-medium rounded-[var(--radius-sm)] border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
     on
-      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
-      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+      ? 'border-[var(--accent)]/45 bg-[var(--accent-soft)] text-[var(--text-primary)]'
+      : 'border-transparent bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
   }`;
 
 interface AppTopBarProps {
@@ -195,17 +195,17 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
   return (
     <header
       onContextMenu={handleHeaderContextMenu}
-      className="relative z-40 h-13 px-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between gap-6 shrink-0"
+      className="relative z-40 h-11 px-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 flex items-center justify-between gap-4 shrink-0"
     >
       {/* Breadcrumb */}
-      <div className="flex items-center gap-2.5 min-w-0">
-        <div className="flex items-center gap-2 text-sm min-w-0">
+      <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-1.5 text-[13px] min-w-0">
           {props.isAscii && (
             <button
               type="button"
               onClick={(e) => props.onToggleAsciiMode?.({ x: e.clientX, y: e.clientY })}
               title="Fully ASCII Mode active (click to exit to Studio Mode)"
-              className="px-1.5 py-0.5 text-[10.5px] font-mono font-bold border border-[var(--accent)] text-[var(--accent)] bg-[var(--accent-soft)] shrink-0 cursor-pointer"
+              className="px-1.5 py-0.5 text-[10px] font-mono font-bold border border-[var(--accent)] text-[var(--accent)] bg-[var(--accent-soft)] shrink-0 cursor-pointer"
             >
               [ASCII]
             </button>
@@ -216,25 +216,25 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
                 <button
                   type="button"
                   onClick={props.onOpenProjectPage}
-                  title={`Open ${props.projectName} details (Overview, Coretext, Files & Usage)`}
-                  className={`group inline-flex items-center gap-1.5 h-7 px-2 -ml-1 rounded-[var(--radius-sm)] border text-xs font-medium transition-colors whitespace-nowrap min-w-0 max-w-[196px] cursor-pointer ${
+                  title={`Open ${props.projectName} details (Overview, Cortex, Files & Usage)`}
+                  className={`group inline-flex items-center gap-1.5 h-7 px-2 -ml-1.5 rounded-[var(--radius-sm)] text-xs font-medium transition-colors whitespace-nowrap min-w-0 max-w-[196px] cursor-pointer ${
                     navSection === 'projects'
-                      ? 'border-[var(--accent)]/50 bg-[var(--accent-soft)] text-[var(--text-primary)]'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]'
+                      ? 'bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                   }`}
                 >
                   <FolderOpen className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
                   <span className={`truncate ${NAME_PRIVACY_CLASS}`}>
                     {props.isAscii ? `~/${props.projectName}` : props.projectName}
                   </span>
-                  <ArrowUpRight className="w-3 h-3 text-[var(--text-muted)] group-hover:text-[var(--accent)] shrink-0 transition-colors" />
+                  <ArrowUpRight className="w-3 h-3 text-[var(--text-muted)] opacity-0 group-hover:opacity-100 group-hover:text-[var(--accent)] shrink-0 transition-opacity" />
                 </button>
               ) : (
                 <span className={`text-[var(--text-muted)] truncate max-w-[160px] ${NAME_PRIVACY_CLASS}`}>
                   {props.isAscii ? `~/${props.projectName}` : props.projectName}
                 </span>
               )}
-              <span className="text-[var(--text-muted)]" aria-hidden="true">
+              <span className="text-[var(--border-strong)] select-none" aria-hidden="true">
                 {props.isAscii ? '::' : '/'}
               </span>
             </>
@@ -245,8 +245,22 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
         </div>
       </div>
 
-      {/* Actions */}
-      <div className="flex items-center gap-1.5 shrink-0">
+      {/* Actions: Clean unified Command/Search trigger + Theme + Ghost Panel Toggles */}
+      <div className="flex items-center gap-1 shrink-0">
+        <button
+          type="button"
+          onClick={props.onOpenCommandPalette}
+          title={`Command Palette (${isMac ? '⌘K' : 'Ctrl+K'}) · Global Search (${isMac ? '⌘⇧P' : 'Ctrl+Shift+P'}) · Shortcuts (${isMac ? '⌘/' : 'Ctrl+/'})`}
+          aria-label={`Command Palette (${isMac ? '⌘K' : 'Ctrl+K'})`}
+          className="inline-flex items-center gap-2 h-7 px-2.5 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-canvas)]/75 border border-[var(--border-subtle)]/80 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-canvas)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <Search className="w-3.5 h-3.5 shrink-0 opacity-75" />
+          <span className="hidden md:inline text-[11.5px]">Search or command…</span>
+          <kbd className="text-[10px] font-mono leading-none text-[var(--text-muted)] tracking-tight opacity-80">
+            {isMac ? '⌘K' : 'Ctrl+K'}
+          </kbd>
+        </button>
+
         <ThemeSwitcherDropdown
           activeTheme={props.activeTheme}
           customThemes={props.customThemes}
@@ -257,49 +271,15 @@ export const AppTopBar: React.FC<AppTopBarProps> = (props) => {
           onSelectTransitionPattern={props.onSelectTransitionPattern}
           onOpenAppearanceStudio={props.onOpenThemeStudio}
         />
-        {props.onOpenGlobalSearch && (
-          <button
-            type="button"
-            onClick={props.onOpenGlobalSearch}
-            title={`Global Workspace Search (${isMac ? '⌘⇧P' : 'Ctrl+Shift+P'})`}
-            aria-label={`Global Workspace Search (${isMac ? '⌘⇧P' : 'Ctrl+Shift+P'})`}
-            className="inline-flex items-center gap-1.5 h-7 px-2 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Search className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-            <kbd className="text-[10.5px] font-mono leading-none text-[var(--text-muted)] tracking-tight">
-              {isMac ? '⌘⇧P' : 'Ctrl⇧P'}
-            </kbd>
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={props.onOpenCommandPalette}
-          title={`Command Palette (${isMac ? '⌘K' : 'Ctrl+K'})`}
-          aria-label={`Command Palette (${isMac ? '⌘K' : 'Ctrl+K'})`}
-          className="inline-flex items-center gap-1 h-7 px-2 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <Command className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--icon-command)' }} />
-          <kbd className="text-[10.5px] font-mono leading-none text-[var(--text-muted)] tracking-tight">
-            {isMac ? 'K' : 'Ctrl+K'}
-          </kbd>
-        </button>
-        {props.onOpenShortcutsModal && (
-          <button
-            type="button"
-            onClick={props.onOpenShortcutsModal}
-            aria-label="Keyboard shortcuts"
-            title={`Keyboard shortcuts (${isMac ? '⌘/' : 'Ctrl+/'} or ?)`}
-            className="inline-flex items-center justify-center h-7 w-7 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors shrink-0 cursor-pointer"
-          >
-            <Keyboard className="w-3.5 h-3.5" />
-          </button>
-        )}
+
+        <span className="h-4 w-px bg-[var(--border-subtle)] mx-0.5 shrink-0" aria-hidden="true" />
+
         {props.onToggleIdeLayout && (
           <button
             type="button"
             onClick={props.onToggleIdeLayout}
             aria-pressed={Boolean(props.ideLayout)}
-            title="IDE Layout (VS Code / Antigravity style): Files Left · Editor Center · Agent Right"
+            title="IDE Layout: Files Left · Editor Center · Agent Right"
             className={toggleClass(Boolean(props.ideLayout))}
           >
             <Columns3 className="w-3.5 h-3.5 shrink-0 text-[var(--accent)]" />

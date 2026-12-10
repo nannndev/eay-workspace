@@ -97,11 +97,11 @@ export const ComposerToolsPopover: React.FC<ComposerToolsPopoverProps> = ({
           aria-label="Composer tools and settings"
           title="Reasoning, execution mode (Shift+Tab), prompt library & pro tools"
           className={`inline-flex items-center justify-center gap-1.5 ${
-            compact ? 'h-7 w-7 p-0' : 'px-2 py-1'
+            compact ? 'h-7 w-7 p-0' : 'h-7 px-2'
           } rounded-[var(--radius-sm)] text-xs border transition-colors cursor-pointer whitespace-nowrap ${
             isOpen || overrideSummary
-              ? 'bg-[var(--accent-soft)] border-[var(--accent)]/45 text-[var(--text-primary)]'
-              : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+              ? 'bg-[var(--accent-soft)] border-[var(--accent)]/35 text-[var(--text-primary)] font-medium'
+              : 'bg-transparent border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
           }`}
         >
           <ActiveModeIcon className="w-3.5 h-3.5 shrink-0" />

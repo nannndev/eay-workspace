@@ -156,11 +156,13 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
     MODE_OPTIONS.find((m) => m.id === session.mode) || MODE_OPTIONS[0];
   const ActiveModeIcon = activeModeObj.icon;
 
-  const hasCompactUtilityItems = Boolean(
+  const hasUtilityMenuItems = Boolean(
     onToggleActivityHistory || onToggleSplitLayout || onToggleAgentSound || onToggleStickmanWhip
   );
-  const hasActiveCompactUtility = Boolean(
-    activityHistoryOpen || (onToggleSplitLayout && splitLayoutVisible)
+  const hasActiveHiddenUtility = Boolean(
+    (isCompact && activityHistoryOpen) ||
+      (isCompact && onToggleSplitLayout && splitLayoutVisible) ||
+      (!isCompact && !agentSoundOn)
   );
 
   return (
@@ -263,14 +265,14 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
         </div>
       )}
 
-      {/* Slim Single-Row Chat Utility Bar: Container-responsive so it NEVER wraps or clips */}
+      {/* Slim Single-Row Chat Utility Bar: borderless ghost chrome, container-responsive */}
       <div
         data-utility-bar-tier={paneTier}
         className={`${
           isCompact ? 'px-2.5' : isMedium ? 'px-3.5' : 'px-5'
-        } py-1.5 border-b border-[var(--border-subtle)]/70 bg-[var(--bg-canvas)]/70 flex flex-nowrap items-center justify-between gap-1.5 text-[11px] min-w-0`}
+        } py-1 border-b border-[var(--border-subtle)]/60 bg-[var(--bg-canvas)]/70 flex flex-nowrap items-center justify-between gap-1.5 text-[11px] min-w-0`}
       >
-        {/* Left: Mode switcher — collapses to a compact dropdown in narrow split panes */}
+        {/* Left: Mode switcher — collapses to a compact ghost dropdown in narrow split panes */}
         {isCompact ? (
           <div className="shrink-0">
             <button
@@ -284,7 +286,7 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
               aria-expanded={modeMenuOpen}
               aria-haspopup="menu"
               title={`Mode: ${activeModeObj.label} (click to switch)`}
-              className="h-6 inline-flex items-center gap-1 px-2 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] font-medium hover:border-[var(--border-strong)] transition-colors whitespace-nowrap cursor-pointer"
+              className="h-6 inline-flex items-center gap-1 px-2 rounded-[var(--radius-sm)] border border-transparent bg-transparent text-[var(--text-primary)] font-medium hover:bg-[var(--bg-hover)] transition-colors whitespace-nowrap cursor-pointer"
             >
               <ActiveModeIcon className="w-3 h-3 text-[var(--accent)] shrink-0" />
               <span>{activeModeObj.label}</span>
@@ -330,7 +332,7 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
             </AnchoredPopover>
           </div>
         ) : (
-          <div className="flex items-center gap-0.5 p-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] shrink-0">
+          <div className="flex items-center gap-0.5 p-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-surface)]/75 shrink-0">
             {MODE_OPTIONS.map((m) => {
               const Icon = m.icon;
               const active = session.mode === m.id;
@@ -345,8 +347,8 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
                     isMedium && !active ? 'px-1.5' : 'px-2'
                   } py-0.5 rounded-[var(--radius-sm)] transition-colors whitespace-nowrap cursor-pointer ${
                     active
-                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/60'
                   }`}
                 >
                   <Icon className="w-3 h-3 shrink-0" />
@@ -357,12 +359,12 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
           </div>
         )}
 
-        {/* Right: Utility controls — icon-only in medium, consolidated menu in compact */}
+        {/* Right: Minimal ghost controls — primary actions inline, secondary toggles in ⋯ */}
         <div className="flex flex-nowrap items-center gap-1 font-mono text-[10.5px] text-[var(--text-muted)] min-w-0 shrink-0">
           {sessionTokenStats.total > 0 && (
             <span
               title={`Prompt: ${sessionTokenStats.prompt.toLocaleString()} · Completion: ${sessionTokenStats.completion.toLocaleString()}`}
-              className="px-1.5 py-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] tabular-nums whitespace-nowrap shrink-0"
+              className="px-1.5 py-0.5 rounded-[var(--radius-sm)] text-[var(--text-muted)] tabular-nums whitespace-nowrap shrink-0"
             >
               {sessionTokenStats.total >= 1000
                 ? `${(sessionTokenStats.total / 1000).toFixed(1)}K`
@@ -375,31 +377,25 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
             <SessionSnapshotUtilityControl {...snapshotProps} />
           )}
 
-          {!isCompact && onToggleActivityHistory && (
+          {/* Show Activity inline only when currently open so user can dismiss in 1 click */}
+          {!isCompact && onToggleActivityHistory && activityHistoryOpen && (
             <button
               type="button"
               onClick={onToggleActivityHistory}
               aria-pressed={activityHistoryOpen}
               aria-label="Toggle session activity history"
-              title="Toggle session activity heatmap & timeline"
+              title="Hide session activity heatmap & timeline"
               className={`inline-flex items-center justify-center gap-1 ${
-                isMedium ? 'h-6 w-6 p-0' : 'px-2 py-0.5'
-              } rounded-[var(--radius-sm)] border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activityHistoryOpen
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
-              }`}
+                isMedium ? 'h-6 w-6 p-0' : 'h-6 px-2'
+              } rounded-[var(--radius-sm)] border border-transparent bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer`}
             >
-              <CalendarRange
-                className={`w-3 h-3 shrink-0 ${
-                  activityHistoryOpen ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
-                }`}
-              />
+              <CalendarRange className="w-3 h-3 text-[var(--accent)] shrink-0" />
               {isWide && <span>Activity</span>}
             </button>
           )}
 
-          {!isCompact && onToggleSplitLayout && (
+          {/* Show Split Layout inline when multi-pane is active (> 1 pane) */}
+          {!isCompact && onToggleSplitLayout && splitPaneCount > 1 && (
             <button
               type="button"
               onClick={onToggleSplitLayout}
@@ -411,11 +407,11 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
                   : 'Show multi-pane split layout manager'
               }
               className={`inline-flex items-center justify-center gap-1 ${
-                isMedium ? 'h-6 w-6 p-0' : 'px-2 py-0.5'
+                isMedium ? 'h-6 w-6 p-0' : 'h-6 px-2'
               } rounded-[var(--radius-sm)] border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 splitLayoutVisible
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                  ? 'border-transparent bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
+                  : 'border-transparent bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
               }`}
             >
               <LayoutPanelLeft
@@ -423,8 +419,8 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
                   splitLayoutVisible ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
                 }`}
               />
-              {isWide && <span>Split Layout</span>}
-              {isWide && !splitLayoutVisible && splitPaneCount > 1 && (
+              {isWide && <span>Split</span>}
+              {isWide && !splitLayoutVisible && (
                 <span className="font-mono text-[9.5px] text-[var(--accent)] tabular-nums">
                   {splitPaneCount}
                 </span>
@@ -432,110 +428,74 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
             </button>
           )}
 
-          {!isCompact && onToggleAgentSound && (
+          {/* Whip Settings stays 1-click accessible in wide/medium */}
+          {!isCompact && onToggleStickmanWhip && (
             <button
+              ref={whipBtnRef}
               type="button"
               onClick={() => {
-                const nextOn = !agentSoundOn;
-                onToggleAgentSound();
-                if (nextOn) {
-                  playAgentSound(agentSoundStyle);
+                if (onUpdateStickmanWhipSettings) {
+                  setModeMenuOpen(false);
+                  setUtilityMenuOpen(false);
+                  setWhipMenuOpen((v) => !v);
+                } else {
+                  onToggleStickmanWhip();
                 }
               }}
-              aria-pressed={agentSoundOn}
-              aria-label={
-                agentSoundOn ? 'Mute agent action sounds' : 'Enable agent action sounds'
-              }
+              aria-expanded={onUpdateStickmanWhipSettings ? whipMenuOpen : undefined}
+              aria-haspopup={onUpdateStickmanWhipSettings ? 'dialog' : undefined}
+              aria-pressed={onUpdateStickmanWhipSettings ? undefined : stickmanWhipOn}
+              aria-label="Whip Settings"
               title={
-                agentSoundOn
-                  ? `Agent sound effects (${agentSoundStyle}): On`
-                  : 'Agent sound effects: Off'
+                stickmanWhipOn
+                  ? 'Stickman whip: On — click to customize speed, frequency & sound'
+                  : 'Stickman whip: Off — click to enable & configure'
               }
               className={`inline-flex items-center justify-center gap-1 ${
-                isMedium ? 'h-6 w-6 p-0' : 'px-2 py-0.5'
+                isMedium ? 'h-6 w-6 p-0' : 'h-6 px-2'
               } rounded-[var(--radius-sm)] border transition-colors shrink-0 cursor-pointer ${
-                agentSoundOn
-                  ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                whipMenuOpen || (stickmanWhipOn && isStreaming)
+                  ? 'border-transparent bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
+                  : stickmanWhipOn
+                    ? 'border-transparent bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                    : 'border-transparent bg-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
               }`}
             >
-              {agentSoundOn ? (
-                <Volume2 className="w-3 h-3 text-[var(--accent)] shrink-0" />
-              ) : (
-                <VolumeX className="w-3 h-3 shrink-0" />
-              )}
-              {isWide && <span className="hidden sm:inline">{agentSoundOn ? 'Sound' : 'Muted'}</span>}
+              <StickmanWhipIcon
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  stickmanWhipOn ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
+                }`}
+              />
+              {isWide && <span className="hidden sm:inline">Whip</span>}
             </button>
           )}
 
-          {!isCompact && onToggleStickmanWhip && (
-            <>
-              <button
-                ref={whipBtnRef}
-                type="button"
-                onClick={() => {
-                  if (onUpdateStickmanWhipSettings) {
-                    setModeMenuOpen(false);
-                    setUtilityMenuOpen(false);
-                    setWhipMenuOpen((v) => !v);
-                  } else {
-                    onToggleStickmanWhip();
-                  }
-                }}
-                aria-expanded={onUpdateStickmanWhipSettings ? whipMenuOpen : undefined}
-                aria-haspopup={onUpdateStickmanWhipSettings ? 'dialog' : undefined}
-                aria-pressed={onUpdateStickmanWhipSettings ? undefined : stickmanWhipOn}
-                aria-label="Whip Settings"
-                title={
-                  stickmanWhipOn
-                    ? 'Stickman whip: On — click to customize speed, frequency & sound'
-                    : 'Stickman whip: Off — click to enable & configure'
-                }
-                className={`inline-flex items-center justify-center gap-1 ${
-                  isMedium ? 'h-6 w-6 p-0' : 'px-2 py-0.5'
-                } rounded-[var(--radius-sm)] border transition-colors shrink-0 cursor-pointer ${
-                  whipMenuOpen || (stickmanWhipOn && isStreaming)
-                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
-                    : stickmanWhipOn
-                      ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                <StickmanWhipIcon
-                  className={`w-3.5 h-3.5 shrink-0 ${
-                    stickmanWhipOn ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
-                  }`}
-                />
-                {isWide && <span className="hidden sm:inline">Whip</span>}
-              </button>
-            </>
-          )}
-
-          {/* Compact consolidated Pane Utilities button */}
-          {isCompact && hasCompactUtilityItems && (
+          {/* Unified Session Utility Controls (Activity, Split Layout, Sound, & compact Whip) */}
+          {hasUtilityMenuItems && (
             <>
               <button
                 ref={utilityBtnRef}
                 type="button"
                 onClick={() => {
                   setModeMenuOpen(false);
+                  setWhipMenuOpen(false);
                   setUtilityMenuOpen((v) => !v);
                 }}
                 aria-label="Session utility controls"
                 aria-expanded={utilityMenuOpen}
                 aria-haspopup="menu"
-                title="Activity, Split Layout & Sound"
+                title="Session controls (Activity, Split Layout, Sound)"
                 className={`relative h-6 w-6 rounded-[var(--radius-sm)] border inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
-                  utilityMenuOpen || activityHistoryOpen
-                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                  utilityMenuOpen
+                    ? 'border-transparent bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                    : 'border-transparent bg-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                 }`}
               >
                 <MoreHorizontal className="w-3.5 h-3.5" />
-                {hasActiveCompactUtility && !utilityMenuOpen && (
+                {hasActiveHiddenUtility && !utilityMenuOpen && (
                   <span
                     aria-hidden="true"
-                    className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-[var(--accent)]"
+                    className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-[var(--accent)]"
                   />
                 )}
               </button>
@@ -614,7 +574,7 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
                       </span>
                     </button>
                   )}
-                  {onToggleStickmanWhip && (
+                  {isCompact && onToggleStickmanWhip && (
                     <button
                       type="button"
                       role="menuitem"

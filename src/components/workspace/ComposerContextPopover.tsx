@@ -57,11 +57,11 @@ export const ComposerContextPopover: React.FC<ComposerContextPopoverProps> = ({
           }
           title="Gateway Request Context (Skills, Team, MCP, Guardrails)"
           className={`inline-flex items-center gap-1 ${
-            compact ? 'px-2 py-1' : 'gap-1.5 px-2.5 py-1.5'
+            compact ? 'h-7 px-2' : 'h-7 gap-1.5 px-2'
           } text-xs rounded-[var(--radius-sm)] border transition-colors whitespace-nowrap cursor-pointer ${
-            activeContextCount > 0
-              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
-              : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            activeContextCount > 0 || isOpen
+              ? 'border-[var(--accent)]/35 bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
+              : 'border-transparent bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
           }`}
         >
           <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />

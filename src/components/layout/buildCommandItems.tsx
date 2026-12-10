@@ -16,6 +16,7 @@ import {
   PanelRight,
   Plus,
   RefreshCw,
+  Search,
   Server,
   Shield,
   Sliders,
@@ -105,6 +106,7 @@ export interface CommandPaletteProps {
   onToggleSidebar: () => void;
   onToggleCanvas: () => void;
   onOpenThemeStudio: () => void;
+  onOpenGlobalSearch?: () => void;
   onOpenShortcutsModal?: () => void;
   onOpenWelcome?: () => void;
   onSelectTheme: (theme: WorkspaceTheme, origin?: { x: number; y: number }) => void;
@@ -198,6 +200,7 @@ export function buildCommandCatalog({
   onToggleSidebar,
   onToggleCanvas,
   onOpenThemeStudio,
+  onOpenGlobalSearch,
   onOpenShortcutsModal,
   onOpenWelcome,
   onSelectTheme,
@@ -420,6 +423,21 @@ export function buildCommandCatalog({
       shortcut: 'Ctrl+Shift+K',
       onSelect: () => onOpenThemeStudio(),
     },
+    ...(onOpenGlobalSearch
+      ? [
+          {
+            id: 'action:global-search',
+            title: 'Global Workspace Search',
+            subtitle: 'Search across files, messages, sessions, and artifacts',
+            category: 'Navigation & Actions' as const,
+            scope: 'sessions' as const,
+            keywords: ['search', 'find', 'files', 'grep', 'global', 'workspace', 'messages'],
+            icon: <Search className="w-4 h-4" />,
+            shortcut: 'Ctrl+Shift+P',
+            onSelect: () => onOpenGlobalSearch(),
+          },
+        ]
+      : []),
     ...(onOpenShortcutsModal
       ? [
           {

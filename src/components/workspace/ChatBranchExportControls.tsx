@@ -180,7 +180,7 @@ export const ChatBranchExportControls: React.FC<ChatBranchExportControlsProps> =
           type="button"
           onClick={() => onSelectSession(parentSession.id)}
           title={`Back to parent thread: ${parentSession.title}`}
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer max-w-[140px]"
+          className="inline-flex items-center gap-1 h-6 px-2 rounded-[var(--radius-sm)] border border-transparent bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer max-w-[140px]"
         >
           <ArrowUpLeft className="w-3 h-3 shrink-0 text-[var(--accent)]" />
           <span className="truncate">{parentSession.title}</span>
@@ -203,11 +203,11 @@ export const ChatBranchExportControls: React.FC<ChatBranchExportControlsProps> =
               aria-label={compact ? 'Conversation branches' : undefined}
               title="Switch conversation branches or fork a new branch"
               className={`inline-flex items-center gap-1 ${
-                compact ? 'h-6 px-1.5' : 'px-2 py-0.5'
+                compact ? 'h-6 px-1.5' : 'h-6 px-2'
               } rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
                 branchMenuOpen || session.parentSessionId
-                  ? 'border-[var(--accent)]/55 bg-[var(--accent-soft)] text-[var(--text-primary)]'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                  ? 'border-transparent bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                  : 'border-transparent bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
               }`}
             >
               <GitBranch className="w-3 h-3 text-[var(--accent)]" />
@@ -228,8 +228,8 @@ export const ChatBranchExportControls: React.FC<ChatBranchExportControlsProps> =
               aria-label={compact ? 'Branch conversation' : undefined}
               title="Fork this conversation into an independent branch"
               className={`inline-flex items-center gap-1 ${
-                compact ? 'h-6 px-1.5' : 'px-2 py-0.5'
-              } rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-40 transition-colors cursor-pointer`}
+                compact ? 'h-6 px-1.5' : 'h-6 px-2'
+              } rounded-[var(--radius-sm)] border border-transparent bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:opacity-40 transition-colors cursor-pointer`}
             >
               <GitBranch className="w-3 h-3 text-[var(--accent)]" />
               {!compact && <span>Branch</span>}
@@ -337,11 +337,11 @@ export const ChatBranchExportControls: React.FC<ChatBranchExportControlsProps> =
           aria-label={compact ? 'Export or import session' : undefined}
           title="Export session as Markdown or JSON, or import a JSON session"
           className={`inline-flex items-center gap-1 ${
-            compact ? 'h-6 w-6 justify-center p-0' : 'px-2 py-0.5'
+            compact ? 'h-6 w-6 justify-center p-0' : 'h-6 px-2'
           } rounded-[var(--radius-sm)] border transition-colors cursor-pointer ${
             exportMenuOpen
-              ? 'border-[var(--accent)]/60 bg-[var(--accent-soft)] text-[var(--text-primary)]'
-              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+              ? 'border-transparent bg-[var(--accent-soft)] text-[var(--text-primary)]'
+              : 'border-transparent bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
           }`}
         >
           <Download className="w-3 h-3 shrink-0" />

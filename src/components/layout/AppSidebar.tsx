@@ -10,17 +10,14 @@ import {
   ChevronsUpDown,
   FolderPlus,
   GitBranch,
-  Info,
   KanbanSquare,
   MessageSquare,
-  Palette,
   PanelLeftClose,
   PanelRightClose,
   Plug,
   Search,
   Server,
   Sparkles,
-  Terminal,
   X,
 } from 'lucide-react';
 import { DesktopUpdaterState } from '../../hooks/useDesktopUpdater';
@@ -101,6 +98,8 @@ interface AppSidebarProps {
   onDismissEyaSessionNotice?: () => void;
   activeProjectName?: string;
   reducedMotion?: boolean;
+  /** Compact provider quota popover trigger docked cleanly in the sidebar footer */
+  quotaSlot?: React.ReactNode;
 }
 
 const NAV_COLLAPSED_KEY = 'eay_sidebar_nav_collapsed';
@@ -401,7 +400,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
   return (
     <div className="w-full h-full min-w-0 flex flex-col">
       {/* Brand header */}
-      <div className="h-13 px-3.5 flex items-center justify-between border-b border-[var(--border-subtle)] shrink-0">
+      <div className="h-11 px-3.5 flex items-center justify-between border-b border-[var(--border-subtle)] shrink-0">
         <button
           type="button"
           onMouseEnter={() => setBrandReplay((n) => n + 1)}
@@ -612,7 +611,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
           <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
             {props.isAscii ? '+-- PROJECTS --+' : 'Projects'}
           </span>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-0.5">
             <button
               type="button"
               onClick={toggleCollapseAllProjects}
@@ -620,7 +619,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
               title={allProjectsCollapsed ? 'Expand all projects' : 'Collapse all projects'}
               aria-label={allProjectsCollapsed ? 'Expand all projects' : 'Collapse all projects'}
               aria-pressed={allProjectsCollapsed}
-              className="p-1 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              className="p-1 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               {allProjectsCollapsed ? (
                 <ChevronsUpDown className="w-3.5 h-3.5" />
@@ -633,7 +632,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
               onClick={() => props.onOpenProjectModal(null)}
               title="Open a folder as a project"
               aria-label="Open a folder as a project"
-              className="p-1 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+              className="p-1 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
             >
               <FolderPlus className="w-3.5 h-3.5" style={{ color: 'var(--icon-add)' }} />
             </button>
@@ -848,8 +847,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
         onDismissSessionNotice={props.onDismissEyaSessionNotice}
       />
 
-      {/* Compact unified footer bar: Gateway status + Version/About + quick Theme/Terminal toggles */}
-      <div className="px-2.5 py-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-1.5">
+      {/* Minimal footer bar: Gateway status + compact Provider Quotas + Version/About */}
+      <div className="px-2.5 py-1.5 border-t border-[var(--border-subtle)] flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1 min-w-0 overflow-hidden">
           <button
             type="button"
@@ -879,81 +878,29 @@ export const AppSidebar: React.FC<AppSidebarProps> = (props) => {
             </span>
           </button>
 
-          <span className="text-[var(--border-strong)] text-[10px] select-none">·</span>
-
-          <button
-            type="button"
-            onClick={() => setAboutOpen(true)}
-            title={
-              props.updater?.status === 'available'
-                ? `Update v${props.updater.availableVersion} available — About & Community`
-                : `EAY Workspace v${props.updater?.currentVersion || '0.3.0'} — About, GitHub & Discord`
-            }
-            className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-[var(--radius-sm)] text-[11px] font-mono tabular-nums hover:bg-[var(--bg-hover)] transition-colors cursor-pointer shrink-0 ${
-              props.updater?.status === 'available'
-                ? 'text-[var(--accent)] font-semibold'
-                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            {props.updater?.status === 'available' ? (
-              <span>↑ v{props.updater.availableVersion}</span>
-            ) : (
-              <span>v{props.updater?.currentVersion || '0.3.0'}</span>
-            )}
-          </button>
+          {props.quotaSlot}
         </div>
 
-        <div className="flex items-center gap-0.5 shrink-0">
-          <button
-            type="button"
-            onClick={props.onOpenThemeStudio}
-            title={`Appearance: ${props.themeName}`}
-            aria-label="Open Appearance & Theme Studio"
-            className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-          >
-            <Palette className="w-3.5 h-3.5" style={{ color: 'var(--icon-palette)' }} />
-          </button>
-
-          {props.onToggleAsciiMode && (
-            <button
-              type="button"
-              onClick={(e) => props.onToggleAsciiMode?.({ x: e.clientX, y: e.clientY })}
-              title={`Fully ASCII Mode: ${props.isAscii ? 'On (100%)' : 'Off'}`}
-              aria-label="Toggle Fully ASCII Mode"
-              className={`px-1.5 py-1 rounded-[var(--radius-sm)] font-mono text-[10.5px] font-bold leading-none transition-colors cursor-pointer ${
-                props.isAscii
-                  ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-              }`}
-            >
-              [#]
-            </button>
+        <button
+          type="button"
+          onClick={() => setAboutOpen(true)}
+          title={
+            props.updater?.status === 'available'
+              ? `Update v${props.updater.availableVersion} available — About & Community`
+              : `EAY Workspace v${props.updater?.currentVersion || '0.3.0'} — About, GitHub & Discord`
+          }
+          className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-[var(--radius-sm)] text-[11px] font-mono tabular-nums hover:bg-[var(--bg-hover)] transition-colors cursor-pointer shrink-0 ${
+            props.updater?.status === 'available'
+              ? 'text-[var(--accent)] font-semibold'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          {props.updater?.status === 'available' ? (
+            <span>↑ v{props.updater.availableVersion}</span>
+          ) : (
+            <span>v{props.updater?.currentVersion || '0.3.0'}</span>
           )}
-
-          <button
-            type="button"
-            onClick={(e) => props.onToggleTerminalMode({ x: e.clientX, y: e.clientY })}
-            title={`Terminal Mode: ${props.isTerminal ? 'On' : 'Off'} (Cmd+Shift+T)`}
-            aria-label="Toggle Terminal Mode"
-            className={`p-1.5 rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
-              props.isTerminal
-                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-            }`}
-          >
-            <Terminal className="w-3.5 h-3.5" style={{ color: 'var(--icon-terminal)' }} />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setAboutOpen(true)}
-            title="About EAY Workspace, GitHub & Discord Community"
-            aria-label="About EAY Workspace & Community"
-            className="p-1.5 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-          >
-            <Info className="w-3.5 h-3.5" />
-          </button>
-        </div>
+        </button>
       </div>
 
       <AboutAppModal

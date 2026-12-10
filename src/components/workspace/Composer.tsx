@@ -1125,11 +1125,11 @@ const ComposerInner: React.FC<ComposerProps> = ({
                             : '',
                         ].join('')}
                         className={`relative inline-flex items-center justify-center gap-1 ${
-                          isMediumPane ? 'h-7 w-7 p-0' : 'px-2 py-1'
+                          isMediumPane ? 'h-7 w-7 p-0' : 'h-7 px-2'
                         } rounded-[var(--radius-sm)] text-xs border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                           webEnabled
-                            ? 'bg-[var(--accent-soft)] border-[var(--accent)]/50 text-[var(--accent)] font-medium'
-                            : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                            ? 'bg-[var(--accent-soft)] border-[var(--accent)]/35 text-[var(--accent)] font-medium'
+                            : 'bg-transparent border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                         }`}
                       >
                         {webMode === 'deep' ? (
@@ -1160,11 +1160,11 @@ const ComposerInner: React.FC<ComposerProps> = ({
                               : 'Cortex on: the agent starts from the compact project index. Click to run this session without it.'
                           }
                           className={`inline-flex items-center justify-center gap-1 ${
-                            isMediumPane ? 'h-7 w-7 p-0' : 'px-2 py-1'
+                            isMediumPane ? 'h-7 w-7 p-0' : 'h-7 px-2'
                           } rounded-[var(--radius-sm)] text-xs border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                             session.cortexOff
-                              ? 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-[var(--text-muted)] line-through hover:text-[var(--text-primary)]'
-                              : 'bg-[var(--accent-secondary-soft)] border-[var(--accent-secondary)]/50 text-[var(--accent-secondary)] font-medium'
+                              ? 'bg-transparent border-transparent text-[var(--text-muted)] line-through hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                              : 'bg-[var(--accent-secondary-soft)] border-[var(--accent-secondary)]/35 text-[var(--accent-secondary)] font-medium'
                           }`}
                         >
                           <BrainCircuit className="w-3.5 h-3.5 shrink-0" />
