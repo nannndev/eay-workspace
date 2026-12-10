@@ -2,6 +2,19 @@
 
 All notable changes to **EAY Workspace** (`eay-workspace`) are documented in this file.
 
+## [0.8.3] - 2026-12-10
+
+### Added
+- **Research scoping card**: broad prompts in Research mode first show a short card of clarifying questions, tailored to the topic and language, before the full research run starts.
+- **Generative answer cards**: structured blocks in assistant replies render as native comparison-matrix, metric/benchmark chart and timeline/roadmap cards.
+- **Smart Markdown entities**: workspace file paths (with optional `:line:col`) and shell commands in replies are detected and made actionable.
+- **Mode guidance**: chat requests now include a short system message for the session's mode, unless the conversation already has one.
+
+### Changed
+- **Long chats stay fast**: the message list is virtualized (only messages near the viewport stay mounted, and the streaming message stays live). Message rendering is split into `MessageRow`.
+- **Provider quotas in the sidebar**: the quota bar moved into a compact popover in the sidebar footer, with a manual refresh button. The sidebar header and top bar toggles were tidied, and the command palette gained global search.
+- **File previews**: richer HTML/Markdown previews (links can open in the canvas, and HTML runtime errors are reported), and modals render through portals so they are no longer clipped.
+
 ## [0.8.2] - 2026-12-08
 
 ### Fixed
