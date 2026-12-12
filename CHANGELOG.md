@@ -2,6 +2,11 @@
 
 All notable changes to **EAY Workspace** (`eay-workspace`) are documented in this file.
 
+## [0.8.4] - 2026-12-12
+
+### Fixed
+- **Windows: Open Folder as Project**: browsing folders no longer fails with "os error 123" (bundles eay-core v0.17.1).
+
 ## [0.8.3] - 2026-12-10
 
 ### Added
