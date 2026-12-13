@@ -28,6 +28,9 @@ import {
   resolveTreeDropDestination,
 } from '../../lib/files/dndTypes';
 import { SafeDndProvider } from '../ui/SafeDndProvider';
+import { CapabilityUnavailable } from '../ui/CapabilityUnavailable';
+import { useOptionalGateway } from '../../hooks/gateway/useGatewayConnection';
+import { gatewayHasCapability } from '../../lib/gateway/capabilities';
 import {
   TreeFilterResults,
   formatGitStatusTooltip,
@@ -225,7 +228,12 @@ const ExplorerTreeRow: React.FC<ExplorerTreeRowProps> = ({
       data-tree-dir={entry.dir ? 'true' : 'false'}
       data-ext-accent={extAccent?.tone}
       data-drop-active={isValidDropHighlight ? 'true' : undefined}
-      style={{ paddingLeft: 4 + depth * 12 }}
+      style={{
+        paddingLeft: 4 + depth * 12,
+        // Browser-native virtualization for huge expanded trees (skip offscreen layout/paint).
+        contentVisibility: 'auto',
+        containIntrinsicSize: 'auto 22px',
+      }}
       onMouseEnter={
         !entry.dir && onFileHoverStart
           ? (ev) => onFileHoverStart(childPath, ev.currentTarget.getBoundingClientRect())
@@ -445,7 +453,10 @@ const ExplorerTreeListInner: React.FC<ExplorerTreeListProps> = ({
   onOpenProjectModal,
   renderHighlightedName,
 }) => {
-  const canDragDrop = Boolean(hasGatewayRoot && !isLocalMode && onMoveEntry);
+  const health = useOptionalGateway()?.health;
+  const filesCap = gatewayHasCapability(health, 'project_files');
+  const filesCapabilityBlocked = filesCap === false;
+  const canDragDrop = Boolean(hasGatewayRoot && !isLocalMode && onMoveEntry && !filesCapabilityBlocked);
 
   const [{ isOverRoot, canDropRoot }, rootDropRef] = useDrop(
     () => ({
@@ -550,19 +561,22 @@ const ExplorerTreeListInner: React.FC<ExplorerTreeListProps> = ({
         <p className="px-1.5 py-1 text-[11px] text-red-500 dark:text-red-400 m-0">{error}</p>
       )}
 
-      {!isLocalMode && (!hasGatewayRoot || gatewayFilesUnsupported) ? (
+      {!isLocalMode && (filesCapabilityBlocked || !hasGatewayRoot || gatewayFilesUnsupported) ? (
+        filesCapabilityBlocked || gatewayFilesUnsupported ? (
+          <CapabilityUnavailable
+            title="Files unavailable on this gateway"
+            detail="This eay-core build does not expose project files. Upgrade eay-core, or open a local folder to preview code."
+            className="px-2 py-5"
+          />
+        ) : (
         <div className="px-2 py-5 text-center space-y-3">
           <div className="w-9 h-9 mx-auto rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] flex items-center justify-center">
             <FolderOpen className="w-4 h-4" style={{ color: 'var(--icon-folder-open)' }} />
           </div>
           <div className="space-y-1">
-            <p className="text-xs font-medium text-[var(--text-primary)] m-0">
-              {gatewayFilesUnsupported ? 'Gateway file API unavailable' : 'No folder open'}
-            </p>
+            <p className="text-xs font-medium text-[var(--text-primary)] m-0">No folder open</p>
             <p className="text-[11px] text-[var(--text-muted)] m-0 leading-relaxed">
-              {gatewayFilesUnsupported
-                ? 'Connected gateway does not expose /projects/:id/files yet. Open a local folder in your browser to preview code, images, SVGs, and CSVs in workspace tabs.'
-                : 'Open a local folder or link a gateway project to browse files as Workspace tabs with full code, image, SVG, and CSV previews.'}
+              Open a local folder or link a gateway project to browse files as Workspace tabs with full code, image, SVG, and CSV previews.
             </p>
           </div>
           <div className="flex flex-col gap-1.5 pt-1">
@@ -585,6 +599,7 @@ const ExplorerTreeListInner: React.FC<ExplorerTreeListProps> = ({
             )}
           </div>
         </div>
+        )
       ) : (
         <>
           {!error && loadingRoot && !dirs[''] && (

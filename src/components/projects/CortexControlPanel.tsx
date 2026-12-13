@@ -26,6 +26,9 @@ import {
   CortexSearchHit,
 } from '../../lib/gateway';
 import { useProjectCortex } from '../../hooks/projects/useProjectCortex';
+import { useOptionalGateway } from '../../hooks/gateway/useGatewayConnection';
+import { gatewayHasCapability } from '../../lib/gateway/capabilities';
+import { CapabilityUnavailable } from '../ui/CapabilityUnavailable';
 import { useToast } from '../ui/ToastProvider';
 
 const KINDS: CortexKnowledgeKind[] = ['convention', 'decision', 'pitfall', 'lesson', 'fact'];
@@ -45,7 +48,9 @@ type Draft = CortexKnowledgeInput & { id?: string; proposalId?: string };
  */
 export const CortexControlPanel: React.FC<CortexControlPanelProps> = ({ projectId, hasRoot }) => {
   const { toast } = useToast();
-  const c = useProjectCortex(projectId, hasRoot);
+  const health = useOptionalGateway()?.health;
+  const cortexCap = gatewayHasCapability(health, 'cortex');
+  const c = useProjectCortex(projectId, hasRoot && cortexCap !== false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [showCore, setShowCore] = useState(false);
   const [confirmSummaries, setConfirmSummaries] = useState(false);
@@ -54,6 +59,16 @@ export const CortexControlPanel: React.FC<CortexControlPanelProps> = ({ projectI
   const [searchBusy, setSearchBusy] = useState(false);
   const [searchHits, setSearchHits] = useState<CortexSearchHit[] | null>(null);
   const [inspectedDetail, setInspectedDetail] = useState<Record<string, unknown> | null>(null);
+
+  if (cortexCap === false) {
+    return (
+      <CapabilityUnavailable
+        title="Cortex unavailable on this gateway"
+        detail="Upgrade eay-core so Project Cortex routes are advertised in /gateway/health capabilities."
+        className="px-5 py-6"
+      />
+    );
+  }
 
   if (!hasRoot) {
     return (

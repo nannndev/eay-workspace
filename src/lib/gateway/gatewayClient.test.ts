@@ -72,7 +72,44 @@ describe('probeGatewayHealth', () => {
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.endsWith('/gateway/health')) {
-        return new Response(JSON.stringify({ status: 'ok', version: '0.14.1' }), {
+        return new Response(
+          JSON.stringify({
+            status: 'ok',
+            version: '0.17.1',
+            admin_auth_required: false,
+            capabilities: { project_files: true, cortex: true, tasks: true },
+          }),
+          {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          },
+        );
+      }
+      return new Response(JSON.stringify({}), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as typeof fetch;
+    try {
+      const res = await probeGatewayHealth({ baseUrl: 'http://gw', adminToken: '', virtualKey: '' });
+      expect(res.status).toBe('ok');
+      expect(res.version).toBe('0.17.1');
+      expect(res.capabilities?.project_files).toBe(true);
+      expect(res.capabilities?.cortex).toBe(true);
+      expect(res.adminAuthRequired).toBe(false);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  it('treats missing capabilities as unknown (legacy core)', async () => {
+    const { probeGatewayHealth, gatewayNeedsCapabilitiesUpgrade, gatewayHasCapability } =
+      await import('./index');
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/gateway/health')) {
+        return new Response(JSON.stringify({ status: 'ok', version: '0.15.1' }), {
           status: 200,
           headers: { 'content-type': 'application/json' },
         });
@@ -85,7 +122,9 @@ describe('probeGatewayHealth', () => {
     try {
       const res = await probeGatewayHealth({ baseUrl: 'http://gw', adminToken: '', virtualKey: '' });
       expect(res.status).toBe('ok');
-      expect(res.version).toBe('0.14.1');
+      expect(res.capabilities).toBeUndefined();
+      expect(gatewayNeedsCapabilitiesUpgrade(res)).toBe(true);
+      expect(gatewayHasCapability(res, 'project_pty')).toBeNull();
     } finally {
       globalThis.fetch = original;
     }

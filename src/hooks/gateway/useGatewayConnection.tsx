@@ -6,7 +6,7 @@ import {
   GatewayHealth,
   GatewayLatencySample,
 } from '../../types/gateway';
-import { getActivitySnapshot, probeGatewayHealth, subscribeGatewayEvents } from '../../lib/gateway';
+import { appendLiveEvents, getActivitySnapshot, probeGatewayHealth, subscribeGatewayEvents } from '../../lib/gateway';
 import { loadGatewayConfig, saveGatewayConfig } from '../../lib/workspace/workspaceStore';
 import { gwKey } from './gatewayQueries';
 import { hydrateWorkspacePrefs, pauseWorkspacePrefSync } from '../../lib/workspace/prefSync';
@@ -177,7 +177,7 @@ export function GatewayProvider({ children }: { children: React.ReactNode }) {
       if (pendingEvents.length === 0 || cancelled) return;
       const batch = pendingEvents;
       pendingEvents = [];
-      setLiveEvents((prev) => [...batch.reverse(), ...prev].slice(0, 150));
+      setLiveEvents((prev) => appendLiveEvents(prev, batch));
       setLastHeartbeatTs(Date.now());
     };
 

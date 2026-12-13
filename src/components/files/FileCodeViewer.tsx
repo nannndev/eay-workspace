@@ -1,5 +1,9 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import { renderSyntaxTokens, tokenizeCodeLines } from '../../lib/files/codeHighlighter';
+
+/** Above this size, skip live syntax highlight and gate editing (full re-tokenize freezes the UI). */
+export const LARGE_FILE_EDIT_CHARS = 400_000;
 
 export interface EditorCursorPosition {
   line: number;
@@ -57,11 +61,14 @@ export const FileCodeViewer: React.FC<FileCodeViewerProps> = ({
   const pendingSelectionRef = useRef<{ start: number; end: number } | null>(null);
   const [focused, setFocused] = useState(false);
   const [cursorLine, setCursorLine] = useState<number>(1);
+  const [forceLargeEdit, setForceLargeEdit] = useState(false);
 
   const normalizedContent = useMemo(
     () => draftContent.replace(/\r\n/g, '\n'),
     [draftContent]
   );
+  const isLargeFile = normalizedContent.length > LARGE_FILE_EDIT_CHARS;
+  const editLocked = isLargeFile && !readOnly && !forceLargeEdit;
 
   useLayoutEffect(() => {
     const pending = pendingSelectionRef.current;
@@ -74,8 +81,8 @@ export const FileCodeViewer: React.FC<FileCodeViewerProps> = ({
   }, [normalizedContent]);
 
   const tokenizedLines = useMemo(
-    () => tokenizeCodeLines(lines, langId),
-    [lines, langId]
+    () => (isLargeFile ? [] : tokenizeCodeLines(lines, langId)),
+    [lines, langId, isLargeFile]
   );
 
   const matchLineSet = useMemo(() => new Set(matchLines), [matchLines]);
@@ -258,12 +265,14 @@ export const FileCodeViewer: React.FC<FileCodeViewerProps> = ({
                   style={{ tabSize: 2, fontVariantLigatures: 'none' }}
                 >
                   {line
-                    ? renderSyntaxTokens(
-                        tokenizedLines[idx] ?? [],
-                        trimmedQuery,
-                        false,
-                        isActiveMatch
-                      )
+                    ? isLargeFile
+                      ? line
+                      : renderSyntaxTokens(
+                          tokenizedLines[idx] ?? [],
+                          trimmedQuery,
+                          false,
+                          isActiveMatch
+                        )
                     : '\u00A0'}
                 </div>
               </div>
@@ -276,7 +285,7 @@ export const FileCodeViewer: React.FC<FileCodeViewerProps> = ({
           ref={textareaRef}
           aria-label={ariaLabel}
           value={normalizedContent}
-          readOnly={readOnly}
+          readOnly={readOnly || editLocked}
           wrap={wrap ? 'soft' : 'off'}
           spellCheck={langId === 'markdown'}
           autoCapitalize="off"
@@ -300,6 +309,27 @@ export const FileCodeViewer: React.FC<FileCodeViewerProps> = ({
           }`}
           style={{ tabSize: 2, fontVariantLigatures: 'none' }}
         />
+
+        {editLocked && (
+          <div className="absolute inset-x-12 top-3 z-20 flex justify-center pointer-events-none">
+            <div className="pointer-events-auto max-w-md px-3 py-2 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-lg flex items-start gap-2 text-[11px] text-[var(--text-secondary)]">
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+              <div className="space-y-1.5">
+                <p className="m-0 leading-relaxed">
+                  Large file ({Math.round(normalizedContent.length / 1024)} KB). Preview is plain
+                  text; live edit may freeze the UI.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setForceLargeEdit(true)}
+                  className="px-2 py-1 rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer"
+                >
+                  Edit anyway
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

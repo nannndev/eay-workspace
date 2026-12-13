@@ -10,10 +10,10 @@ use tauri_plugin_shell::ShellExt;
 const DEFAULT_CORE_PORT: u16 = 20129;
 const FALLBACK_PORT_START: u16 = 20130;
 const FALLBACK_PORT_END: u16 = 20139;
-/// Minimum eay-core version required by this eay-workspace release. Older gateways (e.g. OpenNotchi
-/// bundling eay-core 0.10.0 on port 20129) trigger an automatic sidecar fallback to a free port so
-/// both apps can coexist without killing each other.
-const MIN_CORE_VERSION: (u32, u32, u32) = (0, 15, 1);
+/// Minimum eay-core version required by this eay-workspace release (files/PTY/Cortex/tasks surfaces).
+/// Older gateways (e.g. OpenNotchi bundling an old eay-core on port 20129) trigger an automatic
+/// sidecar replace/fallback so both apps can coexist without killing each other.
+const MIN_CORE_VERSION: (u32, u32, u32) = (0, 17, 1);
 
 struct CoreSidecarState {
     child: Mutex<Option<CommandChild>>,

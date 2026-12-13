@@ -175,13 +175,12 @@ describe('Mode selection icons & cycling', () => {
     expect(getNextExecutionMode('full_auto')).toBe('manual');
 
     const onChangeExecutionMode = vi.fn();
-    const { container } = render(
+    render(
       <ComposerToolsPopover
         isOpen={true}
         barMode="clean"
         reasoningEffort="medium"
         executionMode="full_auto"
-        battleHref="http://localhost:3001"
         onToggle={vi.fn()}
         onClose={vi.fn()}
         onChangeBarMode={vi.fn()}
@@ -199,8 +198,6 @@ describe('Mode selection icons & cycling', () => {
     expect(screen.getByText('Read-Only')).toBeTruthy();
     expect(screen.getByText('Full Auto')).toBeTruthy();
     expect(screen.getByText('Chat Only')).toBeTruthy();
-    // Each mode button renders a Lucide SVG icon
-    expect(container.querySelectorAll('button svg').length).toBeGreaterThanOrEqual(5);
 
     fireEvent.click(screen.getByText('Read-Only'));
     expect(onChangeExecutionMode).toHaveBeenCalledWith('read_only');

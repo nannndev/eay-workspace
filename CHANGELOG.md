@@ -2,6 +2,18 @@
 
 All notable changes to **EAY Workspace** (`eay-workspace`) are documented in this file.
 
+## [Unreleased]
+
+## [0.9.0] - 2026-12-13
+
+### Changed
+- **MIN_CORE_VERSION 0.17.1**: desktop sidecar replaces older cores below 0.17.1 (was 0.15.1).
+- **Gateway capabilities**: `/gateway/health` `capabilities` are parsed and shown; connected cores without them get a single upgrade banner instead of silent half-IDE soft-fails. Files, terminal, Cortex, and tasks use one shared unavailable state when a capability is explicitly false.
+- **Large-file edit gate**: files over ~400 KB skip live syntax highlight and require “Edit anyway” before typing.
+- **Segmented SSE live rings**: live events keep up to 100 per run (300 global) so agent/Cortex floods don’t wipe other panels.
+- **Explorer rows**: `content-visibility: auto` for large expanded trees.
+- **eay-battle deep links removed** from product UI until battle ships (URL helpers kept).
+
 ## [0.8.4] - 2026-12-12
 
 ### Fixed

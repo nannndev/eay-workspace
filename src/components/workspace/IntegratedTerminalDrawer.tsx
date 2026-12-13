@@ -21,8 +21,11 @@ import { SearchAddon } from '@xterm/addon-search';
 import '@xterm/xterm/css/xterm.css';
 import { GatewayConfig } from '../../types/gateway';
 import { cleanBaseUrl } from '../../lib/gateway/http';
+import { gatewayHasCapability } from '../../lib/gateway/capabilities';
+import { useOptionalGateway } from '../../hooks/gateway/useGatewayConnection';
 import { useContextMenu } from '../ui/ContextMenuProvider';
 import { useResizablePanel } from '../../hooks/ui/useResizablePanel';
+import { CapabilityUnavailable } from '../ui/CapabilityUnavailable';
 import { ResizeHandle } from '../ui/ResizeHandle';
 
 type PaneStatus = 'connecting' | 'open' | 'exited' | 'error';
@@ -357,9 +360,11 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
     edge: 'top',
   });
 
+  const health = useOptionalGateway()?.health;
+  const ptyCap = gatewayHasCapability(health, 'project_pty');
   const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
   const activePane = () => paneRefs.current.get(activeTab.id);
-  const canRun = Boolean(projectId && hasGatewayRoot);
+  const canRun = Boolean(projectId && hasGatewayRoot && ptyCap !== false);
 
   const patchTab = useCallback((id: string, patch: Partial<TerminalTab>) => {
     setTabs((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
@@ -577,9 +582,17 @@ export const IntegratedTerminalDrawer: React.FC<IntegratedTerminalDrawerProps> =
       {/* Terminal body */}
       <div className="relative flex-1 min-h-0">
         {!canRun ? (
-          <div className="p-3 font-mono text-[11px] text-[var(--text-secondary)]">
-            Attach a project folder in <span className="text-[var(--text-primary)] font-semibold">eay-gateway</span> to open a shell scoped to this project.
-          </div>
+          ptyCap === false ? (
+            <CapabilityUnavailable
+              title="Terminal unavailable on this gateway"
+              detail="This eay-core build does not expose project PTY. Upgrade eay-core to open an interactive shell."
+              className="py-6"
+            />
+          ) : (
+            <div className="p-3 font-mono text-[11px] text-[var(--text-secondary)]">
+              Attach a project folder in <span className="text-[var(--text-primary)] font-semibold">eay-gateway</span> to open a shell scoped to this project.
+            </div>
+          )
         ) : (
           tabs.map((tab) => (
             <TerminalPane

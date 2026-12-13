@@ -12,7 +12,6 @@ import {
   Pencil,
   Pin,
   RotateCcw,
-  Swords,
   Volume2,
 } from 'lucide-react';
 import {
@@ -31,7 +30,6 @@ import { EayLogo } from '../ui/EayLogo';
 import { ProviderIcon } from '../gateway/ProviderIcon';
 import { LiveRunActivityPanel } from './LiveRunActivityPanel';
 import { TurnFileChangesCard } from './TurnFileChangesCard';
-import { BATTLE_ENABLED, buildBattlePromptUrl } from '../../lib/workspace/battleLink';
 import { AgentCharacterAvatar } from '../agents/AgentCharacterAvatar';
 import { StickmanWhipStage } from './StickmanWhipStage';
 import { DEFAULT_WHIP_SETTINGS, StickmanWhipSettings, WhipContextMode } from '../../types/theme';
@@ -424,26 +422,6 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
                   <GitBranch className="w-3 h-3" />
                   <span>Branch</span>
                 </button>
-              )}
-              {BATTLE_ENABLED && (
-                <a
-                  href={buildBattlePromptUrl({
-                    battleUrl,
-                    gatewayUrl,
-                    prompt: msg.content,
-                    model: sessionModel,
-                    mode: sessionMode,
-                    skills: sessionSkills,
-                    temperature: sessionTemperature,
-                  })}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title="Compare this prompt head-to-head across models in eay-battle"
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] text-[10.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors no-underline"
-                >
-                  <Swords className="w-3 h-3 text-[var(--icon-accent)]" />
-                  <span>Battle</span>
-                </a>
               )}
             </div>
           )}

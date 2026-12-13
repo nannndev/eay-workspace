@@ -14,11 +14,25 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
-      - name: Create GitHub Release with generated notes (once)
+      - uses: actions/checkout@v4
+      - name: Extract release notes from CHANGELOG.md
+        shell: bash
+        run: |
+          ver="${GITHUB_REF_NAME#v}"
+          awk -v ver="$ver" '
+            $0 ~ "^## \\[" ver "\\]" { found=1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            rm -f release-notes.md
+          fi
+      - name: Create GitHub Release with changelog notes (once)
         uses: softprops/action-gh-release@v2
         with:
           name: EAY Workspace ${{ github.ref_name }}
           draft: false
+          body_path: ${{ hashFiles('release-notes.md') != '' && 'release-notes.md' || '' }}
           generate_release_notes: true
 
   release-desktop:

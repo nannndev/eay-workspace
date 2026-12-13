@@ -56,6 +56,8 @@ import {
   useTeams,
 } from '../../hooks/gateway/gatewayQueries';
 import { useGateway } from '../../hooks/gateway/useGatewayConnection';
+import { gatewayHasCapability } from '../../lib/gateway/capabilities';
+import { CapabilityUnavailable } from '../ui/CapabilityUnavailable';
 import { getProjectChanges, updateProject } from '../../lib/gateway/projects';
 import { getProjectGitHubSummary, ProjectGitHubDetectedRepo } from '../../lib/gateway/github';
 import { TaskKanbanBoard } from './TaskKanbanBoard';
@@ -117,7 +119,8 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
   onOpenSession,
   embedded = false,
 }) => {
-  const { config, isConnected } = useGateway();
+  const { config, isConnected, health } = useGateway();
+  const tasksCap = gatewayHasCapability(health, 'tasks');
   const { toast } = useToast();
   const { data: projects = [] } = useProjects();
   const { data: agents = [] } = useAgents();
@@ -650,6 +653,17 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
           Create or select a project in the sidebar to manage tickets, dependencies, and autonomous
           agent runs.
         </p>
+      </div>
+    );
+  }
+
+  if (tasksCap === false) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center bg-[var(--bg-canvas)]">
+        <CapabilityUnavailable
+          title="Tasks unavailable on this gateway"
+          detail="Upgrade eay-core so project task routes are advertised in /gateway/health capabilities."
+        />
       </div>
     );
   }

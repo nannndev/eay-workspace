@@ -10,12 +10,32 @@ export interface GatewayConfig {
   battleUrl?: string;
 }
 
+/** IDE/admin surfaces advertised by eay-core on `/gateway/health`. Absent = legacy/unknown core. */
+export type GatewayCapabilityKey =
+  | 'project_files'
+  | 'project_search'
+  | 'project_git'
+  | 'project_terminal'
+  | 'project_pty'
+  | 'cortex'
+  | 'tasks'
+  | 'workspace_sessions'
+  | 'events'
+  | 'mcp'
+  | 'agents'
+  | 'skills';
+
+export type GatewayCapabilities = Partial<Record<GatewayCapabilityKey, boolean>>;
+
 export interface GatewayHealth {
   service?: string;
   status: 'ok' | 'offline' | 'cors_blocked' | 'unauthorized';
   version?: string;
   latencyMs?: number;
   error?: string;
+  /** Present on eay-core builds that advertise capabilities; omit/undefined means unknown. */
+  capabilities?: GatewayCapabilities;
+  adminAuthRequired?: boolean;
 }
 
 export interface GatewayLatencySample {

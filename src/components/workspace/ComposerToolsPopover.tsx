@@ -4,7 +4,6 @@ import {
   Check,
   SlidersHorizontal,
   Sparkles,
-  Swords,
   Terminal,
 } from 'lucide-react';
 import { ExecutionMode, ReasoningEffort } from '../../types/gateway';
@@ -13,7 +12,6 @@ import {
   getExecutionModeMeta,
 } from '../../lib/workspace/executionModes';
 import { AnchoredPopover } from '../ui/AnchoredPopover';
-import { BATTLE_ENABLED } from '../../lib/workspace/battleLink';
 
 export type ComposerBarMode = 'clean' | 'pro';
 
@@ -46,7 +44,6 @@ interface ComposerToolsPopoverProps {
   barMode: ComposerBarMode;
   reasoningEffort: ReasoningEffort;
   executionMode: ExecutionMode;
-  battleHref: string;
   compact?: boolean;
   hideTrigger?: boolean;
   externalAnchorRef?: React.RefObject<HTMLElement | null>;
@@ -65,7 +62,6 @@ export const ComposerToolsPopover: React.FC<ComposerToolsPopoverProps> = ({
   barMode,
   reasoningEffort,
   executionMode,
-  battleHref,
   compact = false,
   hideTrigger = false,
   externalAnchorRef,
@@ -281,21 +277,6 @@ export const ComposerToolsPopover: React.FC<ComposerToolsPopoverProps> = ({
               <span className="text-[10px] font-mono text-[var(--text-muted)]">x-eay</span>
             </button>
 
-            {BATTLE_ENABLED && (
-              <a
-                href={battleHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={onClose}
-                className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-[var(--radius-sm)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors no-underline"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Swords className="w-3.5 h-3.5 text-[var(--icon-accent)]" />
-                  <span>Compare in Battle</span>
-                </span>
-                <span className="text-[10px] font-mono text-[var(--text-muted)]">eay-battle</span>
-              </a>
-            )}
           </div>
       </AnchoredPopover>
     </div>

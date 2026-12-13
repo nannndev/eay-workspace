@@ -26,7 +26,6 @@ import {
   SlidersHorizontal,
   Sparkles,
   Square,
-  Swords,
   Terminal,
   X,
   Zap,
@@ -39,7 +38,6 @@ import {
   WorkspaceSession,
 } from '../../types/gateway';
 import { CustomSelect } from '../ui/CustomSelect';
-import { BATTLE_ENABLED, buildBattlePromptUrl } from '../../lib/workspace/battleLink';
 import { ProjectWorkspaceFilesController } from '../../hooks/files/useProjectWorkspaceFiles';
 import { buildTaskMarkdown, useProjectTasks } from '../../hooks/tasks/useProjectTasks';
 import { useCortexStatus } from '../../hooks/projects/useProjectCortex';
@@ -817,19 +815,6 @@ const ComposerInner: React.FC<ComposerProps> = ({
             const webMode = getWebMode(session);
             const webEnabled = webMode !== 'off';
             const compactBadgeCount = activeContextCount + (webEnabled ? 1 : 0);
-            const battleHref = buildBattlePromptUrl({
-              battleUrl,
-              gatewayUrl,
-              prompt:
-                input.trim() ||
-                [...session.messages].reverse().find((m) => m.role === 'user')?.content ||
-                '',
-              model: session.model,
-              mode: session.mode,
-              skills: session.skills,
-              temperature: session.temperature,
-            });
-
             return (
               <div
                 data-whip-scope="composer"
@@ -1030,7 +1015,6 @@ const ComposerInner: React.FC<ComposerProps> = ({
                         barMode={barMode}
                         reasoningEffort={session.reasoningEffort}
                         executionMode={session.executionMode || 'full_auto'}
-                        battleHref={battleHref}
                         hideTrigger
                         externalAnchorRef={compactOptionsBtnRef}
                         onToggle={() => setToolsMenuOpen((v) => !v)}
@@ -1230,7 +1214,6 @@ const ComposerInner: React.FC<ComposerProps> = ({
                           barMode={barMode}
                           reasoningEffort={session.reasoningEffort}
                           executionMode={session.executionMode || 'full_auto'}
-                          battleHref={battleHref}
                           compact={isMediumPane}
                           onToggle={() => {
                             setToolsMenuOpen((v) => !v);
@@ -1292,21 +1275,6 @@ const ComposerInner: React.FC<ComposerProps> = ({
                           >
                             <Terminal className="w-4 h-4" />
                           </button>
-
-                          {/* Deep Link to eay-battle */}
-                          {BATTLE_ENABLED && (
-                            <a
-                              href={battleHref}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              title="Compare prompt in eay-battle"
-                              aria-label="Compare in eay-battle"
-                              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-[var(--radius-sm)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors no-underline"
-                            >
-                              <Swords className="w-3.5 h-3.5 text-[var(--icon-accent)]" />
-                              <span className="hidden sm:inline">Battle</span>
-                            </a>
-                          )}
 
                           <button
                             type="button"

@@ -28,7 +28,7 @@ import {
   saveCombo,
   updateRoutingSettings,
 } from '../../lib/gateway';
-import { BATTLE_ENABLED, DEFAULT_BATTLE_URL, normalizeBattleBaseUrl } from '../../lib/workspace/battleLink';
+import { normalizeBattleBaseUrl } from '../../lib/workspace/battleLink';
 import {
   DesktopAppInfo,
   getDesktopAppInfo,
@@ -552,21 +552,6 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
                 />
               </div>
             </>
-          )}
-
-          {BATTLE_ENABLED && (
-            <div>
-              <label className="block text-xs text-[var(--text-secondary)] mb-1">
-                eay-battle Base URL (optional — for 1-click "Compare in eay-battle" deep links)
-              </label>
-              <input
-                type="text"
-                value={draftConfig.battleUrl ?? DEFAULT_BATTLE_URL}
-                onChange={(e) => setDraftConfig({ ...draftConfig, battleUrl: e.target.value })}
-                placeholder={DEFAULT_BATTLE_URL}
-                className="w-full px-3 py-2 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-              />
-            </div>
           )}
 
           {(!isDesktop || health.status === 'cors_blocked') && (

@@ -4,6 +4,7 @@ import {
   GatewayHealth,
   GatewayModel,
 } from '../../types/gateway';
+import { parseGatewayCapabilities } from './capabilities';
 import { buildAdminHeaders, cleanBaseUrl } from './http';
 
 export async function probeGatewayHealth(config: GatewayConfig): Promise<GatewayHealth> {
@@ -59,6 +60,8 @@ export async function probeGatewayHealth(config: GatewayConfig): Promise<Gateway
             status: 'unauthorized',
             version: body.version,
             latencyMs,
+            capabilities: parseGatewayCapabilities(body.capabilities),
+            adminAuthRequired: body.admin_auth_required === true,
             error:
               detail ||
               'Admin token required. Enter EAY_GATEWAY_ADMIN_TOKEN in Gateway Settings, or stop any external gateway running with --admin-token on port 20129.',
@@ -79,6 +82,8 @@ export async function probeGatewayHealth(config: GatewayConfig): Promise<Gateway
               status: 'cors_blocked',
               version: body.version,
               latencyMs,
+              capabilities: parseGatewayCapabilities(body.capabilities),
+              adminAuthRequired: body.admin_auth_required === true,
               error: detail,
             };
           }
@@ -92,6 +97,8 @@ export async function probeGatewayHealth(config: GatewayConfig): Promise<Gateway
               status: 'unauthorized',
               version: body.version,
               latencyMs,
+              capabilities: parseGatewayCapabilities(body.capabilities),
+              adminAuthRequired: body.admin_auth_required === true,
               error: detail,
             };
           }
@@ -106,6 +113,8 @@ export async function probeGatewayHealth(config: GatewayConfig): Promise<Gateway
       status: body.status === 'ok' ? 'ok' : 'offline',
       version: body.version,
       latencyMs,
+      capabilities: parseGatewayCapabilities(body.capabilities),
+      adminAuthRequired: body.admin_auth_required === true,
     };
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Unable to reach gateway';

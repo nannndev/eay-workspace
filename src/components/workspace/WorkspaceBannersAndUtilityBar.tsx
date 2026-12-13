@@ -23,6 +23,7 @@ import {
   WorkspaceSession,
 } from '../../types/gateway';
 import { AgentSoundStyle, SnapshotLayout, StickmanWhipSettings } from '../../types/theme';
+import { gatewayNeedsCapabilitiesUpgrade } from '../../lib/gateway/capabilities';
 import { approvalRemainingSeconds } from '../../lib/agents/approvalTimer';
 import { playAgentSound } from '../../lib/audio/soundEffects';
 import { PaneWidthTier } from '../../hooks/ui/useContainerWidth';
@@ -203,6 +204,26 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
               {health.status === 'unauthorized' ? 'Enter Admin Token' : 'Configure'}
             </button>
           </div>
+        </div>
+      )}
+
+      {showGatewayBanner && gatewayNeedsCapabilitiesUpgrade(health) && (
+        <div className="px-4 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 min-w-0 flex-1 text-[var(--text-secondary)]">
+            <ShieldAlert className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span className="truncate">
+              Connected to eay-core{health.version ? ` v${health.version}` : ''}, but it does not
+              advertise IDE capabilities. Upgrade to eay-core ≥ 0.17.1 (or rebuild from current
+              main) for files, PTY, Cortex, and tasks.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenGatewaySettings}
+            className="px-2 py-1 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors whitespace-nowrap cursor-pointer"
+          >
+            Gateway Settings
+          </button>
         </div>
       )}
 
