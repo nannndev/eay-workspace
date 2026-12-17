@@ -179,6 +179,7 @@ export const GatewayModelCombobox: React.FC<GatewayModelComboboxProps> = ({
             setOpen(true);
           }}
           placeholder="auto, auto/coding, or provider/model"
+          title={value}
           className="w-full pl-8 pr-8 py-2 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
         />
         <button
@@ -246,33 +247,34 @@ export const GatewayModelCombobox: React.FC<GatewayModelComboboxProps> = ({
                       <button
                         key={opt.id}
                         type="button"
+                        title={opt.id}
                         onClick={() => {
                           onChange(opt.id);
                           setOpen(false);
                         }}
-                        className={`w-full px-3 py-1.5 text-left flex items-center justify-between gap-2 text-xs font-mono transition-colors cursor-pointer ${
+                        className={`w-full px-3 py-1.5 text-left flex items-start justify-between gap-2 text-xs font-mono transition-colors cursor-pointer ${
                           selected
                             ? 'bg-[var(--accent-soft)] text-[var(--text-primary)]'
                             : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
                         }`}
                       >
-                        <div className="min-w-0 flex items-center gap-2">
+                        <div className="min-w-0 flex items-start gap-2">
                           <ProviderIcon value={opt.id} size={13} />
                           <span
-                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            className={`mt-1 w-1.5 h-1.5 rounded-full shrink-0 ${
                               opt.connected ? 'bg-emerald-400' : 'bg-[var(--border-strong)]'
                             }`}
                           />
                           <div className="min-w-0">
-                            <div className="truncate text-[var(--text-primary)]">{opt.id}</div>
+                            <div className="break-all text-[var(--text-primary)]">{opt.id}</div>
                             {opt.detail && (
-                              <div className="text-[10px] text-[var(--text-muted)] truncate">
+                              <div className="text-[10px] text-[var(--text-muted)] break-all">
                                 {opt.detail}
                               </div>
                             )}
                           </div>
                         </div>
-                        {selected && <Check className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />}
+                        {selected && <Check className="w-3.5 h-3.5 text-[var(--accent)] shrink-0 mt-0.5" />}
                       </button>
                     );
                   })}

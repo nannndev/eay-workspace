@@ -556,7 +556,7 @@ export const AgentPackModal: React.FC<AgentPackModalProps> = ({
                                       className="mt-0.5 accent-[var(--accent)]"
                                     />
                                     <div className="min-w-0">
-                                      <div className="text-xs font-mono font-semibold text-[var(--text-primary)] truncate">
+                                      <div className="text-xs font-mono font-semibold text-[var(--text-primary)] break-all" title={ag.model}>
                                         agent/{ag.name}{' '}
                                         <span className="font-normal text-[var(--text-muted)]">
                                           · {ag.model}

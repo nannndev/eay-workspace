@@ -25,6 +25,7 @@ import {
   restoreProjectCheckpoint,
 } from '../../lib/gateway';
 import { isApprovalActive } from '../../lib/agents/approvalTimer';
+import { buildFinalSummaryPrompt } from '../../lib/workspace/finalSummary';
 import { ChatStreamController } from '../../hooks/workspace/useChatStream';
 import { useChatSoundEffects } from '../../hooks/workspace/useChatSoundEffects';
 import {
@@ -1115,6 +1116,11 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
               setInput(prompt);
               textareaRef.current?.focus();
             }}
+            onAskFinalSummary={(msg) => {
+              void chat.send(session, session.messages, buildFinalSummaryPrompt(msg), [], {
+                reasoningEffort: 'off',
+              });
+            }}
             onOpenArtifact={onOpenArtifact}
             onPreviewUrl={onPreviewUrlInCanvas}
             onPinMessage={handlePinMessageToCanvas}
@@ -1133,6 +1139,8 @@ export const ChatSessionPane: React.FC<ChatSessionPaneProps> = ({
                 ? 'Running tool…'
                 : activeRunEvents[0]?.phase === 'thinking'
                 ? 'Thinking…'
+                : activeRunEvents[0]?.phase === 'failover'
+                ? 'Trying next model…'
                 : activeRunEvents[0]?.phase === 'routing'
                 ? 'Routing…'
                 : 'Working…'

@@ -143,9 +143,12 @@ export const AgentCard: React.FC<AgentCardProps> = ({
               )}
             </div>
             <div className="flex flex-wrap items-center gap-1.5 mt-1">
-              <span className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[10px] font-mono text-[var(--text-secondary)]">
+              <span
+                title={ag.model}
+                className="inline-flex items-start gap-1.5 px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[10px] font-mono text-[var(--text-secondary)] max-w-full"
+              >
                 <ProviderIcon value={ag.model} size={11} />
-                <span>{ag.model}</span>
+                <span className="break-all">{ag.model}</span>
               </span>
               {ag.tool_policy?.mode && (
                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[10px] font-mono text-[var(--text-muted)]">

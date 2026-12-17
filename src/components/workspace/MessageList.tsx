@@ -152,6 +152,7 @@ interface MessageListProps {
   messagesEndRef: React.RefObject<HTMLDivElement | null>;
   /** Put a starter prompt in the composer. */
   onPickStarter: (prompt: string) => void;
+  onAskFinalSummary?: (msg: WorkspaceMessage) => void;
   onOpenArtifact: (art: Omit<CanvasArtifact, 'id' | 'updatedAt'>) => void;
   onPinMessage: (msg: WorkspaceMessage) => void;
   onSaveToMemory?: (msg: WorkspaceMessage) => void;
@@ -197,6 +198,7 @@ export const MessageList: React.FC<MessageListProps> = ({
   onApplyToFile,
   messagesEndRef,
   onPickStarter,
+  onAskFinalSummary,
   onOpenArtifact: handleOpenArtifact,
   onPinMessage: handlePinMessageToCanvas,
   onSaveToMemory,
@@ -391,6 +393,7 @@ export const MessageList: React.FC<MessageListProps> = ({
     onPreviewUrl,
     onApplyToFile,
     onPickStarter,
+    onAskFinalSummary,
     onOpenArtifact: handleOpenArtifact,
     onPinMessage: handlePinMessageToCanvas,
     onSaveToMemory,
@@ -420,6 +423,7 @@ export const MessageList: React.FC<MessageListProps> = ({
     onPreviewUrl,
     onApplyToFile,
     onPickStarter,
+    onAskFinalSummary,
     onOpenArtifact: handleOpenArtifact,
     onPinMessage: handlePinMessageToCanvas,
     onSaveToMemory,

@@ -74,7 +74,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
       resolvedDirection = 'down';
     }
 
-    const maxWidth = Math.min(360, Math.max(rect.width, vw - margin * 2));
+    const maxWidth = Math.min(560, Math.max(rect.width, vw - margin * 2));
     const minWidth = Math.min(maxWidth, Math.max(rect.width, 160));
 
     let left = align === 'right' ? rect.right - minWidth : rect.left;
@@ -215,12 +215,12 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                     : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex items-start gap-2 min-w-0">
                   {opt.icon}
                   <div className="min-w-0">
-                    <div className="truncate">{opt.label}</div>
+                    <div className="break-all" title={opt.label}>{opt.label}</div>
                     {opt.sublabel && (
-                      <div className="text-[10px] text-[var(--text-muted)] truncate">
+                      <div className="text-[10px] text-[var(--text-muted)] break-all" title={opt.sublabel}>
                         {opt.sublabel}
                       </div>
                     )}
@@ -245,7 +245,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
-        title={title}
+        title={title || selectedOption?.label || value}
         onClick={() => !disabled && setOpen((v) => !v)}
         onKeyDown={handleKeyDown}
         className={`w-full inline-flex items-center justify-between gap-2 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border transition-colors text-left cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
@@ -256,9 +256,9 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
             : 'border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
         }`}
       >
-        <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+        <span className="inline-flex items-start gap-1.5 min-w-0">
           {selectedOption?.icon}
-          <span className="truncate">{selectedOption?.label ?? value}</span>
+          <span className="break-all">{selectedOption?.label ?? value}</span>
         </span>
         <ChevronDown
           className={`w-3.5 h-3.5 text-[var(--text-muted)] shrink-0 transition-transform duration-150 ${

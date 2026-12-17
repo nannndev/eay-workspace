@@ -36,7 +36,6 @@ import { isSupportedCsvFile, isSupportedImageFile } from '../../lib/files/filePr
 import { renderFileIcon } from '../../lib/files/fileIcons';
 import { useResizablePanel } from '../../hooks/ui/useResizablePanel';
 import { ResizeHandle } from '../ui/ResizeHandle';
-import { SafeDndProvider } from '../ui/SafeDndProvider';
 import {
   DND_ITEM_TYPES,
   SidebarSessionDragItem,
@@ -952,8 +951,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
   };
 
   return (
-    <SafeDndProvider>
-      <div className="flex-1 flex min-h-0 overflow-hidden">
+    <div className="flex-1 flex min-h-0 overflow-hidden">
         {/* Main multi-pane IDE editor area (or focused single view when hidden) + bottom Integrated Terminal */}
         <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-[var(--bg-canvas)]">
           {/* Shared Gateway disconnected / CORS banner rendered ONCE across all split panes */}
@@ -1411,6 +1409,5 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
           ) : null}
         </AnimatePresence>
       </div>
-    </SafeDndProvider>
   );
 };

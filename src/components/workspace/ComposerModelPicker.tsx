@@ -116,7 +116,7 @@ export const ComposerModelPicker: React.FC<ComposerModelPickerProps> = ({
       resolvedDirection = 'down';
     }
 
-    const desiredWidth = fullWidth ? Math.max(rect.width, 320) : 320;
+    const desiredWidth = fullWidth ? Math.max(rect.width, 480) : Math.max(rect.width, 480);
     const width = Math.min(desiredWidth, vw - margin * 2);
     let left = rect.left;
     if (left + width > vw - margin) {
@@ -260,21 +260,22 @@ export const ComposerModelPicker: React.FC<ComposerModelPickerProps> = ({
                 <button
                   key={opt.id}
                   type="button"
+                  title={opt.id}
                   onClick={() => onSelectModel(opt.id)}
-                  className={`w-full text-left px-2.5 py-1.5 rounded-[var(--radius-sm)] flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer ${
+                  className={`w-full text-left px-2.5 py-1.5 rounded-[var(--radius-sm)] flex items-start justify-between gap-2 text-xs transition-colors cursor-pointer ${
                     isSelected
                       ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  <span className="inline-flex items-center gap-2 min-w-0 font-mono truncate">
+                  <span className="inline-flex items-start gap-2 min-w-0 font-mono">
                     <ProviderIcon value={opt.id} size={13} />
-                    <span className="truncate">{opt.id}</span>
+                    <span className="min-w-0">
+                      <span className="block break-all">{opt.id}</span>
+                      <span className="block text-[10px] text-[var(--text-muted)]">{opt.group}</span>
+                    </span>
                   </span>
-                  <span className="inline-flex items-center gap-1.5 shrink-0">
-                    <span className="text-[10px] text-[var(--text-muted)]">{opt.group}</span>
-                    {isSelected && <Check className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />}
-                  </span>
+                  {isSelected && <Check className="w-3.5 h-3.5 text-[var(--accent)] shrink-0 mt-0.5" />}
                 </button>
               );
             })}
@@ -292,31 +293,32 @@ export const ComposerModelPicker: React.FC<ComposerModelPickerProps> = ({
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
+        title={isInherited ? inheritOption?.label : currentModel}
         onClick={onToggle}
         className={
           fullWidth
-            ? `w-full inline-flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border transition-colors text-left cursor-pointer ${
+            ? `w-full inline-flex items-start justify-between gap-2 px-2.5 py-1.5 text-xs rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border transition-colors text-left cursor-pointer ${
                 isOpen
                   ? 'border-[var(--accent)]/60 text-[var(--text-primary)]'
                   : 'border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
               }`
-            : 'inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors max-w-[210px] cursor-pointer'
+            : 'inline-flex items-start gap-1.5 px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors max-w-[min(46vw,28rem)] cursor-pointer'
         }
       >
         <span
-          className={`inline-flex items-center gap-1.5 min-w-0 truncate ${
+          className={`inline-flex items-start gap-1.5 min-w-0 ${
             isInherited ? '' : 'font-mono'
           }`}
         >
           {isInherited ? (
             <>
-              <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
-              <span className="truncate">{inheritOption?.label}</span>
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0 mt-0.5" />
+              <span className="break-all">{inheritOption?.label}</span>
             </>
           ) : (
             <>
               <ProviderIcon value={currentModel} size={13} />
-              <span className="truncate">{currentModel}</span>
+              <span className="break-all">{currentModel}</span>
             </>
           )}
         </span>

@@ -442,9 +442,12 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
             </span>
           )}
           {activeTarget && (
-            <span className="hidden md:inline-flex items-center gap-1.5 truncate max-w-[165px] text-[10.5px] text-[var(--text-muted)]">
+            <span
+              className="hidden md:inline-flex items-start gap-1.5 min-w-0 max-w-[min(40vw,420px)] text-[10.5px] text-[var(--text-muted)]"
+              title={activeTarget}
+            >
               <ProviderIcon value={activeTarget} size={12} />
-              <span className="truncate">{activeTarget}</span>
+              <span className="break-all">{activeTarget}</span>
             </span>
           )}
           {elapsedSec !== null && <span>{elapsedSec}s</span>}
@@ -596,7 +599,7 @@ export const LiveRunActivityPanel: React.FC<LiveRunActivityPanelProps> = ({
                               {run.agent || run.role || 'worker'}
                             </span>
                             {run.model && (
-                              <span className="text-[10.5px] text-[var(--text-muted)] truncate">
+                              <span className="text-[10.5px] text-[var(--text-muted)] break-all" title={run.model}>
                                 {run.model}
                               </span>
                             )}

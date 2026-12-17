@@ -88,7 +88,7 @@ export const TreeWaterfallTimeline: React.FC<TreeWaterfallTimelineProps> = ({
                     <div className="text-[11px] font-mono text-[var(--text-primary)] truncate">
                       {node.phase}
                     </div>
-                    <div className="text-[10px] font-mono text-[var(--text-muted)] truncate">
+                    <div className="text-[10px] font-mono text-[var(--text-muted)] break-all" title={node.model}>
                       {node.model}
                     </div>
                   </div>

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useDrop } from 'react-dnd';
-import { DND_ITEM_TYPES, TreeEntryDragItem } from '../../lib/files/dndTypes';
+import { DND_ITEM_TYPES } from '../../lib/files/dndTypes';
+import { useEayDrop } from '../../lib/files/nativeDrag';
 import {
   useModels,
   useCombos,
@@ -119,15 +119,9 @@ interface ComposerProps {
   onToggleBroadcast?: () => void;
 }
 
-import { SafeDndProvider } from '../ui/SafeDndProvider';
 
 /** Prompt box with model picker, context menu (skills, MCP, team, guardrails), attachments and send/stop. */
-// SafeDndProvider: the file drop target needs a react-dnd context even when rendered standalone.
-export const Composer: React.FC<ComposerProps> = (props) => (
-  <SafeDndProvider>
-    <ComposerInner {...props} />
-  </SafeDndProvider>
-);
+export const Composer: React.FC<ComposerProps> = (props) => <ComposerInner {...props} />;
 
 const ComposerInner: React.FC<ComposerProps> = ({
   session,
@@ -503,19 +497,13 @@ const ComposerInner: React.FC<ComposerProps> = ({
     }
   };
 
-  // Drag a file from the explorer onto the composer to attach it (same path as @file).
-  const [{ isFileOver }, fileDropRef] = useDrop(
-    () => ({
-      accept: DND_ITEM_TYPES.TREE_ENTRY,
-      canDrop: (item: TreeEntryDragItem) => !item.isDir,
-      drop: (item: TreeEntryDragItem) => {
-        void handleSelectMention({ id: `drop_${item.path}`, kind: 'file', label: item.name, path: item.path });
-        return { handled: true };
-      },
-      collect: (m) => ({ isFileOver: m.isOver({ shallow: true }) && m.canDrop() }),
-    }),
-    [handleSelectMention]
-  );
+  const { isOver: isFileOver, bind: fileDropBind } = useEayDrop({
+    accept: (item) => item.type === DND_ITEM_TYPES.TREE_ENTRY && !item.isDir,
+    onDrop: (item) => {
+      if (item.type !== DND_ITEM_TYPES.TREE_ENTRY || item.isDir) return;
+      void handleSelectMention({ id: `drop_${item.path}`, kind: 'file', label: item.name, path: item.path });
+    },
+  });
 
   const handleSelectPromptTemplate = (tpl: PromptTemplate) => {
     if (tpl.id.startsWith('skill_tpl_')) {
@@ -637,9 +625,7 @@ const ComposerInner: React.FC<ComposerProps> = ({
         />
 
         <div
-          ref={(node) => {
-            fileDropRef(node);
-          }}
+          {...fileDropBind}
           className={`relative rounded-[var(--radius-lg)] border bg-[var(--bg-surface)] focus-within:border-[var(--accent)]/50 transition-colors ${
             isFileOver
               ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/30'
@@ -672,7 +658,7 @@ const ComposerInner: React.FC<ComposerProps> = ({
           {/* Terminal Mode Command Header Line */}
           {isTerminal && (
             <div className="px-4 pt-2.5 pb-0.5 flex items-center justify-between gap-2 text-[11px] font-mono text-[var(--text-muted)]">
-              <span className="truncate">
+              <span className="break-all" title={session.model}>
                 <span className="text-[var(--accent)]">$</span> eay-gateway --model{' '}
                 <span className="text-[var(--text-primary)]">{session.model}</span>
                 {session.teamId ? ` --team ${session.teamId}` : ''}

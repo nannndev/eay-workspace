@@ -210,10 +210,10 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
                     <div className="text-sm font-medium text-[var(--text-primary)] truncate">
                       {s.title || 'Untitled session'}
                     </div>
-                    <div className="mt-0.5 flex items-center gap-1.5 text-[11px] font-mono text-[var(--text-muted)] truncate">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-[var(--text-muted)]">
                       <span>{MODE_LABELS[s.mode] || s.mode}</span>
                       <span>·</span>
-                      <span className="truncate">{s.model}</span>
+                      <span className="break-all" title={s.model}>{s.model}</span>
                       <span>·</span>
                       <span className="tabular-nums">{s.messages.length} msgs</span>
                     </div>
@@ -321,7 +321,7 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
                 {defaults.model && (
                   <>
                     <dt className="text-[var(--text-muted)]">Model</dt>
-                    <dd className="font-mono text-[var(--text-primary)] text-right truncate">
+                    <dd className="font-mono text-[var(--text-primary)] text-right break-all" title={defaults.model}>
                       {defaults.model}
                     </dd>
                   </>

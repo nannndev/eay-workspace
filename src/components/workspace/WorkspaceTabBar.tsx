@@ -1,14 +1,9 @@
 import React, { useRef, useState } from 'react';
-import { useDrag, useDrop } from 'react-dnd';
 import { Columns2, MessageSquare, X } from 'lucide-react';
 import { ProjectWorkspaceFilesController } from '../../hooks/files/useProjectWorkspaceFiles';
 import { OpenEditorFile, renderFileIcon } from '../../lib/files/fileIcons';
-import {
-  DND_ITEM_TYPES,
-  TreeEntryDragItem,
-  WorkspaceTabDragItem,
-} from '../../lib/files/dndTypes';
-import { SafeDndProvider } from '../ui/SafeDndProvider';
+import { DND_ITEM_TYPES, WorkspaceTabDragItem } from '../../lib/files/dndTypes';
+import { beginNativeDrag, dropEdge as edgeForX, endNativeDrag, peekNativeDrag, useEayDrop } from '../../lib/files/nativeDrag';
 import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
 
 interface WorkspaceTabBarProps {
@@ -41,79 +36,29 @@ const DraggableFileTab: React.FC<DraggableFileTabProps> = ({
   const isDirty = !file.isBinary && file.draftContent !== file.diskContent;
   const chg = workspaceFiles.changeByPath.get(file.path);
 
-  const [{ isDragging }, dragRef] = useDrag(
-    () => ({
-      type: DND_ITEM_TYPES.WORKSPACE_TAB,
-      item: (): WorkspaceTabDragItem => ({
-        type: DND_ITEM_TYPES.WORKSPACE_TAB,
-        path: file.path,
-      }),
-      collect: (monitor) => ({
-        isDragging: monitor.isDragging(),
-      }),
-    }),
-    [file.path]
-  );
-
-  const [{ isOver }, dropRef] = useDrop(
-    () => ({
-      accept: [DND_ITEM_TYPES.WORKSPACE_TAB, DND_ITEM_TYPES.TREE_ENTRY],
-      canDrop: (item: WorkspaceTabDragItem | TreeEntryDragItem) => {
-        if (item.type === DND_ITEM_TYPES.TREE_ENTRY) {
-          return !item.isDir;
-        }
-        return item.path !== file.path;
-      },
-      hover: (item: WorkspaceTabDragItem | TreeEntryDragItem, monitor) => {
-        if (item.type === DND_ITEM_TYPES.WORKSPACE_TAB && item.path === file.path) {
-          setDropEdge(null);
-          return;
-        }
-        const rect = tabRef.current?.getBoundingClientRect();
-        const clientOffset = monitor.getClientOffset();
-        if (!rect || !clientOffset) {
-          setDropEdge('before');
-          return;
-        }
-        const midX = rect.left + rect.width / 2;
-        setDropEdge(clientOffset.x >= midX ? 'after' : 'before');
-      },
-      drop: (item: WorkspaceTabDragItem | TreeEntryDragItem, monitor) => {
-        const rect = tabRef.current?.getBoundingClientRect();
-        const clientOffset = monitor.getClientOffset();
-        const edge: 'before' | 'after' =
-          rect && clientOffset && clientOffset.x >= rect.left + rect.width / 2
-            ? 'after'
-            : 'before';
-        setDropEdge(null);
-
-        if (item.type === DND_ITEM_TYPES.WORKSPACE_TAB) {
-          if (item.path !== file.path) {
-            workspaceFiles.reorderFileTabs?.(item.path, file.path, edge);
-          }
-          return;
-        }
-
-        if (item.type === DND_ITEM_TYPES.TREE_ENTRY && !item.isDir) {
-          void workspaceFiles
-            .openFile(item.path, { preferDiff: false, activateTab: true })
-            .then(() => {
-              if (item.path !== file.path) {
-                workspaceFiles.reorderFileTabs?.(item.path, file.path, edge);
-              }
-            });
-        }
-      },
-      collect: (monitor) => ({
-        isOver: monitor.isOver({ shallow: true }) && monitor.canDrop(),
-      }),
-    }),
-    [file.path, workspaceFiles]
-  );
+  const [isDragging, setIsDragging] = useState(false);
+  const { isOver, bind: tabDropBind } = useEayDrop({
+    accept: (item) => {
+      if (item.type === DND_ITEM_TYPES.TREE_ENTRY) return !item.isDir;
+      return item.type === DND_ITEM_TYPES.WORKSPACE_TAB && item.path !== file.path;
+    },
+    onDrop: (item, point) => {
+      const edge = edgeForX(tabRef.current?.getBoundingClientRect(), point.x);
+      setDropEdge(null);
+      if (item.type === DND_ITEM_TYPES.WORKSPACE_TAB) {
+        if (item.path !== file.path) workspaceFiles.reorderFileTabs?.(item.path, file.path, edge);
+        return;
+      }
+      if (item.type === DND_ITEM_TYPES.TREE_ENTRY && !item.isDir) {
+        void workspaceFiles.openFile(item.path, { preferDiff: false, activateTab: true }).then(() => {
+          if (item.path !== file.path) workspaceFiles.reorderFileTabs?.(item.path, file.path, edge);
+        });
+      }
+    },
+  });
 
   const attachRef = (node: HTMLDivElement | null) => {
     tabRef.current = node;
-    dragRef(dropRef(node));
   };
 
   const activeEdge = isOver ? dropEdge || 'before' : null;
@@ -121,6 +66,26 @@ const DraggableFileTab: React.FC<DraggableFileTabProps> = ({
   return (
     <div
       ref={attachRef}
+      draggable
+      onDragStart={(ev) => {
+        const dragItem: WorkspaceTabDragItem = { type: DND_ITEM_TYPES.WORKSPACE_TAB, path: file.path };
+        beginNativeDrag(dragItem, ev.dataTransfer);
+        setIsDragging(true);
+      }}
+      onDragEnd={() => {
+        setIsDragging(false);
+        endNativeDrag();
+      }}
+      {...tabDropBind}
+      onDragOver={(ev) => {
+        tabDropBind.onDragOver(ev);
+        const item = peekNativeDrag();
+        if (!item || (item.type === DND_ITEM_TYPES.WORKSPACE_TAB && item.path === file.path)) {
+          setDropEdge(null);
+          return;
+        }
+        setDropEdge(edgeForX(tabRef.current?.getBoundingClientRect(), ev.clientX));
+      }}
       role="tab"
       aria-selected={isSelected}
       data-tab-path={file.path}
@@ -233,29 +198,19 @@ const WorkspaceTabBarInner: React.FC<WorkspaceTabBarProps> = ({
 }) => {
   const openFileTabs = workspaceFiles.openFiles;
 
-  // Allow dropping a tree file onto empty tab bar space to open it
-  const [{ isOverBar }, barDropRef] = useDrop(
-    () => ({
-      accept: [DND_ITEM_TYPES.TREE_ENTRY],
-      canDrop: (item: TreeEntryDragItem) => !item.isDir,
-      drop: (item: TreeEntryDragItem, monitor) => {
-        if (monitor.didDrop() || item.isDir) return;
-        void workspaceFiles.openFile(item.path, { preferDiff: false, activateTab: true });
-      },
-      collect: (monitor) => ({
-        isOverBar: monitor.isOver({ shallow: true }) && monitor.canDrop(),
-      }),
-    }),
-    [workspaceFiles]
-  );
+  const { isOver: isOverBar, bind: barDropBind } = useEayDrop({
+    accept: (item) => item.type === DND_ITEM_TYPES.TREE_ENTRY && !item.isDir,
+    onDrop: (item) => {
+      if (item.type !== DND_ITEM_TYPES.TREE_ENTRY || item.isDir) return;
+      void workspaceFiles.openFile(item.path, { preferDiff: false, activateTab: true });
+    },
+  });
 
   if (openFileTabs.length === 0) return null;
 
   return (
     <div
-      ref={(node) => {
-        barDropRef(node);
-      }}
+      {...barDropBind}
       role="tablist"
       aria-label="Workspace tabs"
       className={`shrink-0 h-9 px-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center gap-1 overflow-x-auto transition-colors ${
@@ -316,7 +271,5 @@ const WorkspaceTabBarInner: React.FC<WorkspaceTabBarProps> = ({
 };
 
 export const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = (props) => (
-  <SafeDndProvider>
-    <WorkspaceTabBarInner {...props} />
-  </SafeDndProvider>
+  <WorkspaceTabBarInner {...props} />
 );

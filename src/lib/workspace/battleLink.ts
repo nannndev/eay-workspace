@@ -1,8 +1,7 @@
 import { GatewayAgent, GatewayConfig } from '../../types/gateway';
 
 /**
- * Deep-link helpers for a future eay-battle release.
- * Product UI was removed until battle ships; keep URL builders for that cutover.
+ * Deep-link helpers for eay-battle. The arena reads these query params on load.
  */
 
 export const DEFAULT_BATTLE_URL = 'http://127.0.0.1:5174';

@@ -1,5 +1,4 @@
 import React from 'react';
-import { useDrag } from 'react-dnd';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ChevronRight,
@@ -41,7 +40,7 @@ import {
 import { SessionStatusInfo, StatusIndicator } from './sidebarStatus';
 import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
 import { DND_ITEM_TYPES, SidebarSessionDragItem } from '../../lib/files/dndTypes';
-import { SafeDndProvider } from '../ui/SafeDndProvider';
+import { beginNativeDrag, endNativeDrag } from '../../lib/files/nativeDrag';
 import { ProjectIcon } from '../projects/ProjectIcon';
 
 const DraggableSidebarSessionRow: React.FC<{
@@ -52,26 +51,24 @@ const DraggableSidebarSessionRow: React.FC<{
   className: string;
   children: React.ReactNode;
 }> = ({ sessionId, projectId, disabled, onContextMenu, className, children }) => {
-  const [{ isDragging }, dragRef] = useDrag(
-    () => ({
-      type: DND_ITEM_TYPES.SIDEBAR_SESSION,
-      canDrag: !disabled,
-      item: (): SidebarSessionDragItem => ({
-        type: DND_ITEM_TYPES.SIDEBAR_SESSION,
-        sessionId,
-        projectId,
-      }),
-      collect: (monitor) => ({
-        isDragging: monitor.isDragging(),
-      }),
-    }),
-    [sessionId, projectId, disabled]
-  );
+  const [isDragging, setIsDragging] = React.useState(false);
 
   return (
     <div
-      ref={(node) => {
-        dragRef(node);
+      draggable={!disabled}
+      onDragStart={(ev) => {
+        if (disabled) return;
+        const dragItem: SidebarSessionDragItem = {
+          type: DND_ITEM_TYPES.SIDEBAR_SESSION,
+          sessionId,
+          projectId,
+        };
+        beginNativeDrag(dragItem, ev.dataTransfer);
+        setIsDragging(true);
+      }}
+      onDragEnd={() => {
+        setIsDragging(false);
+        endNativeDrag();
       }}
       onContextMenu={onContextMenu}
       className={`${className} ${isDragging ? 'opacity-45' : ''}`}
@@ -606,8 +603,8 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
                     };
 
                     return (
-                      <SafeDndProvider key={sess.id}>
                         <DraggableSidebarSessionRow
+                          key={sess.id}
                           sessionId={sess.id}
                           projectId={sess.projectId}
                           disabled={renaming?.key === key}
@@ -666,8 +663,8 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
                               >
                                 {sess.title}
                               </div>
-                              <div className="text-[9.5px] font-mono text-[var(--text-muted)] truncate leading-tight mt-px flex items-center gap-1">
-                                <span className="truncate">
+                              <div className="text-[9.5px] font-mono text-[var(--text-muted)] leading-tight mt-px flex items-start gap-1">
+                                <span className="break-all" title={sess.model}>
                                   {MODE_SHORT[sess.mode as WorkspaceMode]} · {sess.model}
                                 </span>
                                 {branchCount > 0 && (
@@ -694,7 +691,6 @@ export const SidebarProjectGroup: React.FC<SidebarProjectGroupProps> = ({
                           </div>
                         )}
                         </DraggableSidebarSessionRow>
-                      </SafeDndProvider>
                     );
                   })}
               {gwRows.map((gs) => {
