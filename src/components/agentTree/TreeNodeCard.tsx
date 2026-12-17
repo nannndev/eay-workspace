@@ -157,15 +157,15 @@ export const TreeNodeCard: React.FC<TreeNodeCardProps> = ({
             </button>
           </div>
         ) : (
-          <div className="text-[11px] text-[var(--text-secondary)] truncate leading-snug">
+          <div className="text-[11px] text-[var(--text-secondary)] break-all leading-snug" title={node.detail || node.model}>
             {node.detail || node.model}
           </div>
         )}
 
         <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-[var(--text-muted)] tabular-nums pt-1.5 border-t border-[var(--border-subtle)]/70">
-          <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+          <span className="inline-flex items-start gap-1.5 min-w-0" title={node.model}>
             {!isRoot && <ProviderIcon value={node.model} size={11} />}
-            <span className="truncate">{node.model}</span>
+            <span className="break-all">{node.model}</span>
           </span>
           <span
             className={`shrink-0 px-1.5 py-0.5 rounded text-[9px] font-medium ${

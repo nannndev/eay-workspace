@@ -145,7 +145,7 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
                 <div className="text-sm font-semibold font-mono text-[var(--text-primary)] truncate">
                   {selectedNode.name}
                 </div>
-                <div className="text-[11px] font-mono text-[var(--text-muted)] truncate">
+                <div className="text-[11px] font-mono text-[var(--text-muted)] break-all" title={selectedNode.model}>
                   {selectedNode.phase} · {selectedNode.model}
                 </div>
               </div>

@@ -1,5 +1,4 @@
 import React, { Suspense, lazy, useCallback, useRef, useState } from 'react';
-import { useDrop } from 'react-dnd';
 import { useDroppable } from '@dnd-kit/core';
 import {
   ArrowLeftRight,
@@ -18,11 +17,8 @@ import { ChatStreamController } from '../../hooks/workspace/useChatStream';
 import { ProjectWorkspaceFilesController } from '../../hooks/files/useProjectWorkspaceFiles';
 import { detectLanguage } from '../../lib/files/codeHighlighter';
 import { isSupportedCsvFile, isSupportedImageFile } from '../../lib/files/filePreviewTypes';
-import {
-  DND_ITEM_TYPES,
-  SidebarSessionDragItem,
-  TreeEntryDragItem,
-} from '../../lib/files/dndTypes';
+import { DND_ITEM_TYPES, SidebarSessionDragItem, TreeEntryDragItem } from '../../lib/files/dndTypes';
+import { peekNativeDrag, useEayDrop } from '../../lib/files/nativeDrag';
 import {
   DropPlacement,
   MAX_SPLIT_RATIO,
@@ -573,47 +569,22 @@ const LeafPaneView: React.FC<LeafPaneViewProps> = ({
     pane.tabs.find((t) => t.id === pane.activeTabId) || pane.tabs[0] || null;
 
   // External HTML5 drops from ProjectFilesTree & SidebarProjectGroup
-  const [{ isOverExternalBody }, externalBodyDropRef] = useDrop(
-    () => ({
-      accept: [DND_ITEM_TYPES.TREE_ENTRY, DND_ITEM_TYPES.SIDEBAR_SESSION],
-      canDrop: (item: ExternalPaneBodyDropItem) => {
-        if (item.type === DND_ITEM_TYPES.TREE_ENTRY) {
-          return !item.isDir;
-        }
-        return true;
-      },
-      hover: (_item: ExternalPaneBodyDropItem, monitor) => {
-        if (!monitor.canDrop()) {
-          setExternalHoverPlacement(null);
-          return;
-        }
-        const rect = bodyRef.current?.getBoundingClientRect();
-        const offset = monitor.getClientOffset();
-        if (!rect || !offset) {
-          setExternalHoverPlacement('center');
-          return;
-        }
-        setExternalHoverPlacement(resolveDropPlacement(rect, offset.x, offset.y));
-      },
-      drop: (item: ExternalPaneBodyDropItem, monitor) => {
-        if (monitor.didDrop() || !monitor.canDrop()) return;
-        const rect = bodyRef.current?.getBoundingClientRect();
-        const offset = monitor.getClientOffset();
-        const placement: DropPlacement =
-          rect && offset ? resolveDropPlacement(rect, offset.x, offset.y) : 'center';
-        setExternalHoverPlacement(null);
-        onDropExternalOnPaneBody(pane.id, placement, item);
-      },
-      collect: (monitor) => ({
-        isOverExternalBody: monitor.isOver({ shallow: true }) && monitor.canDrop(),
-      }),
-    }),
-    [pane.id, onDropExternalOnPaneBody]
-  );
+  const { isOver: isOverExternalBody, bind: externalBodyDropBind } = useEayDrop({
+    accept: (item) => {
+      if (item.type === DND_ITEM_TYPES.TREE_ENTRY) return !item.isDir;
+      return item.type === DND_ITEM_TYPES.SIDEBAR_SESSION;
+    },
+    onDrop: (item, point) => {
+      if (item.type !== DND_ITEM_TYPES.TREE_ENTRY && item.type !== DND_ITEM_TYPES.SIDEBAR_SESSION) return;
+      const rect = bodyRef.current?.getBoundingClientRect();
+      const placement: DropPlacement = rect ? resolveDropPlacement(rect, point.x, point.y) : 'center';
+      setExternalHoverPlacement(null);
+      onDropExternalOnPaneBody(pane.id, placement, item);
+    },
+  });
 
   const attachBodyRef = (node: HTMLDivElement | null) => {
     bodyRef.current = node;
-    externalBodyDropRef(node);
   };
 
   const activeSession =
@@ -677,7 +648,24 @@ const LeafPaneView: React.FC<LeafPaneViewProps> = ({
       />
 
       {/* Pane body with dnd-kit spatial Move/Swap/Split zones + external HTML5 drop preview */}
-      <div ref={attachBodyRef} className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative">
+      <div
+        ref={attachBodyRef}
+        {...externalBodyDropBind}
+        onDragOver={(ev) => {
+          externalBodyDropBind.onDragOver(ev);
+          const item = peekNativeDrag();
+          if (!item) return;
+          if (item.type === DND_ITEM_TYPES.TREE_ENTRY && item.isDir) return;
+          if (item.type !== DND_ITEM_TYPES.TREE_ENTRY && item.type !== DND_ITEM_TYPES.SIDEBAR_SESSION) return;
+          const rect = bodyRef.current?.getBoundingClientRect();
+          setExternalHoverPlacement(rect ? resolveDropPlacement(rect, ev.clientX, ev.clientY) : 'center');
+        }}
+        onDragLeave={(ev) => {
+          externalBodyDropBind.onDragLeave(ev);
+          setExternalHoverPlacement(null);
+        }}
+        className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative"
+      >
         {activeTab?.kind === 'session' && activeSession ? (
           <ChatSessionPane
             key={activeSession.id}

@@ -68,7 +68,17 @@ export const FileCodeViewer: React.FC<FileCodeViewerProps> = ({
     [draftContent]
   );
   const isLargeFile = normalizedContent.length > LARGE_FILE_EDIT_CHARS;
-  const editLocked = isLargeFile && !readOnly && !forceLargeEdit;
+  // Many lines are windowed so the textarea stays editable without mounting every row.
+  // shortcut: a huge file that is only a handful of very long lines still uses the edit gate.
+  const windowed = lines.length > 300;
+  const editLocked = isLargeFile && !windowed && !readOnly && !forceLargeEdit;
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewportH, setViewportH] = useState(0);
+  const startLine = windowed ? Math.max(0, Math.floor(scrollTop / 21) - 40) : 0;
+  const endLine = windowed
+    ? Math.min(lines.length, startLine + Math.ceil((viewportH || 21 * 48) / 21) + 80)
+    : lines.length;
 
   useLayoutEffect(() => {
     const pending = pendingSelectionRef.current;
@@ -81,8 +91,8 @@ export const FileCodeViewer: React.FC<FileCodeViewerProps> = ({
   }, [normalizedContent]);
 
   const tokenizedLines = useMemo(
-    () => (isLargeFile ? [] : tokenizeCodeLines(lines, langId)),
-    [lines, langId, isLargeFile]
+    () => (editLocked ? [] : tokenizeCodeLines(lines.slice(startLine, endLine), langId)),
+    [lines, langId, startLine, endLine, editLocked]
   );
 
   const matchLineSet = useMemo(() => new Set(matchLines), [matchLines]);
@@ -195,7 +205,17 @@ export const FileCodeViewer: React.FC<FileCodeViewerProps> = ({
 
   return (
     <div
-      ref={codeScrollRef}
+      ref={(node) => {
+        scrollRef.current = node;
+        if (codeScrollRef) {
+          (codeScrollRef as React.MutableRefObject<HTMLDivElement | null>).current = node;
+        }
+      }}
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        setScrollTop(el.scrollTop);
+        if (el.clientHeight !== viewportH) setViewportH(el.clientHeight);
+      }}
       className="flex-1 min-h-0 overflow-auto font-mono text-[12.5px] leading-[21px] bg-[var(--bg-code)]"
     >
       <div
@@ -205,7 +225,9 @@ export const FileCodeViewer: React.FC<FileCodeViewerProps> = ({
       >
         {/* Live Syntax-Highlighted Layer + Interactive Gutter */}
         <div aria-hidden="true" className="w-full">
-          {lines.map((line, idx) => {
+          {windowed && startLine > 0 && <div style={{ height: startLine * 21 }} />}
+          {lines.slice(startLine, endLine).map((line, sliceIdx) => {
+            const idx = startLine + sliceIdx;
             const lineNo = idx + 1;
             const changeKind = lineChangeMap.get(lineNo);
             const isSelected =
@@ -265,10 +287,10 @@ export const FileCodeViewer: React.FC<FileCodeViewerProps> = ({
                   style={{ tabSize: 2, fontVariantLigatures: 'none' }}
                 >
                   {line
-                    ? isLargeFile
+                    ? editLocked
                       ? line
                       : renderSyntaxTokens(
-                          tokenizedLines[idx] ?? [],
+                          tokenizedLines[sliceIdx] ?? [],
                           trimmedQuery,
                           false,
                           isActiveMatch
@@ -278,6 +300,9 @@ export const FileCodeViewer: React.FC<FileCodeViewerProps> = ({
               </div>
             );
           })}
+          {windowed && endLine < lines.length && (
+            <div style={{ height: (lines.length - endLine) * 21 }} />
+          )}
         </div>
 
         {/* Directly-Editable Transparent Textarea Overlay */}

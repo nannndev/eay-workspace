@@ -283,7 +283,7 @@ export const TeamsTabPanel: React.FC<TeamsTabPanelProps> = ({
                               <div className="flex items-center gap-1.5 shrink-0 text-[10px] text-[var(--text-muted)]">
                                 {ag ? (
                                   <>
-                                    <span className="truncate max-w-[110px]">{ag.model}</span>
+                                    <span className="break-all" title={ag.model}>{ag.model}</span>
                                     {ag.tool_policy?.mode === 'read_only' && (
                                       <span className="px-1 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
                                         ro

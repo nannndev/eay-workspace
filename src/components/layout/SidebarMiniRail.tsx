@@ -507,7 +507,7 @@ export const SidebarMiniRail: React.FC<SidebarMiniRailProps> = ({
                                       <div className={`text-xs font-medium truncate leading-tight ${NAME_PRIVACY_CLASS}`}>
                                         {s.title}
                                       </div>
-                                      <div className="text-[10px] font-mono text-[var(--text-muted)] truncate mt-0.5">
+                                      <div className="text-[10px] font-mono text-[var(--text-muted)] break-all mt-0.5" title={s.model}>
                                         {s.model}
                                       </div>
                                     </div>

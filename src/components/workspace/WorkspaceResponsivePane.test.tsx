@@ -3,8 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { DndProvider } from 'react-dnd';
-import { HTML5Backend } from 'react-dnd-html5-backend';
 import { DndContext } from '@dnd-kit/core';
 import {
   getPaneWidthTier,
@@ -173,7 +171,6 @@ describe('Workspace responsive split-pane adaptation', () => {
     const onNewChatInPane = vi.fn();
 
     renderWithGateway(
-      <DndProvider backend={HTML5Backend}>
         <DndContext>
           <PaneTabBar
             pane={pane}
@@ -197,7 +194,6 @@ describe('Workspace responsive split-pane adaptation', () => {
             paneWidth={240}
           />
         </DndContext>
-      </DndProvider>
     );
 
     // Tab title remains visible and un-crushed

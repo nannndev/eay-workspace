@@ -735,7 +735,7 @@ export const GatewayAgentStats: React.FC<GatewayAgentStatsProps> = ({
                                   ok ? 'bg-emerald-400' : 'bg-red-400'
                                 }`}
                               />
-                              <span className="text-[var(--text-primary)] truncate">
+                              <span className="text-[var(--text-primary)] break-all" title={log.model}>
                                 {log.model}
                               </span>
                             </div>

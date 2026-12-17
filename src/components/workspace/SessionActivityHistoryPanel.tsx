@@ -873,7 +873,7 @@ export const SessionActivityHistoryPanel: React.FC<SessionActivityHistoryPanelPr
                             key={m.model}
                             className="flex items-center justify-between text-[11px] font-mono"
                           >
-                            <span className="truncate text-[var(--text-primary)] max-w-[160px]">
+                            <span className="break-all text-[var(--text-primary)]" title={m.model}>
                               {m.model}
                             </span>
                             <span className="text-[var(--text-muted)] tabular-nums shrink-0">
@@ -1122,7 +1122,10 @@ export const SessionActivityHistoryPanel: React.FC<SessionActivityHistoryPanelPr
                   <h3 className={`text-xs font-semibold text-[var(--text-primary)] truncate mt-0.5 ${NAME_PRIVACY_CLASS}`}>
                     {inspectedSession.title}
                   </h3>
-                  <div className="text-[10.5px] font-mono text-[var(--text-muted)] mt-0.5 truncate">
+                  <div
+                    className="text-[10.5px] font-mono text-[var(--text-muted)] mt-0.5 break-all"
+                    title={inspectedSession.model}
+                  >
                     {MODE_LABELS[inspectedSession.mode]} · {inspectedSession.model} ·{' '}
                     {inspectedSession.messages.length} msgs
                   </div>
@@ -1171,7 +1174,11 @@ export const SessionActivityHistoryPanel: React.FC<SessionActivityHistoryPanelPr
                           <MessageSquare className="w-2.5 h-2.5" />
                           {m.role}
                         </span>
-                        {m.model && <span className="truncate max-w-[140px]">{m.model}</span>}
+                        {m.model && (
+                          <span className="break-all text-right" title={m.model}>
+                            {m.model}
+                          </span>
+                        )}
                       </div>
                       <p className="text-[11px] text-[var(--text-secondary)] line-clamp-4 whitespace-pre-wrap break-words">
                         {m.content || (m.error ? `Error: ${m.error}` : '(tool / empty turn)')}

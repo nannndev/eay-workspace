@@ -19,7 +19,6 @@ import {
 } from './lib/gateway';
 import { ContextMenuProvider } from './components/ui/ContextMenuProvider';
 import { ToastProvider } from './components/ui/ToastProvider';
-import { SafeDndProvider } from './components/ui/SafeDndProvider';
 import { EayLogo } from './components/ui/EayLogo';
 import { QuickOpenFileModal } from './components/layout/QuickOpenFileModal';
 import { ProviderQuotaFooterBar } from './components/layout/ProviderQuotaFooterBar';
@@ -869,8 +868,7 @@ export default function App() {
       preferences={theme.appearance.toast}
       interfaceMode={theme.appearance.interfaceMode}
     >
-      <SafeDndProvider>
-        <ContextMenuProvider getDefaultPayload={getDefaultContextMenuPayload}>
+      <ContextMenuProvider getDefaultPayload={getDefaultContextMenuPayload}>
         <div className="workspace-app-shell h-screen w-screen flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
           {!sidebarsSwapped && mainSidebarNode}
 
@@ -1318,7 +1316,6 @@ export default function App() {
           <DesktopSplashOverlay health={gw.health} isAscii={theme.isAscii} />
         </div>
       </ContextMenuProvider>
-      </SafeDndProvider>
     </ToastProvider>
   );
 }

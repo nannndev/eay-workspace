@@ -1,5 +1,4 @@
-import React, { useEffect, useRef } from 'react';
-import { useDrag, useDrop } from 'react-dnd';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -27,7 +26,7 @@ import {
   getParentDirPath,
   resolveTreeDropDestination,
 } from '../../lib/files/dndTypes';
-import { SafeDndProvider } from '../ui/SafeDndProvider';
+import { beginNativeDrag, endNativeDrag, useEayDrop } from '../../lib/files/nativeDrag';
 import { CapabilityUnavailable } from '../ui/CapabilityUnavailable';
 import { useOptionalGateway } from '../../hooks/gateway/useGatewayConnection';
 import { gatewayHasCapability } from '../../lib/gateway/capabilities';
@@ -148,51 +147,21 @@ const ExplorerTreeRow: React.FC<ExplorerTreeRowProps> = ({
 
   const canDragEntry = canDragDrop || !entry.dir;
 
-  const [{ isDragging }, dragRef] = useDrag(
-    () => ({
-      type: DND_ITEM_TYPES.TREE_ENTRY,
-      canDrag: () => canDragEntry,
-      item: () => {
-        onDragStartEntry?.();
-        const dragItem: TreeEntryDragItem = {
-          type: DND_ITEM_TYPES.TREE_ENTRY,
-          path: childPath,
-          name: entry.name,
-          isDir: entry.dir,
-        };
-        return dragItem;
-      },
-      collect: (monitor) => ({
-        isDragging: monitor.isDragging(),
-      }),
-    }),
-    [canDragEntry, childPath, entry.name, entry.dir, onDragStartEntry]
-  );
-
-  const [{ isOverCurrent, canDropHere }, dropRef] = useDrop(
-    () => ({
-      accept: DND_ITEM_TYPES.TREE_ENTRY,
-      canDrop: (item: TreeEntryDragItem) => {
-        if (!canDragDrop || !onMoveEntry) return false;
-        return resolveTreeDropDestination(item.path, item.isDir, targetDirPath) !== null;
-      },
-      drop: (item: TreeEntryDragItem, monitor) => {
-        if (monitor.didDrop() || !onMoveEntry) return;
-        const dest = resolveTreeDropDestination(item.path, item.isDir, targetDirPath);
-        if (!dest) return;
-        if (entry.dir && !isOpen) {
-          onExpandDir?.(childPath);
-        }
-        void onMoveEntry(item.path, dest);
-        return { movedTo: dest };
-      },
-      collect: (monitor) => ({
-        isOverCurrent: monitor.isOver({ shallow: true }),
-        canDropHere: monitor.canDrop(),
-      }),
-    }),
-    [canDragDrop, onMoveEntry, targetDirPath, entry.dir, isOpen, onExpandDir, childPath]
-  );
+  const [isDragging, setIsDragging] = useState(false);
+  const { isOver: isOverCurrent, bind: rowDropBind } = useEayDrop({
+    enabled: canDragDrop && Boolean(onMoveEntry),
+    accept: (item) =>
+      item.type === DND_ITEM_TYPES.TREE_ENTRY &&
+      resolveTreeDropDestination(item.path, item.isDir, targetDirPath) !== null,
+    onDrop: (item) => {
+      if (item.type !== DND_ITEM_TYPES.TREE_ENTRY || !onMoveEntry) return;
+      const dest = resolveTreeDropDestination(item.path, item.isDir, targetDirPath);
+      if (!dest) return;
+      if (entry.dir && !isOpen) onExpandDir?.(childPath);
+      void onMoveEntry(item.path, dest);
+    },
+  });
+  const canDropHere = isOverCurrent;
 
   // Auto-expand collapsed folder when user hovers a dragged file over it
   useEffect(() => {
@@ -212,11 +181,6 @@ const ExplorerTreeRow: React.FC<ExplorerTreeRowProps> = ({
 
   const attachRef = (node: HTMLDivElement | null) => {
     rowRef.current = node;
-    if (canDragDrop) {
-      dragRef(dropRef(node));
-    } else if (canDragEntry) {
-      dragRef(node);
-    }
   };
 
   const isValidDropHighlight = isOverCurrent && canDropHere;
@@ -224,6 +188,24 @@ const ExplorerTreeRow: React.FC<ExplorerTreeRowProps> = ({
   return (
     <div
       ref={attachRef}
+      draggable={canDragEntry}
+      onDragStart={(ev) => {
+        if (!canDragEntry) return;
+        onDragStartEntry?.();
+        const dragItem: TreeEntryDragItem = {
+          type: DND_ITEM_TYPES.TREE_ENTRY,
+          path: childPath,
+          name: entry.name,
+          isDir: entry.dir,
+        };
+        beginNativeDrag(dragItem, ev.dataTransfer);
+        setIsDragging(true);
+      }}
+      onDragEnd={() => {
+        setIsDragging(false);
+        endNativeDrag();
+      }}
+      {...(canDragDrop ? rowDropBind : {})}
       data-tree-path={childPath}
       data-tree-dir={entry.dir ? 'true' : 'false'}
       data-ext-accent={extAccent?.tone}
@@ -458,27 +440,19 @@ const ExplorerTreeListInner: React.FC<ExplorerTreeListProps> = ({
   const filesCapabilityBlocked = filesCap === false;
   const canDragDrop = Boolean(hasGatewayRoot && !isLocalMode && onMoveEntry && !filesCapabilityBlocked);
 
-  const [{ isOverRoot, canDropRoot }, rootDropRef] = useDrop(
-    () => ({
-      accept: DND_ITEM_TYPES.TREE_ENTRY,
-      canDrop: (item: TreeEntryDragItem) => {
-        if (!canDragDrop || !onMoveEntry) return false;
-        return resolveTreeDropDestination(item.path, item.isDir, '') !== null;
-      },
-      drop: (item: TreeEntryDragItem, monitor) => {
-        if (monitor.didDrop() || !onMoveEntry) return;
-        const dest = resolveTreeDropDestination(item.path, item.isDir, '');
-        if (!dest) return;
-        void onMoveEntry(item.path, dest);
-        return { movedTo: dest };
-      },
-      collect: (monitor) => ({
-        isOverRoot: monitor.isOver({ shallow: true }),
-        canDropRoot: monitor.canDrop(),
-      }),
-    }),
-    [canDragDrop, onMoveEntry]
-  );
+  const { isOver: isOverRoot, bind: rootDropBind } = useEayDrop({
+    enabled: canDragDrop && Boolean(onMoveEntry),
+    accept: (item) =>
+      item.type === DND_ITEM_TYPES.TREE_ENTRY &&
+      resolveTreeDropDestination(item.path, item.isDir, '') !== null,
+    onDrop: (item) => {
+      if (item.type !== DND_ITEM_TYPES.TREE_ENTRY || !onMoveEntry) return;
+      const dest = resolveTreeDropDestination(item.path, item.isDir, '');
+      if (!dest) return;
+      void onMoveEntry(item.path, dest);
+    },
+  });
+  const canDropRoot = isOverRoot;
 
   const renderDir = (path: string, depth: number): React.ReactNode =>
     (effectiveDirs[path] || [])
@@ -536,9 +510,7 @@ const ExplorerTreeListInner: React.FC<ExplorerTreeListProps> = ({
 
   return (
     <div
-      ref={(node) => {
-        if (canDragDrop) rootDropRef(node);
-      }}
+      {...(canDragDrop ? rootDropBind : {})}
       data-tree-root-drop={isOverRoot && canDropRoot ? 'true' : undefined}
       onScroll={onTreeScroll}
       onContextMenu={(ev) => {
@@ -646,7 +618,5 @@ const ExplorerTreeListInner: React.FC<ExplorerTreeListProps> = ({
 };
 
 export const ExplorerTreeList: React.FC<ExplorerTreeListProps> = (props) => (
-  <SafeDndProvider>
-    <ExplorerTreeListInner {...props} />
-  </SafeDndProvider>
+  <ExplorerTreeListInner {...props} />
 );

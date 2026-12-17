@@ -8,12 +8,14 @@ import {
   ChevronRight,
   Copy,
   FileCode2,
+  GitCompare,
   GitBranch,
   Pencil,
   Pin,
   RotateCcw,
   Volume2,
 } from 'lucide-react';
+import { buildBattlePromptUrl } from '../../lib/workspace/battleLink';
 import {
   CanvasArtifact,
   GatewayApproval,
@@ -54,6 +56,8 @@ export interface MessageRowActions {
   onPreviewUrl?: (url: string) => void;
   onApplyToFile?: (payload: { pathHint: string; code: string; lang: string }) => void;
   onPickStarter: (prompt: string) => void;
+  /** Send a final-answer turn immediately, with this message's reasoning and thinking forced off. */
+  onAskFinalSummary?: (msg: WorkspaceMessage) => void;
   onOpenArtifact: (art: Omit<CanvasArtifact, 'id' | 'updatedAt'>) => void;
   onPinMessage: (msg: WorkspaceMessage) => void;
   onSaveToMemory?: (msg: WorkspaceMessage) => void;
@@ -401,6 +405,25 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
                 )}
                 <span>{isCopied ? 'Copied' : 'Copy'}</span>
               </button>
+              {battleUrl && msg.content.trim() && (
+                <a
+                  href={buildBattlePromptUrl({
+                    battleUrl,
+                    gatewayUrl,
+                    prompt: msg.content,
+                    model: sessionModel,
+                    skills: sessionSkills,
+                    temperature: sessionTemperature,
+                  })}
+                  target="_blank"
+                  rel="noreferrer"
+                  title="Compare this prompt in eay battle"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] text-[10.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                >
+                  <GitCompare className="w-3 h-3" />
+                  <span>Compare</span>
+                </a>
+              )}
               {!isStreaming && hasEditUserMessage && (
                 <button
                   type="button"
@@ -460,10 +483,10 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
       >
         {/* Unboxed quiet metadata header */}
         <div className="flex items-center justify-between gap-3 text-xs text-[var(--text-muted)] font-mono tabular-nums">
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-start gap-2 min-w-0">
             <span
               data-whip-target={streamingThis ? 'response-agent' : undefined}
-              className="inline-flex items-center gap-2 min-w-0 truncate rounded-[var(--radius-sm)] px-1 -mx-1"
+              className="inline-flex items-start gap-2 min-w-0 rounded-[var(--radius-sm)] px-1 -mx-1"
             >
               {effectiveModel.toLowerCase().startsWith('agent/') ? (
                 <AgentCharacterAvatar
@@ -496,12 +519,7 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
               ) : (
                 <ProviderIcon value={effectiveModel} size={13} />
               )}
-              <span
-                title={effectiveModel}
-                className={`text-[var(--text-secondary)] font-medium ${
-                  isCompactPane ? 'truncate max-w-[165px]' : ''
-                }`}
-              >
+              <span title={effectiveModel} className="text-[var(--text-secondary)] font-medium break-all">
                 {effectiveModel}
               </span>
             </span>
@@ -693,10 +711,16 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
             onOpenFile={handleOpenFile}
             onPreviewUrl={handlePreviewUrl}
           />
+        ) : streamingThis && runEvents[0]?.phase === 'failover' ? (
+          <p className="m-0 text-xs font-mono text-[var(--text-muted)]">
+            {runEvents[0].message || 'No answer from that model. Trying the next one…'}
+          </p>
         ) : !streamingThis ? (
           <div className="p-3 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/60 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-mono text-[var(--text-muted)]">
-              {msg.reasoning
+              {runEvents.some((e) => e.phase === 'failover')
+                ? 'Auto tried the next model and still got no final answer.'
+                : msg.reasoning
                 ? 'Model spent its output budget in reasoning trace above without writing a final answer.'
                 : (msg.toolEvents?.some((e) => e.phase === 'calling_tool') ?? false)
                   ? 'Tool loop finished before final summary text was generated.'
@@ -721,17 +745,15 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
                   Switch to auto
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() =>
-                  actionsRef.current?.onPickStarter(
-                    'Based on your reasoning and tool calls above, please provide your concise final answer now.'
-                  )
-                }
-                className="px-2.5 py-1 rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] font-medium hover:opacity-90 transition-opacity cursor-pointer"
-              >
-                Ask for Final Summary
-              </button>
+              {actionsRef.current?.onAskFinalSummary && (
+                <button
+                  type="button"
+                  onClick={() => actionsRef.current?.onAskFinalSummary?.(msg)}
+                  className="px-2.5 py-1 rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] font-medium hover:opacity-90 transition-opacity cursor-pointer"
+                >
+                  Ask for Final Summary
+                </button>
+              )}
             </div>
           </div>
         ) : null}

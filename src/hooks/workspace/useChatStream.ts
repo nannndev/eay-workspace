@@ -3,6 +3,7 @@ import {
   CanvasArtifact,
   GatewayConfig,
   MessageAttachment,
+  ReasoningEffort,
   WorkspaceMessage,
   WorkspaceSession,
 } from '../../types/gateway';
@@ -78,7 +79,8 @@ export function useChatStream(
       session: WorkspaceSession,
       baseMessages: WorkspaceMessage[],
       promptText: string,
-      attachments: MessageAttachment[]
+      attachments: MessageAttachment[],
+      options?: { reasoningEffort?: ReasoningEffort }
     ) => {
       const targetSessionId = session.id;
       const updateTarget = (updater: (prev: WorkspaceSession) => WorkspaceSession) => {
@@ -242,7 +244,7 @@ export function useChatStream(
           teamId: session.teamId,
           skills: session.skills,
           mcpServers: session.mcpServers,
-          reasoningEffort: session.reasoningEffort,
+          reasoningEffort: options?.reasoningEffort ?? session.reasoningEffort,
           executionMode: session.executionMode,
           webSearch: getWebMode(session) !== 'off',
           deepResearch: getWebMode(session) === 'deep',

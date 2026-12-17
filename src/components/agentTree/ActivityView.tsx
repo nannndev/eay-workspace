@@ -523,7 +523,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
                             <div className="font-mono font-medium text-[var(--text-primary)] truncate">
                               {ag.name}
                             </div>
-                            <div className="text-[10.5px] font-mono text-[var(--text-muted)] truncate">
+                            <div className="text-[10.5px] font-mono text-[var(--text-muted)] break-all" title={ag.model}>
                               {ag.model}
                             </div>
                           </div>

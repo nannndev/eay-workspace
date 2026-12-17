@@ -2,7 +2,19 @@
 
 All notable changes to **EAY Workspace** (`eay-workspace`) are documented in this file.
 
-## [Unreleased]
+## [0.9.1] - 2026-12-17
+
+### Added
+- **Compare in eay battle**: prompt actions open the local arena with the prompt, model, skills, and gateway URL.
+
+### Fixed
+- **Long model names**: selectors and model labels wrap the full id instead of clipping it. Hover still shows the same name.
+- **Ask for Final Summary** sends immediately, includes the end of the reasoning trace and the tools already called, and forces Think off for that turn.
+- **Empty-answer failover** shows “Trying next model…” while the router moves on, and the finished empty banner says the next model was already tried when a failover event is present.
+
+### Changed
+- **One drag stack**: file, session, and editor-tab drags use the browser drag events. Pane splits stay on `@dnd-kit`. `react-dnd` is removed.
+- **Large-file editor**: files over 300 lines paint a window of rows instead of mounting every line, so the edit gate only remains for a huge file made of a few very long lines.
 
 ## [0.9.0] - 2026-12-13
 

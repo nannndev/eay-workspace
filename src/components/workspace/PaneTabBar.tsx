@@ -1,5 +1,4 @@
 import React, { useRef, useState } from 'react';
-import { useDrop } from 'react-dnd';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import {
   SortableContext,
@@ -29,11 +28,8 @@ import {
 import { WorkspaceMode, WorkspaceSession } from '../../types/gateway';
 import { ProjectWorkspaceFilesController } from '../../hooks/files/useProjectWorkspaceFiles';
 import { renderFileIcon } from '../../lib/files/fileIcons';
-import {
-  DND_ITEM_TYPES,
-  SidebarSessionDragItem,
-  TreeEntryDragItem,
-} from '../../lib/files/dndTypes';
+import { DND_ITEM_TYPES } from '../../lib/files/dndTypes';
+import { dropEdge as edgeForX, useEayDrop } from '../../lib/files/nativeDrag';
 import { WorkspaceLeafPane, WorkspaceTab } from '../../lib/workspace/workspaceLayout';
 import {
   WorkspaceDndActiveData,
@@ -55,8 +51,6 @@ export const SESSION_MODE_META: Record<
   writing: { icon: PenLine, color: 'var(--icon-writing)' },
   general: { icon: MessageSquare, color: 'var(--icon-chat)' },
 };
-
-type ExternalPaneTabDropItem = TreeEntryDragItem | SidebarSessionDragItem;
 
 export interface PaneTabBarProps {
   pane: WorkspaceLeafPane;
@@ -170,53 +164,27 @@ const SortablePaneTab: React.FC<SortablePaneTabProps> = ({
     },
   });
 
-  // External HTML5 react-dnd drops from ProjectFilesTree & SidebarProjectGroup
-  const [{ isOverExternal }, externalDropRef] = useDrop(
-    () => ({
-      accept: [DND_ITEM_TYPES.TREE_ENTRY, DND_ITEM_TYPES.SIDEBAR_SESSION],
-      canDrop: (item: ExternalPaneTabDropItem) => {
-        if (item.type === DND_ITEM_TYPES.TREE_ENTRY) {
-          return !item.isDir;
-        }
-        return true;
-      },
-      hover: (_item: ExternalPaneTabDropItem, monitor) => {
-        const rect = tabRef.current?.getBoundingClientRect();
-        const clientOffset = monitor.getClientOffset();
-        if (!rect || !clientOffset) {
-          setExternalDropEdge('before');
-          return;
-        }
-        setExternalDropEdge(clientOffset.x >= rect.left + rect.width / 2 ? 'after' : 'before');
-      },
-      drop: (item: ExternalPaneTabDropItem, monitor) => {
-        const rect = tabRef.current?.getBoundingClientRect();
-        const clientOffset = monitor.getClientOffset();
-        const edge: 'before' | 'after' =
-          rect && clientOffset && clientOffset.x >= rect.left + rect.width / 2
-            ? 'after'
-            : 'before';
-        setExternalDropEdge(null);
-
-        if (item.type === DND_ITEM_TYPES.TREE_ENTRY && !item.isDir) {
-          onDropTreeFileInPane(paneId, item.path, tab.id, edge);
-          return;
-        }
-        if (item.type === DND_ITEM_TYPES.SIDEBAR_SESSION) {
-          onDropSidebarSessionInPane(paneId, item.sessionId, tab.id, edge);
-        }
-      },
-      collect: (monitor) => ({
-        isOverExternal: monitor.isOver({ shallow: true }) && monitor.canDrop(),
-      }),
-    }),
-    [paneId, tab.id, onDropTreeFileInPane, onDropSidebarSessionInPane]
-  );
+  const { isOver: isOverExternal, bind: externalDropBind } = useEayDrop({
+    accept: (item) => {
+      if (item.type === DND_ITEM_TYPES.TREE_ENTRY) return !item.isDir;
+      return item.type === DND_ITEM_TYPES.SIDEBAR_SESSION;
+    },
+    onDrop: (item, point) => {
+      const edge = edgeForX(tabRef.current?.getBoundingClientRect(), point.x);
+      setExternalDropEdge(null);
+      if (item.type === DND_ITEM_TYPES.TREE_ENTRY && !item.isDir) {
+        onDropTreeFileInPane(paneId, item.path, tab.id, edge);
+        return;
+      }
+      if (item.type === DND_ITEM_TYPES.SIDEBAR_SESSION) {
+        onDropSidebarSessionInPane(paneId, item.sessionId, tab.id, edge);
+      }
+    },
+  });
 
   const attachRef = (node: HTMLDivElement | null) => {
     tabRef.current = node;
     setNodeRef(node);
-    externalDropRef(node);
   };
 
   const isCrossPaneTabHover =
@@ -249,6 +217,11 @@ const SortablePaneTab: React.FC<SortablePaneTabProps> = ({
       style={sortableStyle}
       {...attributes}
       {...listeners}
+      {...externalDropBind}
+      onDragOver={(ev) => {
+        externalDropBind.onDragOver(ev);
+        setExternalDropEdge(edgeForX(tabRef.current?.getBoundingClientRect(), ev.clientX));
+      }}
       role="tab"
       aria-selected={isSelected}
       data-pane-tab-id={tab.id}
@@ -449,30 +422,21 @@ export const PaneTabBar: React.FC<PaneTabBarProps> = ({
     },
   });
 
-  // External HTML5 react-dnd drops from ProjectFilesTree & SidebarProjectGroup
-  const [{ isOverExternalBar }, externalBarDropRef] = useDrop(
-    () => ({
-      accept: [DND_ITEM_TYPES.TREE_ENTRY, DND_ITEM_TYPES.SIDEBAR_SESSION],
-      canDrop: (item: ExternalPaneTabDropItem) => {
-        if (item.type === DND_ITEM_TYPES.TREE_ENTRY) return !item.isDir;
-        return true;
-      },
-      drop: (item: ExternalPaneTabDropItem, monitor) => {
-        if (monitor.didDrop()) return;
-        if (item.type === DND_ITEM_TYPES.TREE_ENTRY && !item.isDir) {
-          onDropTreeFileInPane(pane.id, item.path);
-          return;
-        }
-        if (item.type === DND_ITEM_TYPES.SIDEBAR_SESSION) {
-          onDropSidebarSessionInPane(pane.id, item.sessionId);
-        }
-      },
-      collect: (monitor) => ({
-        isOverExternalBar: monitor.isOver({ shallow: true }) && monitor.canDrop(),
-      }),
-    }),
-    [pane.id, onDropTreeFileInPane, onDropSidebarSessionInPane]
-  );
+  const { isOver: isOverExternalBar, bind: externalBarDropBind } = useEayDrop({
+    accept: (item) => {
+      if (item.type === DND_ITEM_TYPES.TREE_ENTRY) return !item.isDir;
+      return item.type === DND_ITEM_TYPES.SIDEBAR_SESSION;
+    },
+    onDrop: (item) => {
+      if (item.type === DND_ITEM_TYPES.TREE_ENTRY && !item.isDir) {
+        onDropTreeFileInPane(pane.id, item.path);
+        return;
+      }
+      if (item.type === DND_ITEM_TYPES.SIDEBAR_SESSION) {
+        onDropSidebarSessionInPane(pane.id, item.sessionId);
+      }
+    },
+  });
 
   const isCrossPaneBarHover =
     isDndBarOver && Boolean(activeDndItem && activeDndItem.paneId !== pane.id);
@@ -588,10 +552,8 @@ export const PaneTabBar: React.FC<PaneTabBarProps> = ({
       {/* Scrollable mixed tabs strip (dnd-kit sortable + external drop target) */}
       <SortableContext items={sortableItemIds} strategy={horizontalListSortingStrategy}>
         <div
-          ref={(node) => {
-            setDndBarRef(node);
-            externalBarDropRef(node);
-          }}
+          ref={setDndBarRef}
+          {...externalBarDropBind}
           role="tablist"
           aria-label="Pane tabs"
           className="flex-1 min-w-0 flex items-center gap-1 overflow-x-auto no-scrollbar py-1"

@@ -336,7 +336,7 @@ export const UsageProjectsPanel: React.FC<UsageProjectsPanelProps> = ({
                   key={`${m.provider}-${m.model}-${i}`}
                   className="flex items-center justify-between gap-2 text-xs font-mono tabular-nums"
                 >
-                  <span className="truncate text-[var(--text-secondary)]">
+                  <span className="break-all text-[var(--text-secondary)]" title={`${m.provider}/${m.model}`}>
                     {m.provider}/{m.model}
                   </span>
                   <span className="text-[var(--text-muted)] shrink-0">
@@ -631,10 +631,10 @@ export const UsageProjectsPanel: React.FC<UsageProjectsPanelProps> = ({
                       <td className="px-3.5 py-2 text-[var(--text-muted)] whitespace-nowrap">
                         {new Date(row.ts * 1000).toLocaleTimeString()}
                       </td>
-                      <td className="px-3.5 py-2 text-[var(--text-primary)] whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1.5">
+                      <td className="px-3.5 py-2 text-[var(--text-primary)]">
+                        <span className="inline-flex items-start gap-1.5" title={`${row.provider}/${row.model}`}>
                           <ProviderIcon value={row.provider || row.model} size={13} />
-                          <span>
+                          <span className="break-all">
                             {row.provider}/{row.model}
                           </span>
                         </span>
