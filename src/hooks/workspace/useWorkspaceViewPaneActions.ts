@@ -27,12 +27,12 @@ import {
   splitPaneWithTab,
   swapPanes,
   updateSplitRatio,
-} from '../../lib/workspace/workspaceLayout';
+} from '../../lib/workspace/layout/workspaceLayout';
 import {
   WorkspaceDndActiveData,
   WorkspaceDndOverData,
   resolveWorkspaceDndDrop,
-} from '../../lib/workspace/workspaceDnd';
+} from '../../lib/workspace/layout/workspaceDnd';
 import { useWorkspaceViewLayout } from './useWorkspaceViewLayout';
 
 type WorkspaceViewLayout = ReturnType<typeof useWorkspaceViewLayout>;

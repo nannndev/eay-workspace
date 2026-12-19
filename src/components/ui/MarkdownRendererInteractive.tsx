@@ -13,7 +13,7 @@ import { CanvasArtifact } from '../../types/gateway';
 import {
   ExtractedSourceLink,
   markdownTableToCsv,
-} from '../../lib/workspace/markdownEntities';
+} from '../../lib/workspace/text/markdownEntities';
 import type { InlineRenderContext } from '../../lib/ui/markdownRendererBlocks';
 import { renderInline } from './MarkdownRendererInline';
 

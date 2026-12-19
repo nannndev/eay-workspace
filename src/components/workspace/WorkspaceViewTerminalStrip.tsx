@@ -4,7 +4,7 @@ import { GatewayConfig, WorkspaceSession } from '../../types/gateway';
 import { ProjectWorkspaceFilesController } from '../../hooks/files/useProjectWorkspaceFiles';
 
 const IntegratedTerminalDrawer = lazy(() =>
-  import('./IntegratedTerminalDrawer').then((m) => ({
+  import('./terminal/IntegratedTerminalDrawer').then((m) => ({
     default: m.IntegratedTerminalDrawer,
   }))
 );

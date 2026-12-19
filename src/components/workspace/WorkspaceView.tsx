@@ -21,15 +21,15 @@ import { useResizablePanel } from '../../hooks/ui/useResizablePanel';
 import { useWorkspaceViewLayout } from '../../hooks/workspace/useWorkspaceViewLayout';
 import { useWorkspaceViewPaneActions } from '../../hooks/workspace/useWorkspaceViewPaneActions';
 import { useWorkspaceViewChatBridge } from '../../hooks/workspace/useWorkspaceViewChatBridge';
-import { countLeafPanes, listLeafPanes } from '../../lib/workspace/workspaceLayout';
-import { SPLIT_LAYOUT_VISIBLE_STORAGE_KEY } from '../../lib/workspace/workspaceViewLayout';
+import { countLeafPanes, listLeafPanes } from '../../lib/workspace/layout/workspaceLayout';
+import { SPLIT_LAYOUT_VISIBLE_STORAGE_KEY } from '../../lib/workspace/layout/workspaceViewLayout';
 import {
   WorkspaceDndActiveData,
   WorkspaceDndOverData,
   workspaceCollisionDetection,
-} from '../../lib/workspace/workspaceDnd';
+} from '../../lib/workspace/layout/workspaceDnd';
 import { WorkspaceSplitContainer } from './WorkspaceSplitContainer';
-import { ChatSessionPane } from './ChatSessionPane';
+import { ChatSessionPane } from './chat/ChatSessionPane';
 import { WorkspaceViewGatewayBanner } from './WorkspaceViewGatewayBanner';
 import { WorkspaceViewDragPreview } from './WorkspaceViewDragPreview';
 import { WorkspaceViewFocusedFile } from './WorkspaceViewFocusedFile';

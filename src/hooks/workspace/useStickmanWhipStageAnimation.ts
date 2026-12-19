@@ -6,8 +6,8 @@ import {
   computeWhipStandPoint,
   pickNextWhipTarget,
   triggerWhipTargetImpact,
-} from '../../lib/workspace/whipTargets';
-import { createStickmanWhipFrameRenderers } from '../../lib/workspace/stickmanWhipStageRenderers';
+} from '../../lib/workspace/whip/whipTargets';
+import { createStickmanWhipFrameRenderers } from '../../lib/workspace/whip/stickmanWhipStageRenderers';
 
 export interface UseStickmanWhipStageAnimationArgs {
   cycleMs: number;

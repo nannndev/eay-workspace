@@ -21,7 +21,7 @@ import { AssistantPanel } from '../assistant/AssistantPanel';
 import type { AssistantLiveState } from '../assistant/Eya';
 import { EyaRoamer, type EyaRoamPhase } from '../assistant/EyaRoamer';
 import { FloatingQuestionPrompt } from '../ui/FloatingQuestionPrompt';
-import { QuickOpenFileModal } from './QuickOpenFileModal';
+import { QuickOpenFileModal } from './search/QuickOpenFileModal';
 import { WelcomeOnboardingModal } from './WelcomeOnboardingModal';
 import { FloatingApprovalToast } from './FloatingApprovalToast';
 import { DesktopUpdateBanner } from './DesktopUpdateBanner';
@@ -47,10 +47,10 @@ const ProjectModal = lazy(() =>
   import('./ProjectModal').then((m) => ({ default: m.ProjectModal }))
 );
 const CommandPalette = lazy(() =>
-  import('./CommandPalette').then((m) => ({ default: m.CommandPalette }))
+  import('./search/CommandPalette').then((m) => ({ default: m.CommandPalette }))
 );
 const GlobalSearchModal = lazy(() =>
-  import('./GlobalSearchModal').then((m) => ({ default: m.GlobalSearchModal }))
+  import('./search/GlobalSearchModal').then((m) => ({ default: m.GlobalSearchModal }))
 );
 const KeyboardShortcutsModal = lazy(() =>
   import('./KeyboardShortcutsModal').then((m) => ({

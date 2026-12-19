@@ -22,7 +22,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { CanvasArtifact } from '../../types/gateway';
-import { formatUrlHost, markdownTableToCsv } from '../../lib/workspace/markdownEntities';
+import { formatUrlHost, markdownTableToCsv } from '../../lib/workspace/text/markdownEntities';
 
 // ── Language classifiers for native structured Generative UI blocks ──────────
 

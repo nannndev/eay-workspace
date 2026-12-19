@@ -32,11 +32,11 @@ import {
 import { useProjectTasksViewRepos } from '../../hooks/tasks/useProjectTasksViewRepos';
 import { useProjectTasksViewAutoRun } from '../../hooks/tasks/useProjectTasksViewAutoRun';
 import { useProjectTasksViewHandlers } from '../../hooks/tasks/useProjectTasksViewHandlers';
-import { useProjectTasksViewFilterOptions } from '../../hooks/tasks/useProjectTasksViewFilterOptions';
+import { useProjectTasksViewFilterOptions } from './useProjectTasksViewFilterOptions';
 import { ProjectTasksViewHeader } from './ProjectTasksViewHeader';
 import { ProjectTasksViewToolsPopover } from './ProjectTasksViewToolsPopover';
 import { ProjectTasksViewContent } from './ProjectTasksViewContent';
-import { TaskDetailDrawer } from './TaskDetailDrawer';
+import { TaskDetailDrawer } from './detailDrawer/TaskDetailDrawer';
 import { AiTaskGeneratorModal } from './AiTaskGeneratorModal';
 import { NewTaskModal } from './NewTaskModal';
 

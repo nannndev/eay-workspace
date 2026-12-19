@@ -17,11 +17,11 @@ import {
   selectTabInPane,
   sessionTabId,
   splitPaneWithTab,
-} from '../../lib/workspace/workspaceLayout';
+} from '../../lib/workspace/layout/workspaceLayout';
 import {
   SPLIT_LAYOUT_VISIBLE_STORAGE_KEY,
   hydrateLayoutForScope,
-} from '../../lib/workspace/workspaceViewLayout';
+} from '../../lib/workspace/layout/workspaceViewLayout';
 
 /** Split/tab layout state for WorkspaceView, hydrated per project scope and kept in sync with external navigation. */
 export function useWorkspaceViewLayout({

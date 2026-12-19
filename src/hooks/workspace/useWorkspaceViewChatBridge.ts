@@ -7,7 +7,7 @@ import {
   listLeafPanes,
   openTabInPane,
   selectTabInPane,
-} from '../../lib/workspace/workspaceLayout';
+} from '../../lib/workspace/layout/workspaceLayout';
 
 /** Routes artifacts, live URLs and prompts from files/canvas/terminal into the focused chat tab. */
 export function useWorkspaceViewChatBridge({

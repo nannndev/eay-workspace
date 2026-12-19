@@ -1,4 +1,4 @@
-import { ExtractedSourceLink } from '../workspace/markdownEntities';
+import { ExtractedSourceLink } from '../workspace/text/markdownEntities';
 
 export type Block =
   | { type: 'code'; lang: string; hint: string; code: string }

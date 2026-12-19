@@ -2,7 +2,7 @@ import React, { useCallback, useEffect } from 'react';
 import * as d3 from 'd3';
 import { ProjectTaskRecord } from '../../types/tasks';
 import { GraphNodePos } from '../../lib/tasks/taskDependencyGraphConstants';
-import type { GraphLayoutMode } from '../../components/tasks/TaskDependencyGraph';
+import type { GraphLayoutMode } from '../../components/tasks/dependencyGraph/TaskDependencyGraph';
 
 interface UseTaskDependencyGraphZoomArgs {
   containerRef: React.RefObject<HTMLDivElement | null>;

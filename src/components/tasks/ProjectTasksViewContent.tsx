@@ -13,7 +13,7 @@ import {
 import { useProjectTasks } from '../../hooks/tasks/useProjectTasks';
 import { TaskKanbanBoard } from './TaskKanbanBoard';
 import { TaskListView } from './TaskListView';
-import { TaskDependencyGraph } from './TaskDependencyGraph';
+import { TaskDependencyGraph } from './dependencyGraph/TaskDependencyGraph';
 
 type ProjectTasksApi = ReturnType<typeof useProjectTasks>;
 type ToastFn = ReturnType<typeof useToast>['toast'];

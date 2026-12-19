@@ -5,7 +5,7 @@ import { ProjectWorkspaceFilesController } from '../../hooks/files/useProjectWor
 import { detectLanguage } from '../../lib/files/codeHighlighter';
 import { isSupportedCsvFile, isSupportedImageFile } from '../../lib/files/filePreviewTypes';
 import { OpenEditorFile, renderFileIcon } from '../../lib/files/fileIcons';
-import { SplitPlacement, WorkspaceLeafPane } from '../../lib/workspace/workspaceLayout';
+import { SplitPlacement, WorkspaceLeafPane } from '../../lib/workspace/layout/workspaceLayout';
 
 const FileEditorView = lazy(() =>
   import('../files/FileEditorView').then((m) => ({ default: m.FileEditorView }))

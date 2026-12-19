@@ -3,7 +3,7 @@ import { CanvasArtifact } from '../../types/gateway';
 import {
   ExtractedSourceLink,
   extractSourceLinks,
-} from '../../lib/workspace/markdownEntities';
+} from '../../lib/workspace/text/markdownEntities';
 import {
   extractAuthActions,
   InlineMediaCard,

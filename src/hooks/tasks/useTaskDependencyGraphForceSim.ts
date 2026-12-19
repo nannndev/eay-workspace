@@ -6,9 +6,9 @@ import {
   DagLayoutResult,
   ForcePresetTargetLayout,
   isForceLayoutPreset,
-} from '../../components/tasks/dagLayout';
+} from '../../lib/tasks/dagLayout';
 import { ForceSimLink, ForceSimNode } from '../../lib/tasks/taskDependencyGraphConstants';
-import type { GraphLayoutMode } from '../../components/tasks/TaskDependencyGraph';
+import type { GraphLayoutMode } from '../../components/tasks/dependencyGraph/TaskDependencyGraph';
 
 interface UseTaskDependencyGraphForceSimArgs {
   layoutMode: GraphLayoutMode;

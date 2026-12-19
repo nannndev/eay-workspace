@@ -5,7 +5,7 @@ import { useResizablePanel } from '../../hooks/ui/useResizablePanel';
 import { ResizeHandle } from '../ui/ResizeHandle';
 
 const CanvasPanel = lazy(() =>
-  import('./CanvasPanel').then((m) => ({ default: m.CanvasPanel }))
+  import('./canvas/CanvasPanel').then((m) => ({ default: m.CanvasPanel }))
 );
 
 interface WorkspaceViewCanvasDockProps {

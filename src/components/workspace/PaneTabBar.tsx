@@ -30,13 +30,13 @@ import { ProjectWorkspaceFilesController } from '../../hooks/files/useProjectWor
 import { renderFileIcon } from '../../lib/files/fileIcons';
 import { DND_ITEM_TYPES } from '../../lib/files/dndTypes';
 import { dropEdge as edgeForX, useEayDrop } from '../../lib/files/nativeDrag';
-import { WorkspaceLeafPane, WorkspaceTab } from '../../lib/workspace/workspaceLayout';
+import { WorkspaceLeafPane, WorkspaceTab } from '../../lib/workspace/layout/workspaceLayout';
 import {
   WorkspaceDndActiveData,
   makePaneHandleDndId,
   makePaneTabBarDndId,
   makePaneTabDndId,
-} from '../../lib/workspace/workspaceDnd';
+} from '../../lib/workspace/layout/workspaceDnd';
 import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
 import { useContainerWidth } from '../../hooks/ui/useContainerWidth';
 import { AnchoredPopover } from '../ui/AnchoredPopover';

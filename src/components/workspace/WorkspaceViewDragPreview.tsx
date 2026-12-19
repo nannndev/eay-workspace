@@ -6,7 +6,7 @@ import {
   WorkspaceDndActiveData,
   WorkspaceDndOverData,
   describeActiveDropHint,
-} from '../../lib/workspace/workspaceDnd';
+} from '../../lib/workspace/layout/workspaceDnd';
 import { SESSION_MODE_META } from './PaneTabBar';
 import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
 

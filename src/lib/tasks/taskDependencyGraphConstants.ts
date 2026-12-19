@@ -2,7 +2,7 @@ import React from 'react';
 import * as d3 from 'd3';
 import { CircleDot, GitBranch, Network, Orbit, Workflow } from 'lucide-react';
 import { ProjectTaskRecord } from '../../types/tasks';
-import { GraphLayoutPreset, TaskReadinessKind } from '../../components/tasks/dagLayout';
+import { GraphLayoutPreset, TaskReadinessKind } from './dagLayout';
 
 export interface LayoutPresetOption {
   id: GraphLayoutPreset;

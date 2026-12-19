@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useGateway } from '../../hooks/gateway/useGatewayConnection';
 import { gwKey, useAssistantSettings, useCombos, useModels } from '../../hooks/gateway/gatewayQueries';
 import { updateAssistantSettings } from '../../lib/gateway';
-import { buildModelOptions, ComposerModelPicker } from '../workspace/ComposerModelPicker';
+import { buildModelOptions, ComposerModelPicker } from '../workspace/composer/ComposerModelPicker';
 
 interface AssistantModelPickerProps {
   /** `compact` is the chat composer's pill; `field` is the full-width settings control. */

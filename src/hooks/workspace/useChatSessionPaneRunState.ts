@@ -10,12 +10,12 @@ import {
 } from '../../types/gateway';
 import { answerApproval, buildChatRequestSpec } from '../../lib/gateway';
 import { isApprovalActive } from '../../lib/agents/approvalTimer';
-import { detectWhipContext } from '../../lib/workspace/smartWhip';
+import { detectWhipContext } from '../../lib/workspace/whip/smartWhip';
 import { getWebMode } from '../../lib/workspace/webMode';
 import {
   LOCAL_CANVAS_DEMO_HTML,
   computeRunLineageMaps,
-} from '../../components/workspace/workspaceRunLineage';
+} from '../../lib/workspace/workspaceRunLineage';
 import { ChatStreamController } from './useChatStream';
 import { useApprovals } from '../gateway/gatewayQueries';
 

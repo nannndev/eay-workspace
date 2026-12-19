@@ -28,12 +28,12 @@ import { approvalRemainingSeconds } from '../../lib/agents/approvalTimer';
 import { playAgentSound } from '../../lib/audio/soundEffects';
 import { PaneWidthTier } from '../../hooks/ui/useContainerWidth';
 import { AnchoredPopover } from '../ui/AnchoredPopover';
-import { ChatBranchExportControls } from './ChatBranchExportControls';
+import { ChatBranchExportControls } from './chat/ChatBranchExportControls';
 import {
   SessionSnapshotProps,
   SessionSnapshotUtilityControl,
-} from './SessionScrubberBar';
-import { WhipSettingsPopover } from './WhipSettingsPopover';
+} from './activityHistory/SessionScrubberBar';
+import { WhipSettingsPopover } from './stickmanWhip/WhipSettingsPopover';
 
 interface WorkspaceBannersAndUtilityBarProps {
   health: GatewayHealth;

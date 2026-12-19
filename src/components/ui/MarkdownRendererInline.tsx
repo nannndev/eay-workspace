@@ -6,7 +6,7 @@ import {
   isInlineShellCommand,
   isLocalhostUrl,
   parseFilePathRef,
-} from '../../lib/workspace/markdownEntities';
+} from '../../lib/workspace/text/markdownEntities';
 import type { InlineRenderContext } from '../../lib/ui/markdownRendererBlocks';
 
 /** Interactive inline chip for workspace file paths or copyable CLI commands. */

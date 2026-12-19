@@ -6,7 +6,7 @@ import {
   isInlineShellCommand,
   markdownTableToCsv,
   parseFilePathRef,
-} from '../../lib/workspace/markdownEntities';
+} from '../../lib/workspace/text/markdownEntities';
 import {
   buildEnrichedResearchPrompt,
   buildResearchClarifyPlan,
@@ -14,8 +14,8 @@ import {
   shouldPromptResearchClarification,
 } from '../../lib/workspace/modeGuidance';
 import { MarkdownRenderer } from './MarkdownRenderer';
-import { ResearchClarifyCard } from '../workspace/ResearchClarifyCard';
-import { CanvasPanel } from '../workspace/CanvasPanel';
+import { ResearchClarifyCard } from '../workspace/chat/ResearchClarifyCard';
+import { CanvasPanel } from '../workspace/canvas/CanvasPanel';
 import { ContextMenuProvider } from './ContextMenuProvider';
 import type { CanvasArtifact } from '../../types/gateway';
 
