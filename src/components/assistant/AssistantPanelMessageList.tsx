@@ -65,170 +65,170 @@ export const AssistantPanelMessageList: React.FC<AssistantPanelMessageListProps>
 }) => {
   return (
     <>
-                {thread.messages.map((m) => {
-                  const isLast = m.id === lastMessageId;
-                  const isStreamingThis = busy && isLast && m.role === 'assistant';
-                  const isJustAnswered = justAnsweredId === m.id && !isStreamingThis;
-                  const steps = isStreamingThis ? liveRunSteps : m.toolSteps || [];
+      {thread.messages.map((m) => {
+        const isLast = m.id === lastMessageId;
+        const isStreamingThis = busy && isLast && m.role === 'assistant';
+        const isJustAnswered = justAnsweredId === m.id && !isStreamingThis;
+        const steps = isStreamingThis ? liveRunSteps : m.toolSteps || [];
 
-                  if (m.role === 'user') {
-                    return (
-                      <motion.div
-                        key={m.id}
-                        initial={
-                          reducedMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.96 }
-                        }
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        transition={
-                          reducedMotion
-                            ? { duration: 0.01 }
-                            : { type: 'spring', stiffness: 420, damping: 28 }
-                        }
-                        className="group flex flex-col items-end"
-                      >
-                        <div className="max-w-[88%] px-3 py-2 rounded-[var(--radius-base)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[13px] text-[var(--text-primary)] whitespace-pre-wrap leading-relaxed break-words shadow-xs">
-                          {m.content}
-                        </div>
-                        {m.createdAt > 0 && (
-                          <span className="mt-1 px-1 text-[10px] font-mono tabular-nums text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity">
-                            {formatMessageTime(m.createdAt)}
-                          </span>
-                        )}
-                      </motion.div>
-                    );
-                  }
+        if (m.role === 'user') {
+          return (
+            <motion.div
+              key={m.id}
+              initial={
+                reducedMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.96 }
+              }
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={
+                reducedMotion
+                  ? { duration: 0.01 }
+                  : { type: 'spring', stiffness: 420, damping: 28 }
+              }
+              className="group flex flex-col items-end"
+            >
+              <div className="max-w-[88%] px-3 py-2 rounded-[var(--radius-base)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[13px] text-[var(--text-primary)] whitespace-pre-wrap leading-relaxed break-words shadow-xs">
+                {m.content}
+              </div>
+              {m.createdAt > 0 && (
+                <span className="mt-1 px-1 text-[10px] font-mono tabular-nums text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity">
+                  {formatMessageTime(m.createdAt)}
+                </span>
+              )}
+            </motion.div>
+          );
+        }
 
-                  return (
-                    <motion.div
-                      key={m.id}
-                      data-eya-answered={isJustAnswered ? 'true' : undefined}
-                      initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={
-                        reducedMotion
-                          ? { duration: 0.01 }
-                          : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
-                      }
-                      className={`group space-y-1.5 rounded-[var(--radius-base)] transition-colors ${
-                        isJustAnswered && !reducedMotion
-                          ? 'eya-answer-reveal px-2.5 py-2 -mx-2.5'
-                          : ''
-                      }`}
+        return (
+          <motion.div
+            key={m.id}
+            data-eya-answered={isJustAnswered ? 'true' : undefined}
+            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={
+              reducedMotion
+                ? { duration: 0.01 }
+                : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
+            }
+            className={`group space-y-1.5 rounded-[var(--radius-base)] transition-colors ${
+              isJustAnswered && !reducedMotion
+                ? 'eya-answer-reveal px-2.5 py-2 -mx-2.5'
+                : ''
+            }`}
+          >
+            <ToolStepsList steps={steps} active={isStreamingThis} />
+
+            <div className="text-[13px] text-[var(--text-primary)] leading-relaxed">
+              <AnimatePresence mode="wait" initial={false}>
+                {m.content ? (
+                  <motion.div
+                    key="reply-content"
+                    initial={reducedMotion ? false : { opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: reducedMotion ? 0.01 : 0.18 }}
+                  >
+                    <MarkdownRenderer content={m.content} />
+                    {isStreamingThis && !reducedMotion && (
+                      <span
+                        aria-hidden="true"
+                        className="inline-block w-1.5 h-3.5 ml-1 align-middle rounded-full bg-[var(--accent)] eya-orb-glow"
+                      />
+                    )}
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="reply-thinking"
+                    initial={reducedMotion ? false : { opacity: 0, y: 6, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={reducedMotion ? undefined : { opacity: 0, y: -4 }}
+                    transition={{ duration: reducedMotion ? 0.01 : 0.16 }}
+                    className="inline-flex items-center gap-2.5 px-3 py-2 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/80 text-xs text-[var(--text-muted)]"
+                  >
+                    <span className="inline-flex items-center gap-1" aria-hidden="true">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] eya-thinking-dot" />
+                      <span
+                        className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] eya-thinking-dot"
+                        style={{ animationDelay: '160ms' }}
+                      />
+                      <span
+                        className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] eya-thinking-dot"
+                        style={{ animationDelay: '320ms' }}
+                      />
+                    </span>
+                    <span>
+                      {activeToolLabel
+                        ? `${COPILOT_NAME} is running ${activeToolLabel}…`
+                        : `${COPILOT_NAME} is thinking…`}
+                    </span>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {!isStreamingThis && m.content && (
+              <motion.div
+                initial={reducedMotion ? false : { opacity: 0, y: 3 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: reducedMotion ? 0.01 : 0.2 }}
+                className="flex items-center justify-between gap-2 pt-0.5"
+              >
+                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                  <button
+                    type="button"
+                    onClick={() => handleCopyMessage(m.id, m.content)}
+                    aria-label="Copy response"
+                    title="Copy response"
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                  >
+                    {copiedId === m.id ? (
+                      <>
+                        <Check className="w-3 h-3 text-[var(--accent)]" />
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
+                  {isLast && isConnected && (
+                    <button
+                      type="button"
+                      onClick={retryLastTurn}
+                      aria-label="Retry response"
+                      title="Retry response"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
                     >
-                      <ToolStepsList steps={steps} active={isStreamingThis} />
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Retry</span>
+                    </button>
+                  )}
+                </div>
 
-                      <div className="text-[13px] text-[var(--text-primary)] leading-relaxed">
-                        <AnimatePresence mode="wait" initial={false}>
-                          {m.content ? (
-                            <motion.div
-                              key="reply-content"
-                              initial={reducedMotion ? false : { opacity: 0, y: 4 }}
-                              animate={{ opacity: 1, y: 0 }}
-                              transition={{ duration: reducedMotion ? 0.01 : 0.18 }}
-                            >
-                              <MarkdownRenderer content={m.content} />
-                              {isStreamingThis && !reducedMotion && (
-                                <span
-                                  aria-hidden="true"
-                                  className="inline-block w-1.5 h-3.5 ml-1 align-middle rounded-full bg-[var(--accent)] eya-orb-glow"
-                                />
-                              )}
-                            </motion.div>
-                          ) : (
-                            <motion.div
-                              key="reply-thinking"
-                              initial={reducedMotion ? false : { opacity: 0, y: 6, scale: 0.97 }}
-                              animate={{ opacity: 1, y: 0, scale: 1 }}
-                              exit={reducedMotion ? undefined : { opacity: 0, y: -4 }}
-                              transition={{ duration: reducedMotion ? 0.01 : 0.16 }}
-                              className="inline-flex items-center gap-2.5 px-3 py-2 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/80 text-xs text-[var(--text-muted)]"
-                            >
-                              <span className="inline-flex items-center gap-1" aria-hidden="true">
-                                <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] eya-thinking-dot" />
-                                <span
-                                  className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] eya-thinking-dot"
-                                  style={{ animationDelay: '160ms' }}
-                                />
-                                <span
-                                  className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] eya-thinking-dot"
-                                  style={{ animationDelay: '320ms' }}
-                                />
-                              </span>
-                              <span>
-                                {activeToolLabel
-                                  ? `${COPILOT_NAME} is running ${activeToolLabel}…`
-                                  : `${COPILOT_NAME} is thinking…`}
-                              </span>
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
-                      </div>
-
-                      {!isStreamingThis && m.content && (
-                        <motion.div
-                          initial={reducedMotion ? false : { opacity: 0, y: 3 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ duration: reducedMotion ? 0.01 : 0.2 }}
-                          className="flex items-center justify-between gap-2 pt-0.5"
-                        >
-                          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                            <button
-                              type="button"
-                              onClick={() => handleCopyMessage(m.id, m.content)}
-                              aria-label="Copy response"
-                              title="Copy response"
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-                            >
-                              {copiedId === m.id ? (
-                                <>
-                                  <Check className="w-3 h-3 text-[var(--accent)]" />
-                                  <span>Copied</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="w-3 h-3" />
-                                  <span>Copy</span>
-                                </>
-                              )}
-                            </button>
-                            {isLast && isConnected && (
-                              <button
-                                type="button"
-                                onClick={retryLastTurn}
-                                aria-label="Retry response"
-                                title="Retry response"
-                                className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-                              >
-                                <RotateCcw className="w-3 h-3" />
-                                <span>Retry</span>
-                              </button>
-                            )}
-                          </div>
-
-                          <div className="text-[10px] font-mono tabular-nums text-[var(--text-muted)] flex items-center gap-1.5">
-                            {isJustAnswered && (
-                              <motion.span
-                                initial={reducedMotion ? false : { opacity: 0, scale: 0.85 }}
-                                animate={{ opacity: 1, scale: 1 }}
-                                transition={{ type: 'spring', stiffness: 440, damping: 24 }}
-                                className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400 font-medium"
-                              >
-                                <Check className="w-2.5 h-2.5" />
-                                <span>Answered</span>
-                              </motion.span>
-                            )}
-                            {isJustAnswered && (m.durationMs || m.createdAt) ? (
-                              <span aria-hidden="true">·</span>
-                            ) : null}
-                            {m.durationMs ? <span>{formatDuration(m.durationMs)}</span> : null}
-                            {m.durationMs && m.createdAt ? <span aria-hidden="true">·</span> : null}
-                            {m.createdAt ? <span>{formatMessageTime(m.createdAt)}</span> : null}
-                          </div>
-                        </motion.div>
-                      )}
-                    </motion.div>
-                  );
-                })}
+                <div className="text-[10px] font-mono tabular-nums text-[var(--text-muted)] flex items-center gap-1.5">
+                  {isJustAnswered && (
+                    <motion.span
+                      initial={reducedMotion ? false : { opacity: 0, scale: 0.85 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      transition={{ type: 'spring', stiffness: 440, damping: 24 }}
+                      className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400 font-medium"
+                    >
+                      <Check className="w-2.5 h-2.5" />
+                      <span>Answered</span>
+                    </motion.span>
+                  )}
+                  {isJustAnswered && (m.durationMs || m.createdAt) ? (
+                    <span aria-hidden="true">·</span>
+                  ) : null}
+                  {m.durationMs ? <span>{formatDuration(m.durationMs)}</span> : null}
+                  {m.durationMs && m.createdAt ? <span aria-hidden="true">·</span> : null}
+                  {m.createdAt ? <span>{formatMessageTime(m.createdAt)}</span> : null}
+                </div>
+              </motion.div>
+            )}
+          </motion.div>
+        );
+      })}
     </>
   );
 };

@@ -31,7 +31,7 @@ import {
 } from '../../lib/tasks/projectTasksViewDefaults';
 import { useProjectTasksViewRepos } from '../../hooks/tasks/useProjectTasksViewRepos';
 import { useProjectTasksViewAutoRun } from '../../hooks/tasks/useProjectTasksViewAutoRun';
-import { useProjectTasksViewHandlers } from '../../hooks/tasks/useProjectTasksViewHandlers';
+import { buildProjectTasksViewHandlers } from '../../hooks/tasks/buildProjectTasksViewHandlers';
 import { useProjectTasksViewFilterOptions } from './useProjectTasksViewFilterOptions';
 import { ProjectTasksViewHeader } from './ProjectTasksViewHeader';
 import { ProjectTasksViewToolsPopover } from './ProjectTasksViewToolsPopover';
@@ -271,7 +271,7 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
     handleDeleteTask,
     handleSyncGitHub,
     handleExportFootprint,
-  } = useProjectTasksViewHandlers({
+  } = buildProjectTasksViewHandlers({
     runTask,
     createTask,
     deleteTask,

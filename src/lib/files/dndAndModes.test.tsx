@@ -6,7 +6,7 @@ import {
   reorderByPath,
   resolveTreeDropDestination,
 } from './dndTypes';
-import { ProjectFilesTree } from '../../components/files/ProjectFilesTree';
+import { ProjectFilesTree } from '../../components/files/explorer/ProjectFilesTree';
 import { WorkspaceTabBar } from '../../components/workspace/WorkspaceTabBar';
 import { ComposerToolsPopover } from '../../components/workspace/composer/ComposerToolsPopover';
 import { getNextExecutionMode } from '../workspace/executionModes';

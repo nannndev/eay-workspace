@@ -31,10 +31,10 @@ const GatewayConsoleView = lazy(() =>
   import('../gateway/GatewayConsoleView').then((m) => ({ default: m.GatewayConsoleView }))
 );
 const SkillsView = lazy(() =>
-  import('../agents/SkillsView').then((m) => ({ default: m.SkillsView }))
+  import('../agents/skills/SkillsView').then((m) => ({ default: m.SkillsView }))
 );
 const McpView = lazy(() =>
-  import('../gateway/McpView').then((m) => ({ default: m.McpView }))
+  import('../gateway/mcp/McpView').then((m) => ({ default: m.McpView }))
 );
 const GitHubView = lazy(() =>
   import('../github/GitHubView').then((m) => ({ default: m.GitHubView }))

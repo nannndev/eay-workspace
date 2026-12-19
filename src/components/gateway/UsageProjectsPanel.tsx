@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Eye, FolderKanban, Gauge, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { Eye, FolderKanban, Plus, Trash2 } from 'lucide-react';
 import {
   GatewayAccountUsage,
   GatewayAnalytics,
@@ -17,7 +17,9 @@ import {
   getProjectUsage,
 } from '../../lib/gateway';
 import { ProviderIcon } from './ProviderIcon';
-import { NAME_PRIVACY_CLASS, emailPrivacyClass } from '../../lib/ui/privacy';
+import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
+import { UsageProjectsPanelAccountQuotas } from './UsageProjectsPanelAccountQuotas';
+import { UsageProjectsPanelProjectInspector } from './UsageProjectsPanelProjectInspector';
 
 interface UsageProjectsPanelProps {
   config: GatewayConfig;
@@ -32,18 +34,6 @@ interface UsageProjectsPanelProps {
   onRefresh: () => Promise<void>;
   onOpenProjectModal: (project: GatewayProject | null) => void;
   onNotice: (msg: string) => void;
-}
-
-function formatResetCountdown(resetAt?: number): string | null {
-  if (!resetAt) return null;
-  const diffSec = Math.max(0, Math.round(resetAt - Date.now() / 1000));
-  if (diffSec === 0) return 'resetting soon';
-  const days = Math.floor(diffSec / 86400);
-  const hours = Math.floor((diffSec % 86400) / 3600);
-  const mins = Math.floor((diffSec % 3600) / 60);
-  if (days > 0) return `resets in ${days}d ${hours}h`;
-  if (hours > 0) return `resets in ${hours}h ${mins}m`;
-  return `resets in ${mins}m`;
 }
 
 export const UsageProjectsPanel: React.FC<UsageProjectsPanelProps> = ({
@@ -142,124 +132,13 @@ export const UsageProjectsPanel: React.FC<UsageProjectsPanelProps> = ({
 
       {/* Subscription Account Usage & Live Quotas (GET /gateway/accounts/usage) */}
       {accountUsage.length > 0 && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-[var(--text-primary)] m-0 flex items-center gap-2">
-              <Gauge className="w-4 h-4 text-[var(--accent)]" />
-              <span>Account Quotas &amp; Usage ({accountUsage.length})</span>
-            </h2>
-            <button
-              type="button"
-              disabled={refreshing || !isConnected}
-              onClick={async () => {
-                setRefreshing(true);
-                try {
-                  await onRefresh();
-                } finally {
-                  setRefreshing(false);
-                }
-              }}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
-            >
-              <RefreshCw className={`w-3 h-3 ${refreshing ? 'animate-spin' : ''}`} />
-              <span>Refresh</span>
-            </button>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {accountUsage.map((acc) => {
-              const accKey = acc.account_id || acc.id || `${acc.provider}-${acc.email}`;
-              const daysArr = acc.days || [];
-              const maxDay = Math.max(1, ...daysArr);
-              const weekTotal = daysArr.reduce((s, v) => s + v, 0);
-              return (
-                <div
-                  key={accKey}
-                  className="p-4 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-3"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <ProviderIcon value={acc.provider || ''} size={16} />
-                      <div className="min-w-0">
-                        <div className={`text-xs font-semibold font-mono text-[var(--text-primary)] truncate ${emailPrivacyClass(acc.label || acc.email)}`}>
-                          {acc.label || acc.email || accKey}
-                        </div>
-                        <div className="text-[10.5px] font-mono text-[var(--text-muted)]">
-                          {acc.provider} · {acc.plan || 'standard'}
-                          {acc.enabled === false ? ' · paused' : ''}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="text-right font-mono tabular-nums shrink-0">
-                      <div className="text-[11px] text-[var(--text-primary)]">
-                        {(acc.today_tokens ?? 0).toLocaleString()} tok today
-                      </div>
-                      <div className="text-[10px] text-[var(--text-muted)]">
-                        {weekTotal.toLocaleString()} / 7d
-                      </div>
-                    </div>
-                  </div>
-
-                  {acc.quotas && acc.quotas.length > 0 ? (
-                    <div className="space-y-2">
-                      {acc.quotas.map((q, qi) => {
-                        const pct = q.remaining_percentage ?? 100;
-                        const barColor =
-                          pct <= 15
-                            ? 'bg-red-500'
-                            : pct <= 35
-                            ? 'bg-amber-500'
-                            : 'bg-[var(--accent)]';
-                        const resetText = formatResetCountdown(q.reset_at);
-                        return (
-                          <div key={qi} className="space-y-1">
-                            <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono tabular-nums">
-                              <span className="text-[var(--text-secondary)] capitalize">
-                                {q.name}
-                              </span>
-                              <span className="text-[var(--text-muted)]">
-                                {q.unlimited
-                                  ? 'Unlimited'
-                                  : `${Math.round(pct)}% left${resetText ? ` · ${resetText}` : ''}`}
-                              </span>
-                            </div>
-                            {!q.unlimited && q.remaining_percentage !== undefined && (
-                              <div className="h-1.5 rounded-full bg-[var(--bg-canvas)] overflow-hidden">
-                                <div
-                                  className={`h-full transition-all ${barColor}`}
-                                  style={{ width: `${Math.max(0, Math.min(100, pct))}%` }}
-                                />
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : acc.quota_message ? (
-                    <div className="text-[11px] font-mono text-[var(--text-muted)]">
-                      {acc.quota_message}
-                    </div>
-                  ) : null}
-
-                  {daysArr.length > 0 && (
-                    <div className="flex items-end gap-1 h-7 pt-1">
-                      {daysArr.map((v, di) => (
-                        <div
-                          key={di}
-                          title={`Day ${di + 1}: ${v.toLocaleString()} tokens`}
-                          className="flex-1 rounded-t bg-[var(--accent)]/60 min-h-[2px]"
-                          style={{
-                            height: `${v > 0 ? Math.max(15, Math.round((v / maxDay) * 100)) : 8}%`,
-                            opacity: v > 0 ? 0.9 : 0.25,
-                          }}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <UsageProjectsPanelAccountQuotas
+          accountUsage={accountUsage}
+          isConnected={isConnected}
+          refreshing={refreshing}
+          setRefreshing={setRefreshing}
+          onRefresh={onRefresh}
+        />
       )}
 
       {/* Daily Token Volume Chart */}
@@ -466,98 +345,10 @@ export const UsageProjectsPanel: React.FC<UsageProjectsPanelProps> = ({
 
       {/* Project Detail & Usage Inspector Modal */}
       {inspectingProject && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-[3px] p-4 animate-modal-backdrop"
-          onClick={() => setInspectingProject(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl max-h-[84vh] flex flex-col rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] overflow-hidden animate-modal-panel"
-          >
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--border-subtle)]">
-              <div>
-                <div className="text-sm font-semibold">
-                  {inspectingProject.detail.project.name}
-                </div>
-                <div className="text-xs font-mono text-[var(--text-muted)]">
-                  {inspectingProject.detail.project.id} · 7-day usage & linked assets
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setInspectingProject(null)}
-                className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
-              <div className="grid grid-cols-3 gap-3 font-mono tabular-nums">
-                <div className="p-3 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
-                  <div className="text-[var(--text-muted)]">Requests</div>
-                  <div className="text-base font-semibold mt-0.5">
-                    {inspectingProject.usage.totals?.requests ?? 0}
-                  </div>
-                </div>
-                <div className="p-3 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
-                  <div className="text-[var(--text-muted)]">Tokens</div>
-                  <div className="text-base font-semibold mt-0.5">
-                    {(
-                      inspectingProject.usage.totals?.tokens ??
-                      (inspectingProject.usage.totals?.input_tokens || 0) +
-                        (inspectingProject.usage.totals?.output_tokens || 0)
-                    ).toLocaleString()}
-                  </div>
-                </div>
-                <div className="p-3 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
-                  <div className="text-[var(--text-muted)]">Est. Cost</div>
-                  <div className="text-base font-semibold mt-0.5">
-                    $
-                    {(
-                      inspectingProject.usage.totals?.cost ??
-                      inspectingProject.usage.totals?.estimated_cost ??
-                      0
-                    ).toFixed(4)}
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="p-3 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] space-y-1">
-                  <div className="font-semibold text-[var(--text-primary)]">
-                    Keys ({inspectingProject.detail.keys?.length || 0})
-                  </div>
-                  {(inspectingProject.detail.keys || []).map((k) => (
-                    <div key={k.id} className="font-mono text-[11px] text-[var(--text-secondary)] truncate">
-                      {k.name} ({k.prefix})
-                    </div>
-                  ))}
-                </div>
-                <div className="p-3 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] space-y-1">
-                  <div className="font-semibold text-[var(--text-primary)]">
-                    Teams ({inspectingProject.detail.teams?.length || 0})
-                  </div>
-                  {(inspectingProject.detail.teams || []).map((t) => (
-                    <div key={t.id} className="font-mono text-[11px] text-[var(--text-secondary)] truncate">
-                      {t.name} ({t.members.length})
-                    </div>
-                  ))}
-                </div>
-                <div className="p-3 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] space-y-1">
-                  <div className="font-semibold text-[var(--text-primary)]">
-                    Sessions ({inspectingProject.detail.sessions?.length || 0})
-                  </div>
-                  {(inspectingProject.detail.sessions || []).slice(0, 6).map((s) => (
-                    <div key={s.id} className="font-mono text-[11px] text-[var(--text-secondary)] truncate">
-                      {s.session}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        <UsageProjectsPanelProjectInspector
+          inspectingProject={inspectingProject}
+          setInspectingProject={setInspectingProject}
+        />
       )}
 
       {/* Raw Usage Log Table (GET /gateway/usage + DELETE /gateway/usage) */}

@@ -3,7 +3,7 @@ import { useGateway } from '../../hooks/gateway/useGatewayConnection';
 import { useProjects, useVirtualKeys, useUsageLogs, useStats, useAnalytics, useAccountUsage } from '../../hooks/gateway/gatewayQueries';
 import { useNavigate, useParams } from 'react-router';
 import { ConnectionPanel } from './ConnectionPanel';
-import { ProvidersPanel } from './ProvidersPanel';
+import { ProvidersPanel } from './providers/ProvidersPanel';
 import { X } from 'lucide-react';
 import { emitToast } from '../ui/ToastProvider';
 import { GatewayProject } from '../../types/gateway';

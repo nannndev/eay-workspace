@@ -1,27 +1,16 @@
 import React, { useState } from 'react';
 import {
-  AlertTriangle,
   BrainCircuit,
-  Check,
-  CheckCheck,
-  Flame,
-  Inbox,
   Loader2,
-  Pencil,
-  Pin,
   Plus,
   RefreshCw,
-  Search,
   SlidersHorizontal,
   Sparkles,
-  Trash2,
   Wand2,
-  X,
 } from 'lucide-react';
 import {
   CortexKnowledgeEntry,
   CortexKnowledgeInput,
-  CortexKnowledgeKind,
   CortexProposal,
   CortexSearchHit,
 } from '../../../lib/gateway';
@@ -30,8 +19,12 @@ import { useOptionalGateway } from '../../../hooks/gateway/useGatewayConnection'
 import { gatewayHasCapability } from '../../../lib/gateway/capabilities';
 import { CapabilityUnavailable } from '../../ui/CapabilityUnavailable';
 import { useToast } from '../../ui/ToastProvider';
+import { CortexControlPanelInspector } from './CortexControlPanelInspector';
+import { CortexControlPanelReviewInbox } from './CortexControlPanelReviewInbox';
+import { CortexControlPanelKnowledgeList } from './CortexControlPanelKnowledgeList';
+import { CortexControlPanelKnowledgeEditor } from './CortexControlPanelKnowledgeEditor';
+import type { Draft } from './CortexControlPanelKnowledgeEditor';
 
-const KINDS: CortexKnowledgeKind[] = ['convention', 'decision', 'pitfall', 'lesson', 'fact'];
 
 const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
@@ -40,7 +33,6 @@ interface CortexControlPanelProps {
   hasRoot: boolean;
 }
 
-type Draft = CortexKnowledgeInput & { id?: string; proposalId?: string };
 
 /**
  * Project Cortex as eay-core serves it: on/off, Core size vs budget, Map stats, the review inbox
@@ -303,323 +295,28 @@ export const CortexControlPanel: React.FC<CortexControlPanelProps> = ({ projectI
       )}
 
       {showInspector && (
-        <div className="mx-5 mb-3 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 space-y-3 text-[12px]">
-          {/* Budget & min_files controls */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5 border-b border-[var(--border-subtle)]">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-mono text-[var(--text-muted)] mr-1">Core budget:</span>
-              {[1200, 2400, 4000, 8000].map((tok) => (
-                <button
-                  key={tok}
-                  type="button"
-                  onClick={() =>
-                    run(
-                      () => c.updateSettings.mutateAsync({ core_budget_tokens: tok }),
-                      `Core budget set to ${tok.toLocaleString()} tokens.`,
-                      'Failed to update budget'
-                    )
-                  }
-                  className={`px-2 py-0.5 rounded-[6px] font-mono text-[11px] border cursor-pointer ${
-                    budget === tok
-                      ? 'border-[var(--accent-secondary)] bg-[var(--accent-secondary-soft)] text-[var(--text-primary)]'
-                      : 'border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {tok.toLocaleString()} tok
-                </button>
-              ))}
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-mono text-[var(--text-muted)] mr-1">Inject threshold:</span>
-              {[
-                { label: 'Always (0 files)', value: 0 },
-                { label: 'Auto (≥ 40 files)', value: 40 },
-              ].map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() =>
-                    run(
-                      () => c.updateSettings.mutateAsync({ min_files: opt.value }),
-                      opt.value === 0 ? 'Cortex now injects on every project size.' : 'Cortex auto-activates at 40+ files.',
-                      'Failed to update threshold'
-                    )
-                  }
-                  className={`px-2 py-0.5 rounded-[6px] font-mono text-[11px] border cursor-pointer ${
-                    minFiles === opt.value
-                      ? 'border-[var(--accent-secondary)] bg-[var(--accent-secondary-soft)] text-[var(--text-primary)]'
-                      : 'border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Hotspots quick pills */}
-          {hotspots.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 text-[11px] font-mono text-[var(--text-muted)] mr-1">
-                <Flame className="w-3 h-3 text-[var(--accent-secondary)]" />
-                Hotspots:
-              </span>
-              {hotspots.map((h) => (
-                <button
-                  key={h.path}
-                  type="button"
-                  onClick={() => void handleInspectTarget(h.path)}
-                  className="px-2 py-0.5 rounded-[6px] font-mono text-[11px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  {h.path} ({h.importers})
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* Live Cortex search & target inspector */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void handleSearch();
-            }}
-            className="flex items-center gap-2"
-          >
-            <div className="relative flex-1">
-              <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
-              <input
-                aria-label="Search Cortex symbols, files, or knowledge"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Query symbol (camelCase/snake_case), suffix path (e.g. token.rs), or knowledge…"
-                className="w-full pl-8 pr-3 py-1.5 rounded-[7px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[12px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-secondary)]"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={searchBusy || !searchInput.trim()}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[7px] font-semibold bg-[var(--accent)] text-[var(--accent-fg)] disabled:opacity-40 cursor-pointer"
-            >
-              {searchBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
-              Query
-            </button>
-          </form>
-
-          {(inspectedDetail || searchHits) && (
-            <div className="grid gap-2.5 lg:grid-cols-2">
-              {searchHits && (
-                <div className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 max-h-48 overflow-auto space-y-1">
-                  <div className="text-[10.5px] font-mono uppercase text-[var(--text-muted)]">
-                    Search hits ({searchHits.length})
-                  </div>
-                  {searchHits.length === 0 ? (
-                    <p className="text-[11.5px] text-[var(--text-muted)]">No Cortex matches.</p>
-                  ) : (
-                    searchHits.map((h, idx) => (
-                      <button
-                        key={`${h.kind}-${h.path}-${h.line || idx}`}
-                        type="button"
-                        onClick={() => void handleInspectTarget(h.symbol || h.path)}
-                        className="w-full text-left px-2 py-1 rounded-[5px] hover:bg-[var(--bg-hover)] font-mono text-[11px] flex items-baseline gap-1.5 cursor-pointer"
-                      >
-                        <span className="text-[var(--accent-secondary)] shrink-0">[{h.kind}]</span>
-                        <span className="text-[var(--text-primary)] truncate">
-                          {h.path}
-                          {h.line ? `:${h.line}` : ''}
-                        </span>
-                        <span className="text-[var(--text-muted)] truncate">— {h.excerpt}</span>
-                      </button>
-                    ))
-                  )}
-                </div>
-              )}
-              {inspectedDetail && (
-                <pre className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 max-h-48 overflow-auto text-[11px] font-mono text-[var(--text-secondary)] whitespace-pre-wrap m-0">
-                  {JSON.stringify(inspectedDetail, null, 2)}
-                </pre>
-              )}
-            </div>
-          )}
-        </div>
+        <CortexControlPanelInspector
+          c={c}
+          run={run}
+          budget={budget}
+          minFiles={minFiles}
+          hotspots={hotspots}
+          searchInput={searchInput}
+          setSearchInput={setSearchInput}
+          searchBusy={searchBusy}
+          searchHits={searchHits}
+          inspectedDetail={inspectedDetail}
+          handleSearch={handleSearch}
+          handleInspectTarget={handleInspectTarget}
+        />
       )}
 
       <div className="grid gap-3 px-5 pb-3 lg:grid-cols-2">
         {/* Review inbox */}
-        <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
-          <h3 className="flex items-center gap-2 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] border-b border-[var(--border-subtle)]">
-            <Inbox className="w-3.5 h-3.5" />
-            Review inbox
-            {proposals.length > 0 && (
-              <>
-                <span
-                  aria-label={`${proposals.length} proposals pending`}
-                  className="ml-1 rounded-full bg-[var(--accent-secondary)] px-1.5 text-[10px] font-bold text-[var(--accent-fg)]"
-                >
-                  {proposals.length}
-                </span>
-                <span className="ml-auto flex items-center gap-1.5 normal-case font-normal">
-                  <button
-                    type="button"
-                    aria-label="Approve all proposals"
-                    disabled={c.approveAllProposals.isPending}
-                    onClick={() =>
-                      run(
-                        () => c.approveAllProposals.mutateAsync(),
-                        `Approved all ${proposals.length} proposals.`,
-                        'Batch approve failed'
-                      )
-                    }
-                    className="px-2 py-0.5 rounded-[5px] text-[10.5px] font-medium text-[var(--status-ok)] border border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] cursor-pointer"
-                  >
-                    Approve all
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Reject all proposals"
-                    disabled={c.rejectAllProposals.isPending}
-                    onClick={() =>
-                      run(
-                        () => c.rejectAllProposals.mutateAsync(),
-                        'Cleared review inbox.',
-                        'Batch reject failed'
-                      )
-                    }
-                    className="px-2 py-0.5 rounded-[5px] text-[10.5px] font-medium text-[var(--status-err)] border border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] cursor-pointer"
-                  >
-                    Reject all
-                  </button>
-                </span>
-              </>
-            )}
-          </h3>
-          {proposals.length === 0 ? (
-            <p className="px-3 py-3 text-[11.5px] text-[var(--text-muted)]">
-              Nothing to review. Agents propose durable facts here; nothing reaches future sessions until you approve it.
-            </p>
-          ) : (
-            <ul className="divide-y divide-[var(--border-subtle)] max-h-64 overflow-auto">
-              {proposals.map((p) => (
-                <li key={p.id} className="px-3 py-2 space-y-1">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-[12.5px] font-medium text-[var(--text-primary)]">
-                        <span className="mr-1.5 font-mono text-[10.5px] text-[var(--text-muted)]">[{p.kind}]</span>
-                        {p.title}
-                      </p>
-                      <p className="text-[11.5px] text-[var(--text-secondary)] whitespace-pre-wrap">{p.body}</p>
-                      <p className="text-[10.5px] font-mono text-[var(--text-muted)]">
-                        {p.sources.length > 0 && <>{p.sources.join(', ')} · </>}
-                        {p.origin_session ? `from ${p.origin_session}` : 'from an agent'}
-                        {p.duplicate_of && <> · updates “{p.duplicate_of}”</>}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <button
-                        type="button"
-                        aria-label={`Approve ${p.title}`}
-                        disabled={c.approveProposal.isPending}
-                        onClick={() => run(() => c.approveProposal.mutateAsync({ id: p.id }), 'Approved.', 'Approve failed')}
-                        className="p-1 rounded-[6px] text-[var(--status-ok)] hover:bg-[var(--bg-hover)] cursor-pointer"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Edit then approve ${p.title}`}
-                        onClick={() => editProposal(p)}
-                        className="p-1 rounded-[6px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Reject ${p.title}`}
-                        disabled={c.rejectProposal.isPending}
-                        onClick={() => run(() => c.rejectProposal.mutateAsync(p.id), 'Rejected.', 'Reject failed')}
-                        className="p-1 rounded-[6px] text-[var(--status-err)] hover:bg-[var(--bg-hover)] cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <CortexControlPanelReviewInbox c={c} run={run} proposals={proposals} editProposal={editProposal} />
 
         {/* Knowledge */}
-        <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
-          <h3 className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] border-b border-[var(--border-subtle)]">
-            Knowledge ({knowledge.length})
-          </h3>
-          {knowledge.length === 0 ? (
-            <p className="px-3 py-3 text-[11.5px] text-[var(--text-muted)]">
-              No approved knowledge yet. Add conventions, decisions and pitfalls agents should know; Rebuild imports
-              .eay/memory.md once.
-            </p>
-          ) : (
-            <ul className="divide-y divide-[var(--border-subtle)] max-h-64 overflow-auto">
-              {knowledge.map((k) => (
-                <li key={k.id} className="flex items-start justify-between gap-2 px-3 py-2">
-                  <div className="min-w-0">
-                    <p className="text-[12.5px] font-medium text-[var(--text-primary)]">
-                      <span className="mr-1.5 font-mono text-[10.5px] text-[var(--text-muted)]">[{k.kind}]</span>
-                      {k.pinned && <Pin aria-label="pinned" className="mr-1 inline w-3 h-3 text-[var(--accent-secondary)]" />}
-                      {k.title}
-                      {k.stale && (
-                        <span
-                          className="ml-1.5 inline-flex items-center gap-0.5 text-[10.5px] text-[var(--status-warn)]"
-                          title="A source file changed since this was written; agents are told to verify it."
-                        >
-                          <AlertTriangle className="w-3 h-3" />
-                          stale
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-[11.5px] text-[var(--text-secondary)] line-clamp-2">{k.body}</p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    {k.stale && (
-                      <button
-                        type="button"
-                        aria-label={`Verify ${k.title}`}
-                        title="Confirm this entry is still accurate and refresh its source file hashes"
-                        disabled={c.verifyKnowledge.isPending}
-                        onClick={() =>
-                          run(
-                            () => c.verifyKnowledge.mutateAsync(k.id),
-                            'Knowledge verified against latest files.',
-                            'Verify failed'
-                          )
-                        }
-                        className="p-1 rounded-[6px] text-[var(--status-ok)] hover:bg-[var(--bg-hover)] cursor-pointer"
-                      >
-                        <CheckCheck className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      aria-label={`Edit ${k.title}`}
-                      onClick={() => editEntry(k)}
-                      className="p-1 rounded-[6px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Delete ${k.title}`}
-                      onClick={() => run(() => c.deleteKnowledge.mutateAsync(k.id), 'Deleted.', 'Delete failed')}
-                      className="p-1 rounded-[6px] text-[var(--status-err)] hover:bg-[var(--bg-hover)] cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <CortexControlPanelKnowledgeList c={c} run={run} knowledge={knowledge} editEntry={editEntry} />
       </div>
 
       {/* Summaries opt-in */}
@@ -709,99 +406,7 @@ export const CortexControlPanel: React.FC<CortexControlPanelProps> = ({ projectI
 
       {/* Knowledge editor (new, edit, or edit-then-approve a proposal) */}
       {draft && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]"
-          onClick={() => setDraft(null)}
-        >
-          <form
-            aria-label="Knowledge editor"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void saveDraft();
-            }}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg space-y-3 rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 shadow-2xl"
-          >
-            <h3 className="text-[14px] font-semibold text-[var(--text-primary)]">
-              {draft.proposalId ? 'Edit and approve' : draft.id ? 'Edit knowledge' : 'New knowledge'}
-            </h3>
-            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Knowledge kind">
-              {KINDS.map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  role="radio"
-                  aria-checked={draft.kind === k}
-                  onClick={() => setDraft({ ...draft, kind: k })}
-                  className={`px-2 py-1 rounded-[7px] text-[11.5px] border cursor-pointer ${
-                    draft.kind === k
-                      ? 'border-[var(--accent-secondary)] bg-[var(--accent-secondary-soft)] text-[var(--text-primary)]'
-                      : 'border-[var(--border-subtle)] text-[var(--text-muted)]'
-                  }`}
-                >
-                  {k}
-                </button>
-              ))}
-            </div>
-            <input
-              autoFocus
-              required
-              maxLength={120}
-              aria-label="Knowledge title"
-              value={draft.title}
-              onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-              placeholder="Title (e.g. Amounts are integer cents)"
-              className="w-full px-3 py-2 text-[13px] rounded-[9px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-secondary)]"
-            />
-            <textarea
-              required
-              rows={4}
-              aria-label="Knowledge body"
-              value={draft.body}
-              onChange={(e) => setDraft({ ...draft, body: e.target.value })}
-              placeholder="The fact in 1-3 sentences, for an agent that has not read the code."
-              className="w-full px-3 py-2 text-[12.5px] rounded-[9px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-secondary)]"
-            />
-            <input
-              aria-label="Source files"
-              value={(draft.sources || []).join(', ')}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  sources: e.target.value
-                    .split(',')
-                    .map((s) => s.trim())
-                    .filter(Boolean),
-                })
-              }
-              placeholder="Source files, comma separated (marks the entry stale when they change)"
-              className="w-full px-3 py-1.5 text-[12px] font-mono rounded-[8px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-secondary)]"
-            />
-            {!draft.proposalId && (
-              <label className="inline-flex items-center gap-2 text-[12px] text-[var(--text-secondary)] cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={Boolean(draft.pinned)}
-                  onChange={(e) => setDraft({ ...draft, pinned: e.target.checked })}
-                  className="accent-[var(--accent-secondary)]"
-                />
-                Pin (listed first in the Core)
-              </label>
-            )}
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setDraft(null)} className="px-3 py-1.5 text-[12px] text-[var(--text-secondary)]">
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={!draft.title.trim() || !draft.body.trim()}
-                className="px-3.5 py-1.5 rounded-[8px] text-[12px] font-semibold bg-[var(--accent)] text-[var(--accent-fg)] disabled:opacity-40 cursor-pointer"
-              >
-                {draft.proposalId ? 'Approve' : 'Save'}
-              </button>
-            </div>
-          </form>
-        </div>
+        <CortexControlPanelKnowledgeEditor draft={draft} setDraft={setDraft} saveDraft={saveDraft} />
       )}
     </section>
   );

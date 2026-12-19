@@ -12,7 +12,7 @@ import { renderFileIcon } from '../../lib/files/fileIcons';
 import { FileQuickLookData } from '../../hooks/files/useProjectWorkspaceFiles';
 import { ProjectChangeRecord } from '../../lib/gateway';
 import { FileRichPreview } from './FileRichPreview';
-import { getGitStatusVisual } from './gitStatusVisuals';
+import { getGitStatusVisual } from './explorer/gitStatusVisuals';
 
 const QUICK_LOOK_MAX_LINES = 60;
 const POPOVER_WIDTH = 420;

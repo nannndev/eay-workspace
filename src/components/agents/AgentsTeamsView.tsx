@@ -19,12 +19,12 @@ import { GatewayAgent } from '../../types/gateway';
 import { AgentTemplateBlueprint } from '../../lib/agents/agentTeamTemplates';
 import { upsertAgent } from '../../lib/gateway';
 import { GatewayAgentStats } from '../gateway/GatewayAgentStats';
-import { SkillsPanel } from './SkillsPanel';
+import { SkillsPanel } from './skills/SkillsPanel';
 import { AgentTemplatesGallery } from './TemplatesGallery';
 import { AgentCard } from './AgentCard';
-import { AgentFormSession, AgentProfileForm } from './AgentProfileForm';
+import { AgentFormSession, AgentProfileForm } from './profile/AgentProfileForm';
 import { AgentRolePreset, EMPTY_AGENT_STARTER_PRESETS } from './agentConstants';
-import { AgentPersonalityLibrary } from './AgentPersonalityLibrary';
+import { AgentPersonalityLibrary } from './personality/AgentPersonalityLibrary';
 import { TeamsTabPanel } from './TeamsTabPanel';
 
 const AgentPackModal = lazy(() =>

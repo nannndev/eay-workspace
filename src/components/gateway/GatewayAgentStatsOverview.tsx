@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Activity, BarChart3, CheckCircle2, ChevronDown, Clock, Coins } from 'lucide-react';
 import { GatewayAgent, GatewayHealth } from '../../types/gateway';
 import type { ComputedAgentMetrics } from '../../lib/agents/agentMetrics';
-import { formatCost, formatLatency, formatTokens } from '../../lib/gateway/gatewayAgentStatsFormat';
+import { formatCost, formatLatency, formatTokens } from '../../lib/gateway/format/gatewayAgentStatsFormat';
 import { LatencyHeartbeat } from './LatencyHeartbeat';
 
 /** Fleet-wide aggregates computed by GatewayAgentStats for the overview variant. */

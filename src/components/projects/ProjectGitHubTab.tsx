@@ -1,24 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Check,
   CheckCircle2,
-  CircleDot,
   Clock,
-  Copy,
   ExternalLink,
   GitBranch,
   GitFork,
-  GitMerge,
-  GitPullRequest,
-  GitPullRequestClosed,
   Loader2,
   Lock,
-  MessageSquare,
-  PlayCircle,
   RefreshCw,
-  Search,
-  Shield,
   Star,
   XCircle,
 } from 'lucide-react';
@@ -27,35 +17,33 @@ import {
   getGitHubStatus,
   getProjectGitHubSummary,
   GitHubStatus,
-  ProjectGitHubPR,
 } from '../../lib/gateway';
 import { gwKey } from '../../hooks/gateway/gatewayQueries';
 import { openExternalUrl } from '../../lib/tauri';
 import { GitHubConnectPanel } from './GitHubConnectPanel';
 import {
-  formatRelativeTime,
   GitHubDetailSelection,
-  GitHubLabelChip,
   ProjectGitHubDetailDrawer,
 } from './ProjectGitHubDetailDrawer';
+import {
+  ActionFilter,
+  BranchFilter,
+  classifyPr,
+  IssueStateFilter,
+  PrStateFilter,
+  SectionTab,
+} from '../../lib/projects/projectGitHubTabFilters';
+import { ProjectGitHubTabPrSection } from './ProjectGitHubTabPrSection';
+import { ProjectGitHubTabIssuesSection } from './ProjectGitHubTabIssuesSection';
+import { ProjectGitHubTabBranchesSection } from './ProjectGitHubTabBranchesSection';
+import { ProjectGitHubTabActionsSection } from './ProjectGitHubTabActionsSection';
+
 
 interface ProjectGitHubTabProps {
   config: GatewayConfig;
   project: GatewayProject;
 }
 
-type SectionTab = 'overview' | 'prs' | 'issues' | 'branches' | 'actions';
-type PrStateFilter = 'all' | 'open' | 'merged' | 'closed' | 'draft';
-type IssueStateFilter = 'all' | 'open' | 'closed';
-type BranchFilter = 'all' | 'protected';
-type ActionFilter = 'all' | 'success' | 'failure' | 'active';
-
-function classifyPr(pr: ProjectGitHubPR): 'open' | 'merged' | 'closed' | 'draft' {
-  if (pr.merged_at) return 'merged';
-  if (pr.state === 'closed') return 'closed';
-  if (pr.draft) return 'draft';
-  return 'open';
-}
 
 export const ProjectGitHubTab: React.FC<ProjectGitHubTabProps> = ({ config, project }) => {
   const queryClient = useQueryClient();
@@ -206,89 +194,6 @@ export const ProjectGitHubTab: React.FC<ProjectGitHubTabProps> = ({ config, proj
     void navigator.clipboard?.writeText(sha).catch(() => {});
     setCopiedSha(sha);
     window.setTimeout(() => setCopiedSha((cur) => (cur === sha ? null : cur)), 1400);
-  };
-
-  const renderPrIcon = (pr: ProjectGitHubPR) => {
-    const kind = classifyPr(pr);
-    if (kind === 'merged') return <GitMerge className="w-3.5 h-3.5 text-violet-400 shrink-0 mt-0.5" />;
-    if (kind === 'closed') return <GitPullRequestClosed className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />;
-    if (kind === 'draft') return <GitPullRequest className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0 mt-0.5" />;
-    return <GitPullRequest className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />;
-  };
-
-  const renderPrRow = (pr: ProjectGitHubPR) => {
-    const kind = classifyPr(pr);
-    const labelList = pr.label_details && pr.label_details.length > 0 ? pr.label_details : pr.labels ?? [];
-    return (
-      <li key={pr.number}>
-        <div
-          onClick={() => setDetailSelection({ kind: 'pr', number: pr.number })}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              setDetailSelection({ kind: 'pr', number: pr.number });
-            }
-          }}
-          className="group w-full text-left p-3 rounded-[var(--radius-sm)] border border-[var(--border-subtle)]/75 bg-[var(--bg-canvas)] hover:border-[var(--accent)]/60 hover:bg-[var(--bg-hover)]/40 transition-colors cursor-pointer"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-start gap-2 min-w-0">
-              {renderPrIcon(pr)}
-              <div className="min-w-0">
-                <div className="text-xs font-medium text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors line-clamp-1">
-                  <span className="font-mono text-[var(--text-muted)] mr-1.5">#{pr.number}</span>
-                  {pr.title}
-                </div>
-                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono text-[var(--text-muted)]">
-                  <span className="px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)]/70 text-[10px] truncate max-w-[260px]">
-                    {pr.head_ref} → {pr.base_ref}
-                  </span>
-                  <span>@{pr.user}</span>
-                  {pr.updated_at && <span>· {formatRelativeTime(pr.updated_at)}</span>}
-                </div>
-                {labelList.length > 0 && (
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                    {labelList.slice(0, 4).map((l) => (
-                      <GitHubLabelChip key={typeof l === 'string' ? l : l.name} label={l} />
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span
-                className={`px-1.5 py-0.5 text-[10px] font-mono rounded capitalize ${
-                  kind === 'merged'
-                    ? 'bg-violet-500/15 text-violet-400'
-                    : kind === 'closed'
-                      ? 'bg-rose-500/15 text-rose-400'
-                      : kind === 'draft'
-                        ? 'bg-[var(--bg-elevated)] text-[var(--text-muted)]'
-                        : 'bg-emerald-500/15 text-emerald-400'
-                }`}
-              >
-                {kind}
-              </span>
-              <button
-                type="button"
-                title="Open on GitHub"
-                aria-label={`Open PR #${pr.number} on GitHub`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void openExternalUrl(pr.html_url);
-                }}
-                className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] opacity-60 group-hover:opacity-100 cursor-pointer"
-              >
-                <ExternalLink className="w-3 h-3" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </li>
-    );
   };
 
   return (
@@ -505,449 +410,65 @@ export const ProjectGitHubTab: React.FC<ProjectGitHubTabProps> = ({ config, proj
           {(section === 'overview' || section === 'prs' || section === 'issues') && (
             <div className={`grid grid-cols-1 ${section === 'overview' ? 'lg:grid-cols-2' : ''} gap-4`}>
               {(section === 'overview' || section === 'prs') && (
-                <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
-                      <GitPullRequest className="w-3.5 h-3.5 text-[var(--accent)]" />
-                      Pull Requests ({filteredPrs.length})
-                    </span>
-
-                    <div className="flex flex-wrap items-center gap-1 p-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
-                      {(
-                        [
-                          { id: 'open', label: `Open (${prCounts.open})` },
-                          { id: 'merged', label: `Merged (${prCounts.merged})` },
-                          { id: 'closed', label: `Closed (${prCounts.closed})` },
-                          ...(prCounts.draft > 0 ? [{ id: 'draft' as const, label: `Draft (${prCounts.draft})` }] : []),
-                          { id: 'all', label: `All (${prCounts.all})` },
-                        ] as Array<{ id: PrStateFilter; label: string }>
-                      ).map((f) => (
-                        <button
-                          key={f.id}
-                          type="button"
-                          onClick={() => setPrFilter(f.id)}
-                          className={`px-2 py-0.5 text-[10.5px] font-medium rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
-                            prFilter === f.id
-                              ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                          }`}
-                        >
-                          {f.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {section === 'prs' && (
-                    <div className="relative">
-                      <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type="text"
-                        value={prSearch}
-                        onChange={(e) => setPrSearch(e.target.value)}
-                        placeholder="Filter PRs by #number, title, branch, author, or label…"
-                        className="w-full pl-8 pr-3 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
-                      />
-                    </div>
-                  )}
-
-                  {filteredPrs.length === 0 ? (
-                    <p className="text-xs text-[var(--text-muted)] m-0 py-2">
-                      No pull requests match the current filter.
-                    </p>
-                  ) : (
-                    <ul className="space-y-2 list-none p-0 m-0">
-                      {(section === 'overview' ? filteredPrs.slice(0, 6) : filteredPrs).map(renderPrRow)}
-                    </ul>
-                  )}
-
-                  {section === 'overview' && filteredPrs.length > 6 && (
-                    <button
-                      type="button"
-                      onClick={() => setSection('prs')}
-                      className="text-[11px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
-                    >
-                      View all {filteredPrs.length} pull requests →
-                    </button>
-                  )}
-                </div>
+                <ProjectGitHubTabPrSection
+                  section={section}
+                  setSection={setSection}
+                  filteredPrs={filteredPrs}
+                  prCounts={prCounts}
+                  prFilter={prFilter}
+                  setPrFilter={setPrFilter}
+                  prSearch={prSearch}
+                  setPrSearch={setPrSearch}
+                  setDetailSelection={setDetailSelection}
+                />
               )}
 
               {(section === 'overview' || section === 'issues') && (
-                <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
-                      <CircleDot className="w-3.5 h-3.5 text-emerald-500" />
-                      Issues ({filteredIssues.length})
-                    </span>
-
-                    <div className="flex flex-wrap items-center gap-1 p-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
-                      {(
-                        [
-                          { id: 'open', label: `Open (${issueCounts.open})` },
-                          { id: 'closed', label: `Closed (${issueCounts.closed})` },
-                          { id: 'all', label: `All (${issueCounts.all})` },
-                        ] as Array<{ id: IssueStateFilter; label: string }>
-                      ).map((f) => (
-                        <button
-                          key={f.id}
-                          type="button"
-                          onClick={() => setIssueFilter(f.id)}
-                          className={`px-2 py-0.5 text-[10.5px] font-medium rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
-                            issueFilter === f.id
-                              ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                          }`}
-                        >
-                          {f.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {section === 'issues' && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <div className="relative flex-1 min-w-[200px]">
-                        <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <input
-                          type="text"
-                          value={issueSearch}
-                          onChange={(e) => setIssueSearch(e.target.value)}
-                          placeholder="Filter issues by #number, title, author, or label…"
-                          className="w-full pl-8 pr-3 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
-                        />
-                      </div>
-                      {allIssueLabels.length > 0 && (
-                        <select
-                          aria-label="Filter by label"
-                          value={issueLabel}
-                          onChange={(e) => setIssueLabel(e.target.value)}
-                          className="px-2.5 py-1.5 text-xs font-mono rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
-                        >
-                          <option value="all">All labels</option>
-                          {allIssueLabels.map((l) => (
-                            <option key={l} value={l}>
-                              {l}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                    </div>
-                  )}
-
-                  {filteredIssues.length === 0 ? (
-                    <p className="text-xs text-[var(--text-muted)] m-0 py-2">
-                      No issues match the current filter.
-                    </p>
-                  ) : (
-                    <ul className="space-y-2 list-none p-0 m-0">
-                      {(section === 'overview' ? filteredIssues.slice(0, 6) : filteredIssues).map((issue) => {
-                        const labelList =
-                          issue.label_details && issue.label_details.length > 0
-                            ? issue.label_details
-                            : issue.labels;
-                        return (
-                          <li key={issue.number}>
-                            <div
-                              onClick={() => setDetailSelection({ kind: 'issue', number: issue.number })}
-                              role="button"
-                              tabIndex={0}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                  e.preventDefault();
-                                  setDetailSelection({ kind: 'issue', number: issue.number });
-                                }
-                              }}
-                              className="group w-full text-left p-3 rounded-[var(--radius-sm)] border border-[var(--border-subtle)]/75 bg-[var(--bg-canvas)] hover:border-[var(--accent)]/60 hover:bg-[var(--bg-hover)]/40 transition-colors cursor-pointer"
-                            >
-                              <div className="flex items-start justify-between gap-2">
-                                <div className="flex items-start gap-2 min-w-0">
-                                  {issue.state === 'closed' ? (
-                                    <CheckCircle2 className="w-3.5 h-3.5 text-violet-400 shrink-0 mt-0.5" />
-                                  ) : (
-                                    <CircleDot className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
-                                  )}
-                                  <div className="min-w-0">
-                                    <div className="text-xs font-medium text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors line-clamp-1">
-                                      <span className="font-mono text-[var(--text-muted)] mr-1.5">
-                                        #{issue.number}
-                                      </span>
-                                      {issue.title}
-                                    </div>
-                                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono text-[var(--text-muted)]">
-                                      <span>@{issue.user}</span>
-                                      {issue.updated_at && <span>· {formatRelativeTime(issue.updated_at)}</span>}
-                                      {issue.comments > 0 && (
-                                        <span className="inline-flex items-center gap-0.5">
-                                          · <MessageSquare className="w-2.5 h-2.5" /> {issue.comments}
-                                        </span>
-                                      )}
-                                    </div>
-                                    {labelList.length > 0 && (
-                                      <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                                        {labelList.slice(0, 4).map((label) => (
-                                          <GitHubLabelChip
-                                            key={typeof label === 'string' ? label : label.name}
-                                            label={label}
-                                          />
-                                        ))}
-                                      </div>
-                                    )}
-                                  </div>
-                                </div>
-
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                  <span
-                                    className={`px-1.5 py-0.5 text-[10px] font-mono rounded capitalize ${
-                                      issue.state === 'closed'
-                                        ? 'bg-violet-500/15 text-violet-400'
-                                        : 'bg-emerald-500/15 text-emerald-400'
-                                    }`}
-                                  >
-                                    {issue.state}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    title="Open on GitHub"
-                                    aria-label={`Open issue #${issue.number} on GitHub`}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      void openExternalUrl(issue.html_url);
-                                    }}
-                                    className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] opacity-60 group-hover:opacity-100 cursor-pointer"
-                                  >
-                                    <ExternalLink className="w-3 h-3" />
-                                  </button>
-                                </div>
-                              </div>
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-
-                  {section === 'overview' && filteredIssues.length > 6 && (
-                    <button
-                      type="button"
-                      onClick={() => setSection('issues')}
-                      className="text-[11px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
-                    >
-                      View all {filteredIssues.length} issues →
-                    </button>
-                  )}
-                </div>
+                <ProjectGitHubTabIssuesSection
+                  section={section}
+                  setSection={setSection}
+                  filteredIssues={filteredIssues}
+                  issueCounts={issueCounts}
+                  issueFilter={issueFilter}
+                  setIssueFilter={setIssueFilter}
+                  issueSearch={issueSearch}
+                  setIssueSearch={setIssueSearch}
+                  issueLabel={issueLabel}
+                  setIssueLabel={setIssueLabel}
+                  allIssueLabels={allIssueLabels}
+                  setDetailSelection={setDetailSelection}
+                />
               )}
             </div>
           )}
 
           {/* Branches */}
           {(section === 'overview' || section === 'branches') && (
-            <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
-                  <GitBranch className="w-3.5 h-3.5 text-[var(--accent)]" />
-                  Branches ({filteredBranches.length})
-                </span>
-
-                <div className="flex items-center gap-1 p-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
-                  {(
-                    [
-                      { id: 'all', label: `All (${branches.length})` },
-                      { id: 'protected', label: `Protected (${protectedBranchCount})` },
-                    ] as Array<{ id: BranchFilter; label: string }>
-                  ).map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      onClick={() => setBranchFilter(f.id)}
-                      className={`px-2 py-0.5 text-[10.5px] font-medium rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
-                        branchFilter === f.id
-                          ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {section === 'branches' && (
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={branchSearch}
-                    onChange={(e) => setBranchSearch(e.target.value)}
-                    placeholder="Filter branches by name or commit SHA…"
-                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
-                  />
-                </div>
-              )}
-
-              {filteredBranches.length === 0 ? (
-                <p className="text-xs text-[var(--text-muted)] m-0">No branches found.</p>
-              ) : (
-                <ul className="divide-y divide-[var(--border-subtle)]/60 list-none p-0 m-0">
-                  {(section === 'overview' ? filteredBranches.slice(0, 6) : filteredBranches).map((b) => {
-                    const shortSha = b.commit_sha.slice(0, 7);
-                    return (
-                      <li
-                        key={b.name}
-                        className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <GitBranch className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
-                          <span className="text-xs font-mono text-[var(--text-primary)] truncate">
-                            {b.name}
-                          </span>
-                          {b.is_default && (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[var(--accent)]/15 text-[var(--accent)] shrink-0">
-                              default
-                            </span>
-                          )}
-                          {b.protected && (
-                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-mono bg-amber-500/15 text-amber-400 shrink-0">
-                              <Shield className="w-2.5 h-2.5" /> protected
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {shortSha && (
-                            <button
-                              type="button"
-                              onClick={() => handleCopySha(b.commit_sha)}
-                              title={`Copy commit ${b.commit_sha}`}
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10.5px] font-mono bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                            >
-                              <span>{shortSha}</span>
-                              {copiedSha === b.commit_sha ? (
-                                <Check className="w-2.5 h-2.5 text-emerald-500" />
-                              ) : (
-                                <Copy className="w-2.5 h-2.5" />
-                              )}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => void openExternalUrl(b.html_url)}
-                            title={`Open ${b.name} on GitHub`}
-                            className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
-                          >
-                            <ExternalLink className="w-3 h-3" />
-                          </button>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-
-              {section === 'overview' && filteredBranches.length > 6 && (
-                <button
-                  type="button"
-                  onClick={() => setSection('branches')}
-                  className="text-[11px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
-                >
-                  View all {filteredBranches.length} branches →
-                </button>
-              )}
-            </div>
+            <ProjectGitHubTabBranchesSection
+              section={section}
+              setSection={setSection}
+              branches={branches}
+              filteredBranches={filteredBranches}
+              protectedBranchCount={protectedBranchCount}
+              branchFilter={branchFilter}
+              setBranchFilter={setBranchFilter}
+              branchSearch={branchSearch}
+              setBranchSearch={setBranchSearch}
+              copiedSha={copiedSha}
+              handleCopySha={handleCopySha}
+            />
           )}
 
           {/* GitHub Actions */}
           {(section === 'overview' || section === 'actions') && (
-            <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
-                  <PlayCircle className="w-3.5 h-3.5 text-[var(--accent)]" />
-                  GitHub Actions ({filteredRuns.length})
-                </span>
-
-                <div className="flex items-center gap-1 p-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
-                  {(
-                    [
-                      { id: 'all', label: 'All' },
-                      { id: 'success', label: 'Passed' },
-                      { id: 'failure', label: 'Failed' },
-                      { id: 'active', label: 'Running' },
-                    ] as Array<{ id: ActionFilter; label: string }>
-                  ).map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      onClick={() => setActionFilter(f.id)}
-                      className={`px-2 py-0.5 text-[10.5px] font-medium rounded-[var(--radius-sm)] transition-colors cursor-pointer ${
-                        actionFilter === f.id
-                          ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {section === 'actions' && (
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={actionSearch}
-                    onChange={(e) => setActionSearch(e.target.value)}
-                    placeholder="Filter workflow runs by title, workflow, branch, or actor…"
-                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
-                  />
-                </div>
-              )}
-
-              {filteredRuns.length === 0 ? (
-                <p className="text-xs text-[var(--text-muted)] m-0">No workflow runs match the current filter.</p>
-              ) : (
-                <ul className="divide-y divide-[var(--border-subtle)]/60 list-none p-0 m-0">
-                  {(section === 'overview' ? filteredRuns.slice(0, 6) : filteredRuns).map((run) => {
-                    const isSuccess = run.conclusion === 'success';
-                    const isFailure = run.conclusion === 'failure';
-                    return (
-                      <li key={run.id} className="py-2.5 first:pt-0 last:pb-0">
-                        <button
-                          type="button"
-                          onClick={() => void openExternalUrl(run.html_url)}
-                          className="w-full flex items-center justify-between gap-3 text-left hover:text-[var(--accent)] transition-colors cursor-pointer"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            {isSuccess ? (
-                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                            ) : isFailure ? (
-                              <XCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                            ) : (
-                              <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                            )}
-                            <div className="min-w-0">
-                              <div className="text-xs font-medium text-[var(--text-primary)] truncate">
-                                {run.display_title || run.name}
-                              </div>
-                              <div className="text-[10.5px] font-mono text-[var(--text-muted)] truncate">
-                                {run.name}
-                                {run.run_number ? ` #${run.run_number}` : ''} · {run.event}
-                                {run.actor ? ` · @${run.actor}` : ''}
-                                {run.updated_at ? ` · ${formatRelativeTime(run.updated_at)}` : ''}
-                              </div>
-                            </div>
-                          </div>
-                          <span className="shrink-0 px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[10.5px] font-mono text-[var(--text-muted)]">
-                            {run.head_branch}
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
+            <ProjectGitHubTabActionsSection
+              section={section}
+              filteredRuns={filteredRuns}
+              actionFilter={actionFilter}
+              setActionFilter={setActionFilter}
+              actionSearch={actionSearch}
+              setActionSearch={setActionSearch}
+            />
           )}
         </>
       )}

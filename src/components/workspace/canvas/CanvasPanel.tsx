@@ -11,7 +11,7 @@ import {
   normalizeLiveUrl,
   resolveCanvasPreviewKind,
 } from '../../../lib/workspace/canvasPanelUtils';
-import { useCanvasPanelFileActions } from '../../../hooks/workspace/useCanvasPanelFileActions';
+import { buildCanvasPanelFileActions } from '../../../hooks/workspace/buildCanvasPanelFileActions';
 import { useCanvasPanelVersions } from '../../../hooks/workspace/useCanvasPanelVersions';
 import { useContextMenu } from '../../ui/ContextMenuProvider';
 import { CanvasPanelTabBar } from './CanvasPanelTabBar';
@@ -335,7 +335,7 @@ export const CanvasPanel: React.FC<CanvasPanelProps> = ({
     handleCopy,
     handleDownload,
     handleExportPdf,
-  } = useCanvasPanelFileActions({
+  } = buildCanvasPanelFileActions({
     mode,
     active,
     isBinaryArtifact,

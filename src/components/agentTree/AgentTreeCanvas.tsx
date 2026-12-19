@@ -30,7 +30,7 @@ import {
 } from '../../lib/agentTree/buildLiveTree';
 import { useAgentTreeCanvasCamera } from '../../hooks/agentTree/useAgentTreeCanvasCamera';
 import { useAgentTreeCanvasDerived } from '../../hooks/agentTree/useAgentTreeCanvasDerived';
-import { useAgentTreeCanvasActions } from '../../hooks/agentTree/useAgentTreeCanvasActions';
+import { buildAgentTreeCanvasActions } from '../../hooks/agentTree/buildAgentTreeCanvasActions';
 import { NodeInspector } from './NodeInspector';
 import { AgentTreeToolbar } from './AgentTreeToolbar';
 import { TreeEdgesLayer } from './TreeEdgesLayer';
@@ -292,7 +292,7 @@ export const AgentTreeCanvas: React.FC<AgentTreeCanvasProps> = ({
     handleFetchDetail,
     handleDeleteRun,
     handleSpawnSubagent,
-  } = useAgentTreeCanvasActions({
+  } = buildAgentTreeCanvasActions({
     config,
     isConnected,
     onRefresh,
