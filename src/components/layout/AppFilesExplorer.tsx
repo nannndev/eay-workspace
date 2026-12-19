@@ -5,7 +5,7 @@ import type { GatewayProject } from '../../types/gateway';
 import { ResizeHandle } from '../ui/ResizeHandle';
 
 const ProjectFilesTree = lazy(() =>
-  import('../files/ProjectFilesTree').then((m) => ({ default: m.ProjectFilesTree }))
+  import('../files/explorer/ProjectFilesTree').then((m) => ({ default: m.ProjectFilesTree }))
 );
 
 interface AppFilesExplorerProps {

@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import type {
   ExplorerContextMenuState,
   ExplorerFsActionState,
-} from '../../components/files/gitStatusVisuals';
+} from '../../components/files/explorer/gitStatusVisuals';
 
 interface UseProjectFilesTreeEffectsArgs {
   folderInputRef: React.RefObject<HTMLInputElement | null>;

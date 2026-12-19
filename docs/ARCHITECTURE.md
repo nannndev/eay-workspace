@@ -37,19 +37,22 @@ src/
 │   ├── projects/              ProjectDetailView + tabs; cortex/ holds ProjectCortexView, CortexFilesGraph and their pieces
 │   ├── tasks/                 ProjectTasksView, Kanban/List views; detailDrawer/ and dependencyGraph/ subfolders
 │   ├── agentTree/             ActivityView, AgentTreeCanvas (+ NodeCard, EdgeLayer, Toolbar, StatsBar), NodeInspector
-│   ├── agents/                AgentsTeamsView, AgentCard, AgentProfileForm, TeamsTabPanel, SkillsPanel
-│   │                          (+ MarketplaceBrowser, SkillCard, SkillCreateModal), TemplatesGallery, AgentPackModal
-│   ├── files/                 ProjectFilesTree (+ ExplorerTreeList, ExplorerChangesTab, ExplorerSearchTab,
-│   │                          ExplorerModals, ExplorerGitHistoryModal), FileEditorView (+ FileCodeViewer,
-│   │                          FileEditorToolbar), FilePreviewDock, FileRichPreview, DiffViewer, CSV/Image/MarkdownPreview
-│   ├── gateway/               GatewayConsoleView, ConnectionPanel, ProvidersPanel (+ Api/OAuth sections,
-│   │                          ManageProviderModal, ProviderAuthModals), McpPanel, VirtualKeysPanel, UsageProjectsPanel
+│   ├── agents/                AgentsTeamsView, AgentCard, AgentPackModal, TeamsTabPanel, TemplatesGallery
+│   │   ├── profile/           AgentProfileForm (+ guardrails/MCP/skills sections), AgentToolPolicyEditor
+│   │   ├── personality/       AgentPersonalityLibrary (+ presets, toggles)
+│   │   └── skills/            SkillsView, SkillsPanel, SkillsMarketplaceBrowser, SkillRightDrawer, InstalledSkillsList
+│   ├── files/                 FileEditorView (+ FileCodeViewer, FileEditorToolbar), FilePreviewDock, FileRichPreview,
+│   │   │                      DiffViewer, CSV/Image/MarkdownPreview
+│   │   └── explorer/          ProjectFilesTree, ExplorerTreeList, ExplorerChangesTab, ExplorerSearchTab, ExplorerContextMenu
+│   ├── gateway/               GatewayConsoleView, ConnectionPanel, GatewayAgentStats, UsageProjectsPanel, VirtualKeysPanel
+│   │   ├── providers/         ProvidersPanel, Api/OAuth sections, ManageProviderModal, ProviderAuthModals
+│   │   └── mcp/               McpView, McpPanel, McpCatalogSection (+ pieces)
 │   ├── theme/                 ThemeStudioModal (+ Presets/Appearance/CustomBuilder tabs), ThemeSwitcherDropdown
 │   └── ui/                    CustomSelect, ContextMenuProvider, MarkdownRenderer, ResizeHandle, Shimmer, EayLogo
 ├── lib/                       framework-free logic, unit-tested
 │   ├── gateway/               the ONLY code that calls fetch(): index.ts (barrel), http (gwFetch, headers),
 │   │                          chat (SSE), health, projects, providers, agents, mcp, keys, routing, activity,
-│   │                          usage, media, sessions, providerCatalog
+│   │                          usage, media, sessions, providerCatalog; format/ holds UI formatting helpers
 │   ├── agentTree/             buildLiveTree, layout (tidy layout + edges), signals (latency, trace rows)
 │   ├── agents/                agentBundle, agentTeamTemplates, approvalTimer
 │   ├── files/                 codeHighlighter, csvParser, diffEngine, fileEvents, fileIcons, filePreviewTypes
@@ -161,4 +164,5 @@ All major monoliths (> 1,000 lines) have been decomposed and all source layers (
 | `ThemeStudioModal` / `types/theme.ts` | `ThemePresetsTab`, `ThemeAppearanceTab`, `ThemeCustomBuilderTab`, `lib/theme/themePresets.ts` |
 | `CommandPalette` | `CommandPalette` + `buildCommandItems`, `lib/workspace/search/commandSearch.ts` |
 | Phase 1 (Dec 2026): 17 files > 1,000 lines | every one split to ≤ 600 lines (see `git log --grep "refactor("`); domain folders over ~20 files grouped into feature subfolders |
+| Phase 2 (Dec 2026): 50 files of 601–1,000 lines | all split; `scripts/file-size-baseline.json` is empty, so every source file is ≤ 600 lines |
 | `gatewayClient.ts` (1,310) | `lib/gateway/` (14 resource modules + barrel `index.ts`) |

@@ -6,7 +6,7 @@ import type {
 import type {
   ExplorerContextMenuState,
   ExplorerFsActionState,
-} from '../../components/files/gitStatusVisuals';
+} from '../../components/files/explorer/gitStatusVisuals';
 
 const QUICK_LOOK_OPEN_DELAY_MS = 480;
 const QUICK_LOOK_SWITCH_DELAY_MS = 180;

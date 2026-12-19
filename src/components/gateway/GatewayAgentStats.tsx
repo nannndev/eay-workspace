@@ -22,7 +22,7 @@ import {
   normalizeAgentKey,
   percentile,
 } from '../../lib/agents/agentMetrics';
-import { formatCost, formatLatency, formatTokens } from '../../lib/gateway/gatewayAgentStatsFormat';
+import { formatCost, formatLatency, formatTokens } from '../../lib/gateway/format/gatewayAgentStatsFormat';
 import { LatencySparkline } from './GatewayAgentStatsSparkline';
 import { GatewayAgentStatsOverview } from './GatewayAgentStatsOverview';
 

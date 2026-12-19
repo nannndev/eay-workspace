@@ -3,7 +3,7 @@ import { Gauge, RefreshCw } from 'lucide-react';
 import { GatewayAccountUsage } from '../../types/gateway';
 import { ProviderIcon } from './ProviderIcon';
 import { emailPrivacyClass } from '../../lib/ui/privacy';
-import { formatResetCountdown } from '../../lib/gateway/usageProjectsPanelFormat';
+import { formatResetCountdown } from '../../lib/gateway/format/usageProjectsPanelFormat';
 
 interface UsageProjectsPanelAccountQuotasProps {
   accountUsage: GatewayAccountUsage[];
