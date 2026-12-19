@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 import {
@@ -8,8 +8,9 @@ import {
   ToastPosition,
   ToastPreferences,
 } from '../../types/theme';
+import { ToastContext, listeners, type ToastKind } from '../../hooks/ui/useToast';
 
-export type ToastKind = 'success' | 'info' | 'error';
+export { emitToast, useToast, type ToastKind } from '../../hooks/ui/useToast';
 
 interface ToastItem {
   id: string;
@@ -18,29 +19,8 @@ interface ToastItem {
   durationMs: number;
 }
 
-interface ToastContextValue {
-  toast: (message: string, kind?: ToastKind) => void;
-}
-
-const ToastContext = createContext<ToastContextValue>({
-  toast: () => {},
-});
-
-type ToastListener = (message: string, kind: ToastKind) => void;
-const listeners = new Set<ToastListener>();
-
 const ERROR_BONUS_MS = 1200;
 const MAX_VISIBLE_TOASTS = 3;
-
-/** Imperative helper so any panel or hook can fire a global toast. */
-export function emitToast(message: string, kind: ToastKind = 'info') {
-  if (!message.trim()) return;
-  listeners.forEach((fn) => fn(message, kind));
-}
-
-export function useToast() {
-  return useContext(ToastContext);
-}
 
 const POSITION_CLASSES: Record<ToastPosition, string> = {
   'top-left': 'top-3.5 left-4 items-start',

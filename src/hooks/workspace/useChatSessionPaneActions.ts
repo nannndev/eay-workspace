@@ -11,7 +11,7 @@ import { loadSessionDraft } from '../../lib/workspace/workspaceStore';
 import { shouldPromptResearchClarification } from '../../lib/workspace/modeGuidance';
 import { ChatStreamController } from './useChatStream';
 import { ProjectWorkspaceFilesController } from '../files/useProjectWorkspaceFiles';
-import { emitToast } from '../../components/ui/ToastProvider';
+import { emitToast } from '../ui/useToast';
 import { useChatSessionPaneState } from './useChatSessionPaneState';
 
 type ChatSessionPaneState = ReturnType<typeof useChatSessionPaneState>;

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { GatewayConfig, GatewayProject } from '../../types/gateway';
-import { useToast } from '../../components/ui/ToastProvider';
+import { useToast } from '../ui/useToast';
 import { updateProject } from '../../lib/gateway/projects';
 
 type ToastFn = ReturnType<typeof useToast>['toast'];

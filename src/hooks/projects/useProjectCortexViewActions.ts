@@ -1,6 +1,6 @@
 import React from 'react';
 import { GatewayProject } from '../../types/gateway';
-import type { ToastKind } from '../../components/ui/ToastProvider';
+import type { ToastKind } from '../ui/useToast';
 import {
   CortexCustomMemory,
   CortexGraphNode,

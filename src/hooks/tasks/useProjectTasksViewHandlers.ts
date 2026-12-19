@@ -1,7 +1,7 @@
 import React from 'react';
 import { ProjectTaskRecord } from '../../types/tasks';
 import { ProjectGitHubDetectedRepo } from '../../lib/gateway/github';
-import { useToast } from '../../components/ui/ToastProvider';
+import { useToast } from '../ui/useToast';
 import { useProjectTasks } from './useProjectTasks';
 
 type ProjectTasksApi = ReturnType<typeof useProjectTasks>;

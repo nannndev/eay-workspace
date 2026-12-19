@@ -7,7 +7,7 @@ import {
   GatewaySubagentRun,
   GatewayUsageRow,
 } from '../../types/gateway';
-import { computeAgentMetrics } from '../../components/gateway/GatewayAgentStats';
+import { computeAgentMetrics } from '../../lib/agents/agentMetrics';
 import { computeTidyLayout, UnifiedTreeNode } from '../../lib/agentTree/layout';
 import { computeTreeStatusCounts, LiveTreeBranches } from '../../lib/agentTree/buildLiveTree';
 import { nodeEventRows, nodeLatencySignal } from '../../lib/agentTree/signals';

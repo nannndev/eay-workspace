@@ -4,7 +4,7 @@ import { ProjectTaskRecord } from '../../types/tasks';
 import { ProjectWorkspaceFilesController } from '../files/useProjectWorkspaceFiles';
 import { buildTaskMarkdown } from '../tasks/useProjectTasks';
 import { getProjectFiles } from '../../lib/gateway';
-import { MentionItem } from '../../components/workspace/ComposerPowerupsPopover';
+import type { MentionItem } from '../../components/workspace/ComposerPowerupsPopover';
 
 interface UseComposerAttachmentsArgs {
   session: WorkspaceSession;

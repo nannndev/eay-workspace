@@ -6,7 +6,7 @@ import { useCortexStatus } from '../projects/useProjectCortex';
 import { TASK_STATUS_META } from '../../types/tasks';
 import { getProjectFileIndex } from '../../lib/gateway';
 import { PromptTemplate } from '../../lib/workspace/promptLibrary';
-import { MentionItem } from '../../components/workspace/ComposerPowerupsPopover';
+import type { MentionItem } from '../../components/workspace/ComposerPowerupsPopover';
 
 interface UseComposerMentionsArgs {
   input: string;
