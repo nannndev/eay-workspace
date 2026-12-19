@@ -99,7 +99,8 @@ lib/gateway (index) ◀──┤
    `var(--accent)`, `var(--radius-sm)`…). No hard-coded colors except existing status colors.
 6. **Motion respects `appearance.motionPreset`** (`reduced` must be near-instant).
 7. **Accessibility:** icon-only buttons get `aria-label`; controls are real `<button>`/`<input>`.
-8. **File size & code splitting:** keep files focused (no files > 1,000 lines; aim under ~500 lines) and lazy-load secondary views, heavy modals, and rich previews.
+8. **File size & code splitting:** aim under 500 lines, hard limit 600 (enforced by `npm run lint`, see
+   [AGENTS.md](../AGENTS.md)), and lazy-load secondary views, heavy modals, and rich previews.
 9. **Persistence keys are versioned** (`…_v1`). Shape change → bump the key and migrate
    (see `loadAppearance` in `lib/theme/themeEngine.ts`).
 10. **`noUnusedLocals` is on.** Remove imports and variables you stop using.
@@ -123,7 +124,7 @@ npm test        # vitest run: pure tests on node, component tests on jsdom
 ## Checks
 
 ```sh
-npm run lint    # tsc --noEmit
+npm run lint    # tsc --noEmit + file-size check (scripts/check-file-size.mjs)
 npm test        # vitest run
 npm run build
 ```

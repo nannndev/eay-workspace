@@ -15,7 +15,8 @@
     "tauri:sign:macos": "node scripts/sign-macos.cjs",
     "tauri:release:macos": "node scripts/prepare-sidecar.cjs && tauri build --bundles app && EAY_SIGNING_IDENTITY=\"Developer ID Application: PT Yubi Technology (6HF6B53G32)\" EAY_NOTARY_PROFILE=yubi-notary node scripts/sign-macos.cjs",
     "clean": "rm -rf dist",
-    "lint": "tsc --noEmit",
+    "lint": "tsc --noEmit && node scripts/check-file-size.mjs",
+    "check:size": "node scripts/check-file-size.mjs",
     "test": "vitest run"
   },
   "dependencies": {
