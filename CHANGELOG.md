@@ -2,6 +2,14 @@
 
 All notable changes to **EAY Workspace** (`eay-workspace`) are documented in this file.
 
+## [Unreleased]
+
+### Changed
+- **File-size standard**: every source file under `src/` is 600 lines or fewer (target 500). `npm run lint` and the new CI workflow fail a file that grows past the limit. 68 files over 600 lines were split without behavior changes (#67, #68, #69). Rules are in `AGENTS.md`.
+- **Layer direction**: `hooks/` and `lib/` no longer import runtime code from `components/`, and `npm run lint` checks it. The toast API moved to `hooks/ui/useToast` and agent metrics moved to `lib/agents/agentMetrics`. The old import paths still re-export both.
+- **Feature subfolders**: domain folders with more than about 20 files are grouped into subfolders (`workspace/chat`, `workspace/composer`, `agents/skills`, `gateway/mcp`, and others).
+- **Tests**: 461 → 579. The suite is stable under full parallel load (longer async timeouts, plus a fixed `requestAnimationFrame` race in the theme tests).
+
 ## [0.9.1] - 2026-12-17
 
 ### Added
