@@ -6,7 +6,7 @@ import { buildTaskMarkdown } from '../tasks/useProjectTasks';
 import { getProjectFiles } from '../../lib/gateway';
 import type { MentionItem } from '../../components/workspace/composer/ComposerPowerupsPopover';
 
-interface UseComposerAttachmentsArgs {
+interface BuildComposerAttachmentsArgs {
   session: WorkspaceSession;
   onUpdateSession: (updater: (prev: WorkspaceSession) => WorkspaceSession) => void;
   setInput: React.Dispatch<React.SetStateAction<string>>;
@@ -19,7 +19,7 @@ interface UseComposerAttachmentsArgs {
 }
 
 /** Composer handlers that attach mentioned items (task, skill, git diff, file) and picked files. Holds no React state. */
-export function useComposerAttachments({
+export function buildComposerAttachments({
   session,
   onUpdateSession,
   setInput,
@@ -29,7 +29,7 @@ export function useComposerAttachments({
   workspaceFiles,
   projectTasks,
   setPopoverIndex,
-}: UseComposerAttachmentsArgs) {
+}: BuildComposerAttachmentsArgs) {
   const handleSelectMention = async (item: MentionItem) => {
     setPopoverIndex(0);
     if (item.kind === 'task' && item.taskId && item.taskKey) {

@@ -12,7 +12,7 @@ import { answerApproval } from '../../lib/gateway';
 import { DrawerTab } from '../../lib/tasks/taskDetailDrawerTypes';
 import { TaskDetailDrawerQueries } from './useTaskDetailDrawerQueries';
 
-interface UseTaskDetailDrawerActionsArgs {
+interface BuildTaskDetailDrawerActionsArgs {
   config: GatewayConfig;
   projectId: string;
   task: ProjectTaskDetail | ProjectTaskRecord;
@@ -47,7 +47,7 @@ interface UseTaskDetailDrawerActionsArgs {
 }
 
 /** Event handlers for TaskDetailDrawer. Holds no React state of its own. */
-export function useTaskDetailDrawerActions({
+export function buildTaskDetailDrawerActions({
   config,
   projectId,
   task,
@@ -79,7 +79,7 @@ export function useTaskDetailDrawerActions({
   onCancel,
   onApprove,
   onRequestChanges,
-}: UseTaskDetailDrawerActionsArgs) {
+}: BuildTaskDetailDrawerActionsArgs) {
   const handleResolveApproval = async (approvalId: string, approved: boolean) => {
     setBusyAction(`apr:${approvalId}`);
     try {

@@ -7,7 +7,7 @@ import { useProjectTasks } from './useProjectTasks';
 type ProjectTasksApi = ReturnType<typeof useProjectTasks>;
 type ToastFn = ReturnType<typeof useToast>['toast'];
 
-interface UseProjectTasksViewHandlersArgs {
+interface BuildProjectTasksViewHandlersArgs {
   runTask: ProjectTasksApi['runTask'];
   createTask: ProjectTasksApi['createTask'];
   deleteTask: ProjectTasksApi['deleteTask'];
@@ -21,7 +21,7 @@ interface UseProjectTasksViewHandlersArgs {
 }
 
 /** Plain event handlers (no React hooks inside); recreated every render like the inline originals. */
-export function useProjectTasksViewHandlers({
+export function buildProjectTasksViewHandlers({
   runTask,
   createTask,
   deleteTask,
@@ -32,7 +32,7 @@ export function useProjectTasksViewHandlers({
   setToolsMenuOpen,
   githubRepos,
   toast,
-}: UseProjectTasksViewHandlersArgs) {
+}: BuildProjectTasksViewHandlersArgs) {
   const handleRunTask = async (task: ProjectTaskRecord) => {
     try {
       await runTask(task.id);

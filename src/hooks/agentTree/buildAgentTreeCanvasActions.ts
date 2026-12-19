@@ -10,7 +10,7 @@ import {
 import { UnifiedTreeNode } from '../../lib/agentTree/layout';
 
 /** Node actions for AgentTreeCanvas: collapse, select, approve, cancel, detail, delete and spawn. */
-export function useAgentTreeCanvasActions({
+export function buildAgentTreeCanvasActions({
   config,
   isConnected,
   onRefresh,

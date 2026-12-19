@@ -12,7 +12,7 @@ import {
   getProjectMemory,
 } from '../../../lib/gateway';
 import { useProjectTasks } from '../../../hooks/tasks/useProjectTasks';
-import { useProjectCortexViewActions } from '../../../hooks/projects/useProjectCortexViewActions';
+import { buildProjectCortexViewActions } from '../../../hooks/projects/buildProjectCortexViewActions';
 import { useToast } from '../../ui/ToastProvider';
 import {
   CortexCustomMemory,
@@ -189,7 +189,7 @@ export const ProjectCortexView: React.FC<ProjectCortexViewProps> = ({
     handleCreateMemory,
     handleSeedStarter,
     handleCopyText,
-  } = useProjectCortexViewActions({
+  } = buildProjectCortexViewActions({
     project,
     onSaveProjectMetadata,
     toast,

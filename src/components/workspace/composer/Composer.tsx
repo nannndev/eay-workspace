@@ -18,7 +18,7 @@ import {
 } from '../../../types/gateway';
 import { ProjectWorkspaceFilesController } from '../../../hooks/files/useProjectWorkspaceFiles';
 import { useComposerMentions } from '../../../hooks/workspace/useComposerMentions';
-import { useComposerAttachments } from '../../../hooks/workspace/useComposerAttachments';
+import { buildComposerAttachments } from '../../../hooks/workspace/buildComposerAttachments';
 import {
   PromptTemplate,
   deleteCustomPromptTemplate,
@@ -192,7 +192,7 @@ const ComposerInner: React.FC<ComposerProps> = ({
     promptLibraryOpen ||
     (Boolean(slashMatch) && dismissedTrigger !== input && filteredPrompts.length > 0);
 
-  const { handleSelectMention, handleFilePick } = useComposerAttachments({
+  const { handleSelectMention, handleFilePick } = buildComposerAttachments({
     session,
     onUpdateSession,
     setInput,

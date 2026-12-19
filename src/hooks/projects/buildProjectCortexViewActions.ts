@@ -10,7 +10,7 @@ import {
 } from '../../lib/projects/cortexModel';
 import { EDITABLE_KINDS } from '../../lib/projects/projectCortexViewKinds';
 
-interface UseProjectCortexViewActionsArgs {
+interface BuildProjectCortexViewActionsArgs {
   project: GatewayProject;
   onSaveProjectMetadata: (metadata: Record<string, unknown>) => Promise<void>;
   toast: (message: string, kind?: ToastKind) => void;
@@ -38,7 +38,7 @@ interface UseProjectCortexViewActionsArgs {
 }
 
 /** Optimistic Cortex metadata mutations (pin, edit, tag, prune, link, create, seed) and clipboard copy. */
-export function useProjectCortexViewActions({
+export function buildProjectCortexViewActions({
   project,
   onSaveProjectMetadata,
   toast,
@@ -63,7 +63,7 @@ export function useProjectCortexViewActions({
   setNewTagsInput,
   newPinned,
   setNewPinned,
-}: UseProjectCortexViewActionsArgs) {
+}: BuildProjectCortexViewActionsArgs) {
   const persistCortex = async (next: CortexMetadataState, successMsg?: string) => {
     const prev = cortexState;
     setCortexState(next);

@@ -5,7 +5,7 @@ import { ProjectTaskDetail, ProjectTaskRecord, UpdateTaskPatch } from '../../../
 import { useGateway } from '../../../hooks/gateway/useGatewayConnection';
 import { useTaskDetailDrawerQueries } from '../../../hooks/tasks/useTaskDetailDrawerQueries';
 import { useTaskDetailDrawerOptions } from './useTaskDetailDrawerOptions';
-import { useTaskDetailDrawerActions } from '../../../hooks/tasks/useTaskDetailDrawerActions';
+import { buildTaskDetailDrawerActions } from '../../../hooks/tasks/buildTaskDetailDrawerActions';
 import { DrawerTab } from '../../../lib/tasks/taskDetailDrawerTypes';
 import { TaskDetailHeader } from './TaskDetailHeader';
 import { TaskDetailReviewGate } from './TaskDetailReviewGate';
@@ -187,7 +187,7 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
     handleApproveClick,
     handleCreatePrClick,
     handleRequestChangesSubmit,
-  } = useTaskDetailDrawerActions({
+  } = buildTaskDetailDrawerActions({
     config,
     projectId,
     task,

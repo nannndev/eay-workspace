@@ -4,7 +4,7 @@ import { FilePreviewKind, detectLanguage } from '../../lib/files/codeHighlighter
 import { getFileMimeType, isBinaryPreviewFile } from '../../lib/files/fileIcons';
 import { CanvasViewMode, previewKindToCanvasKind } from '../../lib/workspace/canvasPanelUtils';
 
-interface UseCanvasPanelFileActionsArgs {
+interface BuildCanvasPanelFileActionsArgs {
   mode: WorkspaceMode;
   active: CanvasArtifact | null;
   isBinaryArtifact: boolean;
@@ -15,7 +15,7 @@ interface UseCanvasPanelFileActionsArgs {
 }
 
 /** Upload, create, copy, download and print handlers for the Canvas panel. Holds no React state. */
-export function useCanvasPanelFileActions({
+export function buildCanvasPanelFileActions({
   mode,
   active,
   isBinaryArtifact,
@@ -23,7 +23,7 @@ export function useCanvasPanelFileActions({
   onCreateArtifact,
   setViewMode,
   setCopied,
-}: UseCanvasPanelFileActionsArgs) {
+}: BuildCanvasPanelFileActionsArgs) {
   const handleUploadLocalFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
