@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
+import {configDefaults} from 'vitest/config';
 
 export default defineConfig(() => {
   return {
@@ -31,7 +32,11 @@ export default defineConfig(() => {
       },
     ],
     // Heavy jsdom suites time out at vitest's 5s default when all workers run in parallel.
-    test: {testTimeout: 20000},
+    test: {
+      testTimeout: 20000,
+      setupFiles: ['./src/test/setup.ts'],
+      exclude: [...configDefaults.exclude, '.claude/**'],
+    },
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),

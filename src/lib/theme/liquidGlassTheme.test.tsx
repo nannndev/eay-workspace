@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { BUILTIN_THEMES, DEFAULT_APPEARANCE } from '../../types/theme';
 import { applyThemeToDocument } from './themeEngine';
@@ -92,11 +92,14 @@ describe('Curated Monochrome, Deep Dark, Cozy & Liquid Glass themes', () => {
     expect(screen.getByText('Cozy Mist Glass')).toBeTruthy();
 
     await userEvent.click(screen.getByRole('button', { name: /Frosted Monochrome/i }));
-    expect(onSelectTheme).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'frosted-glacier', glass: true }),
-      expect.any(Object),
-      false,
-      undefined
+    // onSelectTheme fires inside requestAnimationFrame, after the dropdown closes.
+    await waitFor(() =>
+      expect(onSelectTheme).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'frosted-glacier', glass: true }),
+        expect.any(Object),
+        false,
+        undefined
+      )
     );
   });
 });
