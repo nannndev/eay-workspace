@@ -36,11 +36,24 @@ Rules:
 
 1. **A split changes no behavior.** Move code verbatim: no renames of exported names, no logic edits, no
    "while I'm here" fixes. Put fixes in a separate commit.
-2. **The original file keeps its path and its exports**, so no caller changes. It becomes the shell that composes the pieces.
+2. **The original file keeps its path and its exports during a split**, so no caller changes. It becomes the shell
+   that composes the pieces. Moving it into a feature folder (below) is a separate, move-only commit.
 3. **Props stay explicit.** Pass what a child needs; don't introduce a context or a store just to avoid props.
-4. Don't create barrels (`index.ts`) or folders-per-component; the domain folders stay flat.
+4. **No barrels (`index.ts`).** Import the file you need by its path. (`lib/gateway/index.ts` is the one existing exception.)
 5. Existing `*.test.tsx` files must pass unchanged. If a test needs edits after a split, the split changed behavior.
 6. Keep `aria-*` labels, `data-testid`s, class names and DOM order exactly as they were.
+
+## Folder layout
+
+Three layers, each grouped by domain: `src/components/<domain>/`, `src/hooks/<domain>/`, `src/lib/<domain>/`, plus
+`src/types/` and `src/styles/`. Don't add a fourth top-level layer.
+
+- **A domain folder holds at most ~20 non-test files.** Past that, group by feature: one camelCase subfolder per
+  feature (`components/workspace/composer/`, `components/workspace/canvas/`), holding the feature's main file,
+  its prefixed pieces and their tests. One level of subfolders only.
+- A file shared by several features in a domain stays at the domain root.
+- Tests live next to the file they test (`Composer.tsx` + `Composer.test.tsx`).
+- Moving files between folders is a move-only commit: `git mv` + import updates, nothing else.
 
 ## Git
 
