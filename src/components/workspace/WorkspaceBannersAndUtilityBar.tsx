@@ -1,19 +1,14 @@
 import React, { useRef, useState } from 'react';
 import {
-  AlertCircle,
   CalendarRange,
   Check,
   ChevronDown,
   Code2,
   Compass,
-  Copy,
   LayoutPanelLeft,
   MessageSquare,
   MoreHorizontal,
   PenLine,
-  ShieldAlert,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import {
   GatewayApproval,
@@ -23,9 +18,6 @@ import {
   WorkspaceSession,
 } from '../../types/gateway';
 import { AgentSoundStyle, SnapshotLayout, StickmanWhipSettings } from '../../types/theme';
-import { gatewayNeedsCapabilitiesUpgrade } from '../../lib/gateway/capabilities';
-import { approvalRemainingSeconds } from '../../lib/agents/approvalTimer';
-import { playAgentSound } from '../../lib/audio/soundEffects';
 import { PaneWidthTier } from '../../hooks/ui/useContainerWidth';
 import { AnchoredPopover } from '../ui/AnchoredPopover';
 import { ChatBranchExportControls } from './chat/ChatBranchExportControls';
@@ -34,6 +26,11 @@ import {
   SessionSnapshotUtilityControl,
 } from './activityHistory/SessionScrubberBar';
 import { WhipSettingsPopover } from './stickmanWhip/WhipSettingsPopover';
+import { WorkspaceBannersAndUtilityBarBanners } from './WorkspaceBannersAndUtilityBarBanners';
+import {
+  StickmanWhipIcon,
+  WorkspaceBannersAndUtilityBarUtilityMenu,
+} from './WorkspaceBannersAndUtilityBarUtilityMenu';
 
 interface WorkspaceBannersAndUtilityBarProps {
   health: GatewayHealth;
@@ -70,31 +67,6 @@ interface WorkspaceBannersAndUtilityBarProps {
   splitPaneCount?: number;
   onToggleSplitLayout?: () => void;
 }
-
-const StickmanWhipIcon: React.FC<{ className?: string }> = ({ className = 'w-3 h-3' }) => (
-  <svg
-    viewBox="0 0 16 16"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    aria-hidden="true"
-    className={className}
-  >
-    <circle cx="4.5" cy="3.5" r="1.7" stroke="currentColor" strokeWidth="1.4" />
-    <path
-      d="M4.5 5.4V10M4.5 10L2.3 13.5M4.5 10L6.8 13.5M4.5 7.2L8 6.4"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <path
-      d="M8.2 6.4C10.5 4.2 12 8.2 14.5 6.8"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-    />
-  </svg>
-);
 
 const MODE_OPTIONS: Array<{
   id: WorkspaceMode;
@@ -167,124 +139,18 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
   );
 
   return (
-    <>
-      {/* Disconnected / CORS helper strip (rendered here only when not hoisted to WorkspaceView) */}
-      {showGatewayBanner && health.status !== 'ok' && (
-        <div className="px-4 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2 min-w-0 flex-1 text-[var(--text-secondary)]">
-            <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span className="truncate">
-              {health.status === 'cors_blocked'
-                ? `Gateway blocked browser origin ${window.location.origin}.`
-                : health.status === 'unauthorized'
-                  ? `Gateway is online at ${config.baseUrl}, but requires an Admin Token (401).`
-                  : `Gateway unreachable at ${config.baseUrl}. Start eay-gateway locally to stream responses.`}
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {health.status !== 'unauthorized' && (
-              <button
-                type="button"
-                onClick={onCopyCors}
-                className="inline-flex items-center gap-1.5 px-2 py-1 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] font-mono text-[11px] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap cursor-pointer"
-              >
-                {copiedOriginCmd ? (
-                  <Check className="w-3 h-3 text-emerald-400" />
-                ) : (
-                  <Copy className="w-3 h-3 text-[var(--text-muted)]" />
-                )}
-                <span>{copiedOriginCmd ? 'Copied launch cmd' : 'Copy --console-origin cmd'}</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onOpenGatewaySettings}
-              className="px-2 py-1 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors whitespace-nowrap cursor-pointer"
-            >
-              {health.status === 'unauthorized' ? 'Enter Admin Token' : 'Configure'}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {showGatewayBanner && gatewayNeedsCapabilitiesUpgrade(health) && (
-        <div className="px-4 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2 min-w-0 flex-1 text-[var(--text-secondary)]">
-            <ShieldAlert className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span className="truncate">
-              Connected to eay-core{health.version ? ` v${health.version}` : ''}, but it does not
-              advertise IDE capabilities. Upgrade to eay-core ≥ 0.17.1 (or rebuild from current
-              main) for files, PTY, Cortex, and tasks.
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={onOpenGatewaySettings}
-            className="px-2 py-1 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors whitespace-nowrap cursor-pointer"
-          >
-            Gateway Settings
-          </button>
-        </div>
-      )}
-
-      {/* Inline pending tool approval banner if any */}
-      {activeRunApprovals.length > 0 && (
-        <div
-          className={`${
-            isCompact ? 'px-3 py-2' : 'px-5 py-3'
-          } border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] space-y-2`}
-        >
-          {activeRunApprovals.map((app) => (
-            <div
-              key={app.id}
-              className="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs"
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
-                <span className="font-medium text-[var(--text-primary)] shrink-0">
-                  {isCompact ? 'Approve:' : 'Approval required:'}
-                </span>
-                <code className="font-mono text-[var(--text-secondary)] truncate">
-                  {app.tool}
-                </code>
-                {!isCompact && app.agent && (
-                  <span className="text-[var(--text-muted)] truncate">· {app.agent}</span>
-                )}
-                {(() => {
-                  const rem = approvalRemainingSeconds(app, nowMs);
-                  return rem !== null ? (
-                    <span
-                      className={`px-1.5 py-0.5 rounded font-mono text-[10px] tabular-nums shrink-0 ${
-                        rem <= 15
-                          ? 'bg-red-500/20 text-red-300 animate-pulse'
-                          : 'bg-amber-500/15 text-amber-300'
-                      }`}
-                    >
-                      {rem}s left
-                    </span>
-                  ) : null;
-                })()}
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => void onAnswerApproval(app.id, false)}
-                  className="px-2.5 py-1 rounded-[var(--radius-sm)] border border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-red-400 transition-colors cursor-pointer"
-                >
-                  Deny
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void onAnswerApproval(app.id, true)}
-                  className="px-2.5 py-1 rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] font-medium hover:opacity-90 transition-opacity cursor-pointer"
-                >
-                  Approve
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+    <>      <WorkspaceBannersAndUtilityBarBanners
+        health={health}
+        config={config}
+        copiedOriginCmd={copiedOriginCmd}
+        onCopyCors={onCopyCors}
+        onOpenGatewaySettings={onOpenGatewaySettings}
+        showGatewayBanner={showGatewayBanner}
+        isCompact={isCompact}
+        activeRunApprovals={activeRunApprovals}
+        nowMs={nowMs}
+        onAnswerApproval={onAnswerApproval}
+      />
 
       {/* Slim Single-Row Chat Utility Bar: borderless ghost chrome, container-responsive */}
       <div
@@ -529,100 +395,21 @@ export const WorkspaceBannersAndUtilityBar: React.FC<WorkspaceBannersAndUtilityB
                 width={220}
                 ariaLabel="Session utility controls"
               >
-                <div className="p-1 space-y-0.5 font-sans">
-                  {onToggleActivityHistory && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        onToggleActivityHistory();
-                        setUtilityMenuOpen(false);
-                      }}
-                      className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--radius-sm)] text-[11.5px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <CalendarRange className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                        <span>Activity History</span>
-                      </span>
-                      {activityHistoryOpen && (
-                        <Check className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                      )}
-                    </button>
-                  )}
-                  {onToggleSplitLayout && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        onToggleSplitLayout();
-                        setUtilityMenuOpen(false);
-                      }}
-                      className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--radius-sm)] text-[11.5px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <LayoutPanelLeft className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                        <span>{splitLayoutVisible ? 'Hide Split Layout' : 'Show Split Layout'}</span>
-                      </span>
-                      {splitLayoutVisible && (
-                        <Check className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                      )}
-                    </button>
-                  )}
-                  {onToggleAgentSound && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        const nextOn = !agentSoundOn;
-                        onToggleAgentSound();
-                        if (nextOn) {
-                          playAgentSound(agentSoundStyle);
-                        }
-                        setUtilityMenuOpen(false);
-                      }}
-                      className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--radius-sm)] text-[11.5px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        {agentSoundOn ? (
-                          <Volume2 className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                        ) : (
-                          <VolumeX className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
-                        )}
-                        <span>Agent Sound</span>
-                      </span>
-                      <span className="text-[10px] font-mono text-[var(--text-muted)]">
-                        {agentSoundOn ? 'On' : 'Off'}
-                      </span>
-                    </button>
-                  )}
-                  {isCompact && onToggleStickmanWhip && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setUtilityMenuOpen(false);
-                        if (onUpdateStickmanWhipSettings) {
-                          setWhipMenuOpen(true);
-                        } else {
-                          onToggleStickmanWhip();
-                        }
-                      }}
-                      className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--radius-sm)] text-[11.5px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <StickmanWhipIcon
-                          className={`w-3.5 h-3.5 shrink-0 ${
-                            stickmanWhipOn ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
-                          }`}
-                        />
-                        <span>Whip Settings</span>
-                      </span>
-                      <span className="text-[10px] font-mono text-[var(--text-muted)]">
-                        {stickmanWhipOn ? 'On' : 'Off'}
-                      </span>
-                    </button>
-                  )}
-                </div>
+                <WorkspaceBannersAndUtilityBarUtilityMenu
+                  isCompact={isCompact}
+                  setUtilityMenuOpen={setUtilityMenuOpen}
+                  setWhipMenuOpen={setWhipMenuOpen}
+                  activityHistoryOpen={activityHistoryOpen}
+                  onToggleActivityHistory={onToggleActivityHistory}
+                  splitLayoutVisible={splitLayoutVisible}
+                  onToggleSplitLayout={onToggleSplitLayout}
+                  agentSoundOn={agentSoundOn}
+                  agentSoundStyle={agentSoundStyle}
+                  onToggleAgentSound={onToggleAgentSound}
+                  stickmanWhipOn={stickmanWhipOn}
+                  onToggleStickmanWhip={onToggleStickmanWhip}
+                  onUpdateStickmanWhipSettings={onUpdateStickmanWhipSettings}
+                />
               </AnchoredPopover>
             </>
           )}
