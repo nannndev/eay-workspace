@@ -18,66 +18,13 @@ import {
   X,
 } from 'lucide-react';
 import { CanvasArtifact } from '../../types/gateway';
+import type { DetectedAuthAction } from '../../lib/ui/generativeUiCardsAuth';
+import { buildWidgetSrcDoc } from '../../lib/ui/generativeUiCardsWidget';
 
-export interface DetectedAuthAction {
-  url: string;
-  provider: string;
-  host: string;
-}
+export type { DetectedAuthAction } from '../../lib/ui/generativeUiCardsAuth';
+export { extractAuthActions } from '../../lib/ui/generativeUiCardsAuth';
+export { isGenerativeWidgetLang } from '../../lib/ui/generativeUiCardsWidget';
 
-const AUTH_URL_PATTERNS = [
-  /\/sso\/session-requests\//i,
-  /\/oauth2?\/authorize/i,
-  /\/login\/device/i,
-  /\/device\/activate/i,
-  /\/authorize\?/i,
-  /\/consent\?/i,
-  /\/mcp\/auth/i,
-];
-
-function inferProviderName(host: string): string {
-  const h = host.toLowerCase().replace(/^www\./, '');
-  if (h.includes('vercel.com')) return 'Vercel';
-  if (h.includes('github.com')) return 'GitHub';
-  if (h.includes('notion.so') || h.includes('notion.com')) return 'Notion';
-  if (h.includes('linear.app')) return 'Linear';
-  if (h.includes('figma.com')) return 'Figma';
-  if (h.includes('slack.com')) return 'Slack';
-  if (h.includes('supabase.com')) return 'Supabase';
-  if (h.includes('stripe.com')) return 'Stripe';
-  if (h.includes('sentry.io')) return 'Sentry';
-  if (h.includes('atlassian.com')) return 'Atlassian';
-  if (h.includes('cloudflare.com')) return 'Cloudflare';
-  if (h.includes('google.com') || h.includes('accounts.google')) return 'Google';
-  const root = h.split('.').slice(-2, -1)[0] || h;
-  return root.charAt(0).toUpperCase() + root.slice(1);
-}
-
-/** Extracts MCP step-up / SSO / OAuth authorization URLs from assistant markdown. */
-export function extractAuthActions(content: string): DetectedAuthAction[] {
-  const matches = content.match(/https?:\/\/[^\s<>()\]"']+/g);
-  if (!matches) return [];
-  const seen = new Set<string>();
-  const out: DetectedAuthAction[] = [];
-
-  for (const raw of matches) {
-    const url = raw.replace(/[.,;:!?*`]+$/, '');
-    if (seen.has(url)) continue;
-    if (!AUTH_URL_PATTERNS.some((re) => re.test(url))) continue;
-    try {
-      const parsed = new URL(url);
-      seen.add(url);
-      out.push({
-        url,
-        provider: inferProviderName(parsed.hostname),
-        host: parsed.hostname,
-      });
-    } catch {
-      // Ignore malformed URLs.
-    }
-  }
-  return out;
-}
 
 export const McpAuthActionCards: React.FC<{
   actions: DetectedAuthAction[];
@@ -163,89 +110,6 @@ export const McpAuthActionCards: React.FC<{
   );
 };
 
-export function isGenerativeWidgetLang(lang: string): boolean {
-  const n = lang.trim().toLowerCase();
-  return (
-    n === 'widget' ||
-    n === 'ui' ||
-    n === 'eay-ui' ||
-    n === 'html-widget' ||
-    n === 'svg' ||
-    n === 'chart'
-  );
-}
-
-function buildWidgetSrcDoc(code: string, widgetId: string): string {
-  const style = typeof window !== 'undefined' ? getComputedStyle(document.documentElement) : null;
-  const bg = style?.getPropertyValue('--bg-canvas').trim() || '#0e1014';
-  const surface = style?.getPropertyValue('--bg-surface').trim() || '#15181f';
-  const text = style?.getPropertyValue('--text-primary').trim() || '#e6e8ee';
-  const muted = style?.getPropertyValue('--text-muted').trim() || '#8b92a5';
-  const border = style?.getPropertyValue('--border-subtle').trim() || 'rgba(255,255,255,0.09)';
-  const accent = style?.getPropertyValue('--accent').trim() || '#6366f1';
-
-  const resizeScript = `<script>
-(function(){
-  var id=${JSON.stringify(widgetId)};
-  function post(){
-    var h=Math.max(document.documentElement.scrollHeight,document.body?document.body.scrollHeight:0);
-    if(h>0) parent.postMessage({type:'eay-widget-height',id:id,height:h},'*');
-  }
-  window.addEventListener('load',post);
-  if(typeof ResizeObserver!=='undefined'){
-    new ResizeObserver(post).observe(document.documentElement);
-  }
-  setTimeout(post,60); setTimeout(post,250);
-})();
-</script>`;
-
-  if (/<html[\s>]/i.test(code)) {
-    return code.includes('</body>')
-      ? code.replace('</body>', `${resizeScript}</body>`)
-      : `${code}${resizeScript}`;
-  }
-
-  return `<!doctype html>
-<html>
-<head>
-<meta charset="utf-8" />
-<style>
-  :root {
-    --bg-canvas: ${bg};
-    --bg-surface: ${surface};
-    --text-primary: ${text};
-    --text-muted: ${muted};
-    --border-subtle: ${border};
-    --accent: ${accent};
-    color-scheme: dark;
-  }
-  * { box-sizing: border-box; }
-  html, body {
-    margin: 0;
-    padding: 12px;
-    background: transparent;
-    color: var(--text-primary);
-    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
-    font-size: 13px;
-    line-height: 1.5;
-  }
-  svg {
-    max-width: 100%;
-    height: auto;
-    display: block;
-    margin: 0 auto;
-  }
-  a { color: var(--accent); }
-  button {
-    font: inherit;
-    color: inherit;
-    cursor: pointer;
-  }
-</style>
-</head>
-<body>${code}${resizeScript}</body>
-</html>`;
-}
 
 export const InlineWidgetCard: React.FC<{
   hint: string;
