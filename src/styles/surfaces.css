@@ -1,0 +1,216 @@
+/* Canvas surface patterns (adapt automatically to active theme tokens) */
+.workspace-canvas-surface {
+  position: relative;
+}
+
+html[data-surface-pattern="dots"] .workspace-canvas-surface {
+  background-image: radial-gradient(circle, var(--border-subtle) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+html[data-surface-pattern="grid"] .workspace-canvas-surface {
+  background-image:
+    linear-gradient(to right, var(--border-subtle) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border-subtle) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+html[data-surface-pattern="mesh"] .workspace-canvas-surface {
+  background-image:
+    radial-gradient(ellipse 60% 45% at 15% 0%, var(--accent-soft), transparent 70%),
+    radial-gradient(ellipse 50% 40% at 88% 100%, var(--accent-secondary-soft), transparent 72%);
+}
+
+html[data-surface-pattern="aurora"] .workspace-canvas-surface {
+  background-image:
+    radial-gradient(ellipse 58% 46% at 12% 4%, var(--accent-soft), transparent 68%),
+    radial-gradient(ellipse 52% 44% at 88% 14%, var(--accent-secondary-soft), transparent 70%),
+    radial-gradient(ellipse 55% 42% at 50% 100%, var(--accent-tertiary-soft), transparent 74%);
+}
+
+html[data-surface-pattern="scanlines"] .workspace-canvas-surface {
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 3px,
+    rgba(128, 128, 128, 0.04) 3px,
+    rgba(128, 128, 128, 0.04) 4px
+  );
+}
+
+html[data-surface-pattern="ascii-grid"] .workspace-canvas-surface {
+  background-image:
+    radial-gradient(circle, var(--border-strong) 0.9px, transparent 0.9px),
+    linear-gradient(to right, var(--border-subtle) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border-subtle) 1px, transparent 1px);
+  background-size: 24px 24px, 96px 96px, 96px 96px;
+}
+
+/* Non-flat atmospheric depth for Colorful Dark & Colorful Light themes */
+html[data-theme-colorful="true"] .workspace-canvas-surface {
+  background-image:
+    radial-gradient(ellipse 62% 48% at 10% 0%, var(--accent-soft), transparent 68%),
+    radial-gradient(ellipse 54% 44% at 92% 12%, var(--accent-secondary-soft), transparent 68%),
+    radial-gradient(ellipse 56% 42% at 52% 100%, var(--accent-tertiary-soft), transparent 72%);
+}
+
+html[data-theme-colorful="true"][data-surface-pattern="dots"] .workspace-canvas-surface {
+  background-image:
+    radial-gradient(circle, var(--border-subtle) 1px, transparent 1px),
+    radial-gradient(ellipse 62% 48% at 10% 0%, var(--accent-soft), transparent 68%),
+    radial-gradient(ellipse 54% 44% at 92% 12%, var(--accent-secondary-soft), transparent 68%),
+    radial-gradient(ellipse 56% 42% at 52% 100%, var(--accent-tertiary-soft), transparent 72%);
+  background-size: 22px 22px, 100% 100%, 100% 100%, 100% 100%;
+}
+
+html[data-theme-colorful="true"][data-surface-pattern="grid"] .workspace-canvas-surface {
+  background-image:
+    linear-gradient(to right, var(--border-subtle) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border-subtle) 1px, transparent 1px),
+    radial-gradient(ellipse 62% 48% at 10% 0%, var(--accent-soft), transparent 68%),
+    radial-gradient(ellipse 54% 44% at 92% 12%, var(--accent-secondary-soft), transparent 68%);
+  background-size: 32px 32px, 32px 32px, 100% 100%, 100% 100%;
+}
+
+html[data-theme-colorful="true"] header {
+  background-image: linear-gradient(
+    90deg,
+    var(--accent-soft) 0%,
+    transparent 34%,
+    transparent 68%,
+    var(--accent-secondary-soft) 100%
+  );
+}
+
+html[data-theme-colorful="true"] aside {
+  background-image: linear-gradient(
+    180deg,
+    var(--accent-soft) 0%,
+    transparent 24%,
+    transparent 78%,
+    var(--accent-tertiary-soft) 100%
+  );
+}
+
+/* Chromatic code block frame elevation */
+.code-block-frame {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.dark .code-block-frame {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+html[data-theme-colorful="true"] .code-block-frame {
+  border-color: var(--border-strong);
+  box-shadow: 0 6px 20px -10px var(--accent-glow), 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+html[data-theme-colorful="true"] .code-block-header {
+  background-image: linear-gradient(
+    90deg,
+    var(--accent-soft) 0%,
+    transparent 45%,
+    var(--accent-secondary-soft) 100%
+  );
+}
+
+/* Apple-style Liquid Glass optical frost, specular rim catchlights & refractive depth */
+html[data-theme-glass="true"] #root {
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(ellipse 72% 58% at 14% 6%, var(--accent-glow), transparent 62%),
+    radial-gradient(ellipse 64% 56% at 88% 14%, var(--accent-secondary-soft), transparent 64%),
+    radial-gradient(ellipse 70% 54% at 52% 94%, var(--accent-tertiary-soft), transparent 68%),
+    radial-gradient(ellipse 46% 42% at 38% 48%, var(--accent-soft), transparent 72%);
+}
+
+html[data-theme-glass="true"] .workspace-app-shell,
+html[data-theme-glass="true"] .workspace-canvas-surface {
+  background-color: transparent;
+}
+
+html[data-theme-glass="true"] .workspace-composer-wrap {
+  background-color: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html[data-theme-glass="true"] header,
+html[data-theme-glass="true"] aside {
+  -webkit-backdrop-filter: blur(16px) saturate(185%) brightness(1.04);
+  backdrop-filter: blur(16px) saturate(185%) brightness(1.04);
+  background-image: var(--glass-tint-sheen);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight-top, rgba(255, 255, 255, 0.36)),
+    inset 0 -1px 0 var(--glass-highlight-bottom, rgba(255, 255, 255, 0.08));
+}
+
+html[data-theme-glass="true"] .code-block-frame,
+html[data-theme-glass="true"] [class*="bg-[var(--bg-surface)]"][class*="border"],
+html[data-theme-glass="true"] [class*="bg-[var(--bg-elevated)]"][class*="border"] {
+  -webkit-backdrop-filter: blur(12px) saturate(175%) brightness(1.04);
+  backdrop-filter: blur(12px) saturate(175%) brightness(1.04);
+  background-image: var(--glass-tint-sheen);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight-top, rgba(255, 255, 255, 0.34)),
+    inset 1px 0 0 var(--glass-highlight-bottom, rgba(255, 255, 255, 0.08)),
+    inset 0 -1px 0 var(--glass-highlight-bottom, rgba(255, 255, 255, 0.08)),
+    var(--glass-shadow, 0 10px 28px -10px rgba(0, 0, 0, 0.3));
+}
+
+html:not(.dark)[data-theme-glass="true"] header,
+html:not(.dark)[data-theme-glass="true"] aside,
+html:not(.dark)[data-theme-glass="true"] .code-block-frame,
+html:not(.dark)[data-theme-glass="true"] [class*="bg-[var(--bg-surface)]"][class*="border"],
+html:not(.dark)[data-theme-glass="true"] [class*="bg-[var(--bg-elevated)]"][class*="border"] {
+  -webkit-backdrop-filter: blur(14px) saturate(185%) brightness(1.02);
+  backdrop-filter: blur(14px) saturate(185%) brightness(1.02);
+}
+
+html[data-theme-glass="true"] button[class*="border"][class*="bg-[var(--bg-"],
+html[data-theme-glass="true"] button[class*="border"][class*="bg-[var(--accent-soft"] {
+  -webkit-backdrop-filter: blur(10px) saturate(165%);
+  backdrop-filter: blur(10px) saturate(165%);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight-top, rgba(255, 255, 255, 0.28)),
+    0 2px 8px -2px rgba(0, 0, 0, 0.14);
+}
+
+html[data-theme-glass="true"] [role="menu"],
+html[data-theme-glass="true"] [role="dialog"],
+html[data-theme-glass="true"] .custom-context-menu {
+  background-color: var(--bg-popover, var(--bg-surface)) !important;
+  background-image: var(--glass-tint-sheen);
+  -webkit-backdrop-filter: blur(18px) saturate(195%) brightness(1.04);
+  backdrop-filter: blur(18px) saturate(195%) brightness(1.04);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight-top, rgba(255, 255, 255, 0.4)),
+    inset 1px 0 0 var(--glass-highlight-bottom, rgba(255, 255, 255, 0.1)),
+    inset 0 -1px 0 var(--glass-highlight-bottom, rgba(255, 255, 255, 0.08)),
+    0 22px 54px -12px rgba(0, 0, 0, 0.48);
+}
+
+/* WebKit/Safari (Tauri macOS WKWebView) compositing bug: applying backdrop-filter
+   to HTML elements inside an SVG <foreignObject> breaks SVG <g transform> and
+   piles every node at (0, 0). Always disable backdrop-filter inside foreignObject. */
+svg foreignObject,
+svg foreignObject * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  html[data-theme-glass="true"] header,
+  html[data-theme-glass="true"] aside,
+  html[data-theme-glass="true"] .code-block-frame,
+  html[data-theme-glass="true"] [class*="bg-[var(--bg-surface)]"][class*="border"],
+  html[data-theme-glass="true"] [class*="bg-[var(--bg-elevated)]"][class*="border"],
+  html[data-theme-glass="true"] button[class*="border"],
+  html[data-theme-glass="true"] .custom-context-menu,
+  html[data-theme-glass="true"] [role="dialog"],
+  html[data-theme-glass="true"] [role="menu"] {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

@@ -23,7 +23,7 @@ export const FX_ICON_STROKES: FxIconStroke[] = ['thin', 'regular', 'bold'];
 export const FX_SCROLLBARS: FxScrollbar[] = ['thin', 'accent', 'hidden'];
 export const FX_FOCUS_RINGS: FxFocusRing[] = ['accent', 'glow'];
 
-/** The `--icon-*` tokens in index.css; accent/duotone icon styles recolor them. */
+/** The `--icon-*` tokens in styles/palettes.css; accent/duotone icon styles recolor them. */
 const ICON_VARS = [
   'add', 'agents', 'canvas', 'changes', 'chat', 'code', 'command', 'db', 'edit', 'eye', 'file-go',
   'file-js', 'file-json', 'file-py', 'file-rs', 'file-style', 'file-ts', 'files', 'folder',

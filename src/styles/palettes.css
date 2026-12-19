@@ -1,0 +1,226 @@
+/* Theme-adaptive syntax highlighting & diff tokens (Light mode defaults) */
+:root {
+  --syn-keyword: #9a3412;
+  --syn-string: #15803d;
+  --syn-comment: #71717a;
+  --syn-number: #b45309;
+  --syn-type: #0f766e;
+  --syn-function: #1d4ed8;
+  --syn-property: #4338ca;
+  --syn-tag: #be123c;
+  --syn-attr: #0369a1;
+  --syn-operator: #52525b;
+  --diff-add-bg: rgba(22, 163, 74, 0.11);
+  --diff-add-word-bg: rgba(22, 163, 74, 0.25);
+  --diff-add-gutter: rgba(22, 163, 74, 0.18);
+  --diff-add-text: #15803d;
+  --diff-del-bg: rgba(220, 38, 38, 0.1);
+  --diff-del-word-bg: rgba(220, 38, 38, 0.24);
+  --diff-del-gutter: rgba(220, 38, 38, 0.17);
+  --diff-del-text: #b91c1c;
+  --diff-hunk-bg: rgba(37, 99, 235, 0.07);
+  --diff-hunk-text: #1d4ed8;
+  --editor-find-bg: rgba(245, 158, 11, 0.28);
+  --editor-find-active-bg: rgba(245, 158, 11, 0.55);
+  --editor-line-highlight: rgba(113, 113, 122, 0.09);
+}
+
+.dark {
+  --syn-keyword: #f472b6;
+  --syn-string: #86efac;
+  --syn-comment: #6b7280;
+  --syn-number: #fbbf24;
+  --syn-type: #5eead4;
+  --syn-function: #93c5fd;
+  --syn-property: #c4b5fd;
+  --syn-tag: #fda4af;
+  --syn-attr: #7dd3fc;
+  --syn-operator: #9ca3af;
+  --diff-add-bg: rgba(34, 197, 94, 0.12);
+  --diff-add-word-bg: rgba(34, 197, 94, 0.3);
+  --diff-add-gutter: rgba(34, 197, 94, 0.2);
+  --diff-add-text: #4ade80;
+  --diff-del-bg: rgba(239, 68, 68, 0.13);
+  --diff-del-word-bg: rgba(239, 68, 68, 0.32);
+  --diff-del-gutter: rgba(239, 68, 68, 0.22);
+  --diff-del-text: #f87171;
+  --diff-hunk-bg: rgba(96, 165, 250, 0.1);
+  --diff-hunk-text: #93c5fd;
+  --editor-find-bg: rgba(245, 158, 11, 0.24);
+  --editor-find-active-bg: rgba(245, 158, 11, 0.52);
+  --editor-line-highlight: rgba(255, 255, 255, 0.05);
+}
+
+/* Theme-adaptive colorful semantic icon tokens (Light mode: rich jewel tones with high contrast) */
+:root {
+  --icon-workspace: #2563eb;
+  --icon-agents: #7c3aed;
+  --icon-tree: #059669;
+  --icon-gateway: #ea580c;
+  --icon-folder: #d97706;
+  --icon-folder-open: #ea580c;
+  --icon-files: #0284c7;
+  --icon-canvas: #9333ea;
+  --icon-palette: #db2777;
+  --icon-terminal: #0d9488;
+  --icon-db: #4f46e5;
+  --icon-search: #0284c7;
+  --icon-add: #059669;
+  --icon-command: #7c3aed;
+  --icon-changes: #d97706;
+  --icon-code: #0284c7;
+  --icon-research: #7c3aed;
+  --icon-writing: #db2777;
+  --icon-chat: #059669;
+  --icon-eye: #0284c7;
+  --icon-edit: #d97706;
+  --icon-file-ts: #0284c7;
+  --icon-file-js: #ca8a04;
+  --icon-file-rs: #ea580c;
+  --icon-file-py: #059669;
+  --icon-file-go: #0891b2;
+  --icon-file-json: #7c3aed;
+  --icon-file-style: #db2777;
+  --icon-file-md: #2563eb;
+}
+
+/* Dark mode: luminous vivid tones tuned for crisp clarity on deep dark surfaces */
+.dark {
+  --icon-workspace: #60a5fa;
+  --icon-agents: #c084fc;
+  --icon-tree: #34d399;
+  --icon-gateway: #fb923c;
+  --icon-folder: #fbbf24;
+  --icon-folder-open: #fcd34d;
+  --icon-files: #38bdf8;
+  --icon-canvas: #a78bfa;
+  --icon-palette: #f472b6;
+  --icon-terminal: #2dd4bf;
+  --icon-db: #818cf8;
+  --icon-search: #38bdf8;
+  --icon-add: #34d399;
+  --icon-command: #a78bfa;
+  --icon-changes: #fbbf24;
+  --icon-code: #38bdf8;
+  --icon-research: #c084fc;
+  --icon-writing: #f472b6;
+  --icon-chat: #34d399;
+  --icon-eye: #38bdf8;
+  --icon-edit: #fbbf24;
+  --icon-file-ts: #38bdf8;
+  --icon-file-js: #fbbf24;
+  --icon-file-rs: #fb923c;
+  --icon-file-py: #34d399;
+  --icon-file-go: #22d3ee;
+  --icon-file-json: #a78bfa;
+  --icon-file-style: #f472b6;
+  --icon-file-md: #60a5fa;
+}
+
+/* Optional Monochrome Icon override via Appearance Studio */
+html[data-icon-style="monochrome"] {
+  --icon-workspace: var(--text-muted);
+  --icon-agents: var(--text-muted);
+  --icon-tree: var(--text-muted);
+  --icon-gateway: var(--text-muted);
+  --icon-folder: var(--text-muted);
+  --icon-folder-open: var(--text-secondary);
+  --icon-files: var(--text-muted);
+  --icon-canvas: var(--text-muted);
+  --icon-palette: var(--text-muted);
+  --icon-terminal: var(--text-muted);
+  --icon-db: var(--text-muted);
+  --icon-search: var(--text-muted);
+  --icon-add: var(--text-secondary);
+  --icon-command: var(--text-muted);
+  --icon-changes: var(--text-muted);
+  --icon-code: var(--text-muted);
+  --icon-research: var(--text-muted);
+  --icon-writing: var(--text-muted);
+  --icon-chat: var(--text-muted);
+  --icon-eye: var(--text-muted);
+  --icon-edit: var(--text-muted);
+  --icon-file-ts: var(--text-muted);
+  --icon-file-js: var(--text-muted);
+  --icon-file-rs: var(--text-muted);
+  --icon-file-py: var(--text-muted);
+  --icon-file-go: var(--text-muted);
+  --icon-file-json: var(--text-muted);
+  --icon-file-style: var(--text-muted);
+  --icon-file-md: var(--text-muted);
+}
+
+/* Theme-adaptive Terminal & ANSI palette (Light mode defaults: WCAG AA on light --bg-code) */
+:root {
+  --terminal-prompt-arrow: #059669;
+  --terminal-prompt-path: #0284c7;
+  --terminal-stderr: #dc2626;
+  --ansi-black: #27272a;
+  --ansi-red: #dc2626;
+  --ansi-green: #15803d;
+  --ansi-yellow: #b45309;
+  --ansi-blue: #1d4ed8;
+  --ansi-magenta: #7e22ce;
+  --ansi-cyan: #0e7490;
+  --ansi-white: #52525b;
+  --ansi-bright-black: #71717a;
+  --ansi-bright-red: #ef4444;
+  --ansi-bright-green: #16a34a;
+  --ansi-bright-yellow: #d97706;
+  --ansi-bright-blue: #2563eb;
+  --ansi-bright-magenta: #9333ea;
+  --ansi-bright-cyan: #0891b2;
+  --ansi-bright-white: #18181b;
+}
+
+/* Dark mode Terminal & ANSI palette (luminous contrast on deep dark --bg-code) */
+.dark {
+  --terminal-prompt-arrow: #34d399;
+  --terminal-prompt-path: #38bdf8;
+  --terminal-stderr: #fca5a5;
+  --ansi-black: #52525b;
+  --ansi-red: #ef4444;
+  --ansi-green: #22c55e;
+  --ansi-yellow: #eab308;
+  --ansi-blue: #3b82f6;
+  --ansi-magenta: #c084fc;
+  --ansi-cyan: #06b6d4;
+  --ansi-white: #d4d4d8;
+  --ansi-bright-black: #71717a;
+  --ansi-bright-red: #f87171;
+  --ansi-bright-green: #4ade80;
+  --ansi-bright-yellow: #fde047;
+  --ansi-bright-blue: #60a5fa;
+  --ansi-bright-magenta: #e879f9;
+  --ansi-bright-cyan: #22d3ee;
+  --ansi-bright-white: #fafafa;
+}
+
+/* Colorful theme harmony for Integrated Terminal header & Custom Context Menus */
+html[data-theme-colorful="true"] .terminal-drawer-header {
+  background-image: linear-gradient(
+    90deg,
+    var(--accent-soft) 0%,
+    transparent 42%,
+    var(--accent-secondary-soft) 100%
+  );
+}
+
+.custom-context-menu {
+  box-shadow:
+    0 12px 32px -8px rgba(0, 0, 0, 0.22),
+    0 2px 8px -2px rgba(0, 0, 0, 0.12);
+}
+
+.dark .custom-context-menu {
+  box-shadow:
+    0 18px 42px -10px rgba(0, 0, 0, 0.62),
+    0 4px 12px -2px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+html[data-theme-colorful="true"] .custom-context-menu {
+  box-shadow:
+    0 16px 38px -10px var(--accent-glow),
+    0 6px 18px -4px rgba(0, 0, 0, 0.22);
+}

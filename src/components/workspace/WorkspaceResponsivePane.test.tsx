@@ -10,12 +10,12 @@ import {
   PANE_MEDIUM_MAX_WIDTH,
 } from '../../hooks/ui/useContainerWidth';
 import { WorkspaceView } from './WorkspaceView';
-import { ChatSessionPane } from './ChatSessionPane';
+import { ChatSessionPane } from './chat/ChatSessionPane';
 import { PaneTabBar } from './PaneTabBar';
 import { createSession } from '../../lib/workspace/workspaceStore';
 import { loadAppearance } from '../../lib/theme/themeEngine';
 import { WorkspaceSession } from '../../types/gateway';
-import { WorkspaceLeafPane } from '../../lib/workspace/workspaceLayout';
+import { WorkspaceLeafPane } from '../../lib/workspace/layout/workspaceLayout';
 import { renderWithGateway } from '../../test/render';
 import { ChatStreamController } from '../../hooks/workspace/useChatStream';
 

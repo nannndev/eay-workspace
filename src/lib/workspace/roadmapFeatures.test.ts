@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseAnsi, stripAnsi } from './ansiParser';
+import { parseAnsi, stripAnsi } from './text/ansiParser';
 import {
   collectLinkedSkills,
   parseAgentPack,
@@ -12,7 +12,7 @@ import {
   buildBattlePromptUrl,
   normalizeBattleBaseUrl,
 } from './battleLink';
-import { extractCommandRuns } from '../../components/workspace/CommandOutputDrawer';
+import { extractCommandRuns } from '../../components/workspace/terminal/CommandOutputDrawer';
 import { GatewayAgent, GatewayEvent, GatewaySkill } from '../../types/gateway';
 
 describe('ANSI parser & inline terminal extractor', () => {

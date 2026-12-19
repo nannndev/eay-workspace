@@ -24,7 +24,7 @@ import { CustomSelect } from '../ui/CustomSelect';
 import {
   buildModelOptions,
   ComposerModelPicker,
-} from '../workspace/ComposerModelPicker';
+} from '../workspace/composer/ComposerModelPicker';
 import {
   EXECUTION_MODE_OPTIONS,
   getExecutionModeMeta,

@@ -2,6 +2,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { useChatStream } from './useChatStream';
+import { createSession } from '../../lib/workspace/workspaceStore';
 import type { GatewayConfig, WorkspaceSession } from '../../types/gateway';
 
 const createProjectCheckpointMock = vi.fn();
@@ -16,24 +17,20 @@ vi.mock('../../lib/gateway', () => ({
 
 const config: GatewayConfig = {
   baseUrl: 'http://127.0.0.1:20129',
-  apiKey: '',
+  adminToken: '',
+  virtualKey: '',
 };
 
 function makeSession(overrides: Partial<WorkspaceSession> = {}): WorkspaceSession {
-  return {
+  return createSession('vibe', 'prj_1', {
     id: 'sess_1',
     title: 'New Session',
-    mode: 'vibe',
     model: 'auto',
-    protocol: 'openai',
-    projectId: 'prj_1',
-    messages: [],
-    artifacts: [],
-    activeArtifactId: null,
+    protocol: 'chat_completions',
     createdAt: 1,
     updatedAt: 1,
     ...overrides,
-  };
+  });
 }
 
 describe('useChatStream', () => {

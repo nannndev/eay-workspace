@@ -5,7 +5,7 @@ import {
   computeCriticalPath,
   computeDagLayout,
   computeReadinessSummary,
-} from './dagLayout';
+} from '../../lib/tasks/dagLayout';
 import {
   buildTaskMarkdown,
   computeTaskMetrics,

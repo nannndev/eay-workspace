@@ -29,15 +29,15 @@ import {
   WorkspaceSplitNode,
   clampSplitRatio,
   resolveDropPlacement,
-} from '../../lib/workspace/workspaceLayout';
+} from '../../lib/workspace/layout/workspaceLayout';
 import {
   PaneDropZonePlacement,
   WorkspaceDndActiveData,
   WorkspaceDndOverData,
   makePaneZoneDndId,
-} from '../../lib/workspace/workspaceDnd';
+} from '../../lib/workspace/layout/workspaceDnd';
 import { PaneTabBar } from './PaneTabBar';
-import { ChatSessionPane } from './ChatSessionPane';
+import { ChatSessionPane } from './chat/ChatSessionPane';
 import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
 import { useContainerWidth } from '../../hooks/ui/useContainerWidth';
 

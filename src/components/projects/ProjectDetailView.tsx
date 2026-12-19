@@ -50,7 +50,7 @@ import { ProjectTeamsAccessTab } from './ProjectTeamsAccessTab';
 import { ProjectUsageTab } from './ProjectUsageTab';
 import { ProjectSettingsTab } from './ProjectSettingsTab';
 import { ProjectGitHubTab } from './ProjectGitHubTab';
-import { ProjectCortexView } from './ProjectCortexView';
+import { ProjectCortexView } from './cortex/ProjectCortexView';
 import { ProjectTasksView } from '../tasks/ProjectTasksView';
 import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
 import { ProjectIcon } from './ProjectIcon';

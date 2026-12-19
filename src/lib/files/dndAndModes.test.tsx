@@ -8,7 +8,7 @@ import {
 } from './dndTypes';
 import { ProjectFilesTree } from '../../components/files/ProjectFilesTree';
 import { WorkspaceTabBar } from '../../components/workspace/WorkspaceTabBar';
-import { ComposerToolsPopover } from '../../components/workspace/ComposerToolsPopover';
+import { ComposerToolsPopover } from '../../components/workspace/composer/ComposerToolsPopover';
 import { getNextExecutionMode } from '../workspace/executionModes';
 import type { ProjectWorkspaceFilesController } from '../../hooks/files/useProjectWorkspaceFiles';
 import type { OpenEditorFile } from './fileIcons';

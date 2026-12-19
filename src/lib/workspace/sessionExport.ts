@@ -3,7 +3,7 @@ import {
   WorkspaceMessage,
   WorkspaceSession,
 } from '../../types/gateway';
-import { sanitizeAssistantOutput } from './sanitizeAssistantOutput';
+import { sanitizeAssistantOutput } from './text/sanitizeAssistantOutput';
 import { createSession } from './workspaceStore';
 
 export interface ForkSessionOptions {

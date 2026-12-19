@@ -1,5 +1,5 @@
 // Privacy mode: blur emails and project/session names for screen sharing. Driven by
-// `html[data-privacy-emails|names="on"]` (set in themeEngine) plus the CSS in index.css.
+// `html[data-privacy-emails|names="on"]` (set in themeEngine) plus the CSS in styles/privacy.css.
 
 const EMAIL_RE = /[^\s@<>()]+@[^\s@<>()]+\.[a-z]{2,}/i;
 

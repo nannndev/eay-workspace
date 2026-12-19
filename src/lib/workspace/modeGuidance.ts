@@ -1,5 +1,5 @@
 import { WorkspaceMode } from '../../types/gateway';
-import { InteractiveQuestionItem } from '../../components/ui/InteractiveQuestionCard';
+import type { InteractiveQuestionItem } from '../../components/ui/InteractiveQuestionCard';
 
 export type ResearchIntentKind =
   | 'comparison'
