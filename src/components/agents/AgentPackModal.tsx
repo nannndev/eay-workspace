@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
@@ -15,15 +15,9 @@ import {
   X,
 } from 'lucide-react';
 import { GatewayAgent, GatewayConfig, GatewaySkill } from '../../types/gateway';
-import {
-  ParsedAgentPackResult,
-  collectLinkedSkills,
-  parseAgentPack,
-  serializeAgentPackJson,
-  serializeAgentPackMarkdown,
-} from '../../lib/agents/agentBundle';
-import { toggleSkill, upsertAgent, upsertSkill } from '../../lib/gateway';
 import { CustomSelect } from '../ui/CustomSelect';
+import { ExportScope, useAgentPackModalState } from '../../hooks/agents/useAgentPackModalState';
+import { AgentPackModalImportSelection } from './AgentPackModalImportSelection';
 
 interface AgentPackModalProps {
   isOpen: boolean;
@@ -37,8 +31,6 @@ interface AgentPackModalProps {
   onImported: (summary: string) => Promise<void> | void;
 }
 
-type ExportScope = 'all' | 'single-agent' | 'skills-only';
-type ExportFormat = 'json' | 'markdown';
 
 export const AgentPackModal: React.FC<AgentPackModalProps> = ({
   isOpen,
@@ -51,201 +43,49 @@ export const AgentPackModal: React.FC<AgentPackModalProps> = ({
   onClose,
   onImported,
 }) => {
-  const [mode, setMode] = useState<'export' | 'import'>(initialMode);
-  const [exportScope, setExportScope] = useState<ExportScope>(
-    initialAgentName ? 'single-agent' : 'all'
-  );
-  const [selectedAgentName, setSelectedAgentName] = useState<string>(
-    initialAgentName || agents[0]?.name || ''
-  );
-  const [exportFormat, setExportFormat] = useState<ExportFormat>('json');
-  const [packTitle, setPackTitle] = useState('');
-  const [copied, setCopied] = useState(false);
-
-  // Import state
-  const [importText, setImportText] = useState('');
-  const [selectedImportAgents, setSelectedImportAgents] = useState<Set<string>>(new Set());
-  const [selectedImportSkills, setSelectedImportSkills] = useState<Set<string>>(new Set());
-  const [importing, setImporting] = useState(false);
-  const [importNotice, setImportNotice] = useState('');
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  // Sync modal defaults when opened
-  useEffect(() => {
-    if (!isOpen) return;
-    setMode(initialMode);
-    if (initialAgentName) {
-      setExportScope('single-agent');
-      setSelectedAgentName(initialAgentName);
-      setPackTitle(`agent-${initialAgentName}-pack`);
-    } else {
-      setExportScope(agents.length > 0 ? 'all' : 'skills-only');
-      setSelectedAgentName(agents[0]?.name || '');
-      setPackTitle('eay-workspace-pack');
-    }
-    setImportNotice('');
-  }, [isOpen, initialMode, initialAgentName, agents]);
-
-  const existingAgentNames = useMemo(
-    () => new Set(agents.map((a) => a.name.toLowerCase())),
-    [agents]
-  );
-  const existingSkillNames = useMemo(
-    () => new Set(skills.map((s) => s.name.toLowerCase())),
-    [skills]
-  );
-
-  // Compute export bundle contents
-  const exportSelection = useMemo(() => {
-    if (exportScope === 'skills-only') {
-      return { targetAgents: [] as GatewayAgent[], targetSkills: skills };
-    }
-    if (exportScope === 'single-agent') {
-      const target = agents.find((a) => a.name === selectedAgentName);
-      if (!target) return { targetAgents: [] as GatewayAgent[], targetSkills: [] as GatewaySkill[] };
-      return {
-        targetAgents: [target],
-        targetSkills: collectLinkedSkills([target], skills),
-      };
-    }
-    return { targetAgents: agents, targetSkills: skills };
-  }, [exportScope, selectedAgentName, agents, skills]);
-
-  const exportOutput = useMemo(() => {
-    const label = packTitle.trim() || 'Eay Agent & Skill Pack';
-    if (exportFormat === 'markdown') {
-      return serializeAgentPackMarkdown(
-        exportSelection.targetAgents,
-        exportSelection.targetSkills,
-        label
-      );
-    }
-    return serializeAgentPackJson(
-      exportSelection.targetAgents,
-      exportSelection.targetSkills,
-      label
-    );
-  }, [exportFormat, exportSelection, packTitle]);
-
-  // Parse import text live
-  const parsedImport = useMemo<{
-    result: ParsedAgentPackResult | null;
-    error: string | null;
-  }>(() => {
-    if (!importText.trim()) return { result: null, error: null };
-    try {
-      return { result: parseAgentPack(importText), error: null };
-    } catch (err) {
-      return {
-        result: null,
-        error: err instanceof Error ? err.message : 'Failed to parse pack.',
-      };
-    }
-  }, [importText]);
-
-  // Auto-select all parsed items when input changes
-  useEffect(() => {
-    if (!parsedImport.result) {
-      setSelectedImportAgents(new Set());
-      setSelectedImportSkills(new Set());
-      return;
-    }
-    setSelectedImportAgents(new Set(parsedImport.result.agents.map((a) => a.name)));
-    setSelectedImportSkills(new Set(parsedImport.result.skills.map((s) => s.name)));
-  }, [parsedImport.result]);
-
-  const handleCopyExport = () => {
-    navigator.clipboard.writeText(exportOutput).catch(() => {});
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1600);
-  };
-
-  const handleDownloadExport = () => {
-    const slug = (packTitle.trim() || 'eay-pack')
-      .toLowerCase()
-      .replace(/[^a-z0-9-_]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'eay-pack';
-    const ext = exportFormat === 'markdown' ? '.eay-pack.md' : '.eay-pack.json';
-    const mime = exportFormat === 'markdown' ? 'text/markdown;charset=utf-8' : 'application/json;charset=utf-8';
-    const blob = new Blob([exportOutput], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${slug}${ext}`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  };
-
-  const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const text = await file.text();
-    setImportText(text);
-    setImportNotice('');
-    e.target.value = '';
-  };
-
-  const handleRunImport = async () => {
-    if (!parsedImport.result || !isConnected) return;
-    const skillsToImport = parsedImport.result.skills.filter((s) =>
-      selectedImportSkills.has(s.name)
-    );
-    const agentsToImport = parsedImport.result.agents.filter((a) =>
-      selectedImportAgents.has(a.name)
-    );
-    if (skillsToImport.length === 0 && agentsToImport.length === 0) return;
-
-    setImporting(true);
-    setImportNotice('');
-    let importedSkills = 0;
-    let importedAgents = 0;
-    const failures: string[] = [];
-
-    try {
-      // Import skills first so agents referencing them resolve immediately
-      for (const sk of skillsToImport) {
-        try {
-          await upsertSkill(config, {
-            name: sk.name,
-            description: sk.description,
-            prompt: sk.prompt,
-          });
-          if (sk.enabled === false) {
-            await toggleSkill(config, sk.name, false).catch(() => {});
-          }
-          importedSkills += 1;
-        } catch (err) {
-          failures.push(`skill/${sk.name}: ${err instanceof Error ? err.message : 'failed'}`);
-        }
-      }
-
-      for (const ag of agentsToImport) {
-        try {
-          await upsertAgent(config, ag);
-          importedAgents += 1;
-        } catch (err) {
-          failures.push(`agent/${ag.name}: ${err instanceof Error ? err.message : 'failed'}`);
-        }
-      }
-
-      const summary = `Imported ${importedAgents} agent${importedAgents === 1 ? '' : 's'} & ${importedSkills} skill${importedSkills === 1 ? '' : 's'}${
-        failures.length > 0 ? ` (${failures.length} failed)` : ''
-      }.`;
-      await onImported(summary);
-      if (failures.length === 0) {
-        setImportText('');
-        onClose();
-      } else {
-        setImportNotice(`${summary} Errors: ${failures.join('; ')}`);
-      }
-    } finally {
-      setImporting(false);
-    }
-  };
-
-  const selectedCount = selectedImportAgents.size + selectedImportSkills.size;
+  const {
+    mode,
+    setMode,
+    exportScope,
+    setExportScope,
+    selectedAgentName,
+    setSelectedAgentName,
+    exportFormat,
+    setExportFormat,
+    packTitle,
+    setPackTitle,
+    copied,
+    importText,
+    setImportText,
+    selectedImportAgents,
+    setSelectedImportAgents,
+    selectedImportSkills,
+    setSelectedImportSkills,
+    importing,
+    importNotice,
+    setImportNotice,
+    fileInputRef,
+    existingAgentNames,
+    existingSkillNames,
+    exportSelection,
+    exportOutput,
+    parsedImport,
+    handleCopyExport,
+    handleDownloadExport,
+    handleUploadFile,
+    handleRunImport,
+    selectedCount,
+  } = useAgentPackModalState({
+    isOpen,
+    initialMode,
+    initialAgentName,
+    config,
+    isConnected,
+    agents,
+    skills,
+    onClose,
+    onImported,
+  });
 
   return (
     <AnimatePresence>
@@ -502,143 +342,15 @@ export const AgentPackModal: React.FC<AgentPackModalProps> = ({
                   )}
 
                   {parsedImport.result && (
-                    <div className="space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="font-mono text-[var(--text-secondary)]">
-                          Detected:{' '}
-                          <span className="text-[var(--accent)] font-semibold">
-                            {parsedImport.result.detectedFormat}
-                          </span>
-                        </span>
-                        <span className="text-[11px] font-mono text-[var(--text-muted)]">
-                          {parsedImport.result.agents.length} agent
-                          {parsedImport.result.agents.length === 1 ? '' : 's'} ·{' '}
-                          {parsedImport.result.skills.length} skill
-                          {parsedImport.result.skills.length === 1 ? '' : 's'} ready
-                        </span>
-                      </div>
-
-                      {parsedImport.result.warnings.length > 0 && (
-                        <div className="px-3 py-2 rounded-[var(--radius-sm)] bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-300 space-y-0.5">
-                          {parsedImport.result.warnings.map((w, i) => (
-                            <div key={i}>• {w}</div>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* Selectable Agents */}
-                      {parsedImport.result.agents.length > 0 && (
-                        <div className="space-y-1.5">
-                          <div className="text-[11px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
-                            Agents ({selectedImportAgents.size}/{parsedImport.result.agents.length})
-                          </div>
-                          <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
-                            {parsedImport.result.agents.map((ag) => {
-                              const checked = selectedImportAgents.has(ag.name);
-                              const isUpdate = existingAgentNames.has(ag.name.toLowerCase());
-                              return (
-                                <label
-                                  key={ag.name}
-                                  className="flex items-start justify-between gap-2 px-3 py-2 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] cursor-pointer hover:border-[var(--border-strong)]"
-                                >
-                                  <div className="flex items-start gap-2.5 min-w-0">
-                                    <input
-                                      type="checkbox"
-                                      checked={checked}
-                                      onChange={() =>
-                                        setSelectedImportAgents((prev) => {
-                                          const next = new Set(prev);
-                                          if (next.has(ag.name)) next.delete(ag.name);
-                                          else next.add(ag.name);
-                                          return next;
-                                        })
-                                      }
-                                      className="mt-0.5 accent-[var(--accent)]"
-                                    />
-                                    <div className="min-w-0">
-                                      <div className="text-xs font-mono font-semibold text-[var(--text-primary)] break-all" title={ag.model}>
-                                        agent/{ag.name}{' '}
-                                        <span className="font-normal text-[var(--text-muted)]">
-                                          · {ag.model}
-                                        </span>
-                                      </div>
-                                      {ag.description && (
-                                        <div className="text-[11px] text-[var(--text-muted)] truncate">
-                                          {ag.description}
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
-                                  <span
-                                    className={`px-1.5 py-0.5 rounded text-[10px] font-mono shrink-0 ${
-                                      isUpdate
-                                        ? 'bg-amber-500/15 text-amber-300'
-                                        : 'bg-emerald-500/15 text-emerald-400'
-                                    }`}
-                                  >
-                                    {isUpdate ? 'UPDATE' : 'NEW'}
-                                  </span>
-                                </label>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Selectable Skills */}
-                      {parsedImport.result.skills.length > 0 && (
-                        <div className="space-y-1.5">
-                          <div className="text-[11px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
-                            Skills ({selectedImportSkills.size}/{parsedImport.result.skills.length})
-                          </div>
-                          <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
-                            {parsedImport.result.skills.map((sk) => {
-                              const checked = selectedImportSkills.has(sk.name);
-                              const isUpdate = existingSkillNames.has(sk.name.toLowerCase());
-                              return (
-                                <label
-                                  key={sk.name}
-                                  className="flex items-start justify-between gap-2 px-3 py-2 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] cursor-pointer hover:border-[var(--border-strong)]"
-                                >
-                                  <div className="flex items-start gap-2.5 min-w-0">
-                                    <input
-                                      type="checkbox"
-                                      checked={checked}
-                                      onChange={() =>
-                                        setSelectedImportSkills((prev) => {
-                                          const next = new Set(prev);
-                                          if (next.has(sk.name)) next.delete(sk.name);
-                                          else next.add(sk.name);
-                                          return next;
-                                        })
-                                      }
-                                      className="mt-0.5 accent-[var(--accent)]"
-                                    />
-                                    <div className="min-w-0">
-                                      <div className="text-xs font-mono font-semibold text-[var(--text-primary)] truncate">
-                                        +{sk.name}
-                                      </div>
-                                      <div className="text-[11px] text-[var(--text-muted)] truncate">
-                                        {sk.description || sk.prompt.slice(0, 90)}
-                                      </div>
-                                    </div>
-                                  </div>
-                                  <span
-                                    className={`px-1.5 py-0.5 rounded text-[10px] font-mono shrink-0 ${
-                                      isUpdate
-                                        ? 'bg-amber-500/15 text-amber-300'
-                                        : 'bg-emerald-500/15 text-emerald-400'
-                                    }`}
-                                  >
-                                    {isUpdate ? 'UPDATE' : 'NEW'}
-                                  </span>
-                                </label>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-                    </div>
+                    <AgentPackModalImportSelection
+                      parsedImport={parsedImport}
+                      selectedImportAgents={selectedImportAgents}
+                      setSelectedImportAgents={setSelectedImportAgents}
+                      selectedImportSkills={selectedImportSkills}
+                      setSelectedImportSkills={setSelectedImportSkills}
+                      existingAgentNames={existingAgentNames}
+                      existingSkillNames={existingSkillNames}
+                    />
                   )}
                 </>
               )}
