@@ -1,15 +1,21 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Home, MessageCircle } from 'lucide-react';
 import type { GatewayEvent, GatewayHealth } from '../../types/gateway';
 import {
-  detectStreamEventReaction,
-  type EyaReaction,
-} from '../../lib/workspace/eyaReactions';
+  EYA_SIZE,
+  TUCK_IN_DURATION_MS,
+  getDockAnchorPoint,
+  pickCozyWaypoint,
+} from '../../lib/assistant/eyaRoamerGeometry';
 import type { EyaSessionNotice } from '../../hooks/workspace/useEyaSessionNotice';
+import { useEyaRoamerPresence } from '../../hooks/assistant/useEyaRoamerPresence';
+import { useEyaRoamerMovement } from '../../hooks/assistant/useEyaRoamerMovement';
 import { COPILOT_NAME, EyaCharacter } from './EyaCharacter';
-import { type AssistantLiveState, resolveEyaSidebarState } from './Eya';
+import type { AssistantLiveState } from './Eya';
 import { EyaSessionBubble } from './EyaSessionBubble';
+
+export { getDockAnchorPoint, pickCozyWaypoint };
 
 export type EyaRoamPhase = 'docked' | 'roaming' | 'returning';
 
@@ -52,116 +58,8 @@ export interface EyaRoamerProps {
   onArrivedAtDock: () => void;
 }
 
-interface Point {
-  x: number;
-  y: number;
-}
 
-interface Footprint {
-  id: number;
-  x: number;
-  y: number;
-}
-
-const EYA_SIZE = 56;
-const SAFE_MARGIN = 22;
-const BOTTOM_SAFE = 42;
-const TOP_SAFE = 68;
-const WALK_SPEED_PX_PER_SEC = 76;
-const RETURN_MIN_SPEED = 240;
-const RETURN_MAX_DURATION_SEC = 1.25;
-const TUCK_IN_DURATION_MS = 280;
-const HOVER_LEAVE_GRACE_MS = 160;
 const DEFAULT_IDLE_SLEEP_MS = 90_000;
-
-const STROLL_QUIPS = [
-  'Just stretching my little paws~',
-  'Exploring the cozy corners of your workspace!',
-  'Double-click me anytime to chat!',
-  'You can drag me anywhere you like~',
-];
-
-/**
- * Finds the exact screen coordinates of Eya's home slot in the workspace sidebar
- * so she can hop smoothly out of her dock and walk accurately right back into it.
- */
-export function getDockAnchorPoint(): Point {
-  if (typeof document === 'undefined' || typeof window === 'undefined') {
-    return { x: 24, y: 520 };
-  }
-  const el = document.querySelector<HTMLElement>('[data-eya-dock-anchor="true"]');
-  if (el) {
-    const rect = el.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0) {
-      return {
-        x: rect.left + rect.width / 2 - EYA_SIZE / 2,
-        y: rect.top + rect.height / 2 - EYA_SIZE / 2,
-      };
-    }
-  }
-  return { x: 28, y: Math.max(TOP_SAFE, window.innerHeight - EYA_SIZE - 64) };
-}
-
-/**
- * Picks a cozy non-intrusive waypoint along the workspace perimeter (bottom floor,
- * left/right margins, or cozy corners) at least a noticeable distance from `current`
- * so every stroll feels visibly alive without blocking center editor content.
- */
-export function pickCozyWaypoint(
-  viewportW: number,
-  viewportH: number,
-  assistantOpen: boolean,
-  rng: () => number = Math.random,
-  current?: Point
-): Point {
-  const rightInset = assistantOpen ? 445 : SAFE_MARGIN;
-  const minX = SAFE_MARGIN;
-  const maxX = Math.max(minX + 40, viewportW - EYA_SIZE - rightInset);
-  const minY = TOP_SAFE;
-  const maxY = Math.max(minY + 40, viewportH - EYA_SIZE - BOTTOM_SAFE);
-
-  let best: Point = { x: minX + 120, y: maxY - 12 };
-
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const roll = rng();
-    let candidate: Point;
-    // 64% chance: stroll along the cozy bottom desk floor
-    if (roll < 0.64) {
-      candidate = {
-        x: Math.round(minX + rng() * (maxX - minX)),
-        y: Math.round(maxY - rng() * Math.min(36, maxY - minY)),
-      };
-    } else if (roll < 0.84) {
-      // 20% chance: visit the right edge
-      candidate = {
-        x: Math.round(maxX - rng() * 20),
-        y: Math.round(minY + 0.32 * (maxY - minY) + rng() * 0.68 * (maxY - minY)),
-      };
-    } else {
-      // 16% chance: visit the left edge near sidebar
-      candidate = {
-        x: Math.round(minX + rng() * 28),
-        y: Math.round(minY + 0.32 * (maxY - minY) + rng() * 0.68 * (maxY - minY)),
-      };
-    }
-
-    best = candidate;
-    if (!current || Math.hypot(candidate.x - current.x, candidate.y - current.y) >= 150) {
-      return candidate;
-    }
-  }
-
-  return best;
-}
-
-function clampPoint(p: Point, viewportW: number, viewportH: number): Point {
-  const maxX = Math.max(SAFE_MARGIN, viewportW - EYA_SIZE - SAFE_MARGIN);
-  const maxY = Math.max(TOP_SAFE, viewportH - EYA_SIZE - BOTTOM_SAFE);
-  return {
-    x: Math.min(maxX, Math.max(SAFE_MARGIN, p.x)),
-    y: Math.min(maxY, Math.max(TOP_SAFE, p.y)),
-  };
-}
 
 /**
  * Free-roaming cozy 3D companion overlay for **Eya** — hops smoothly out of her
@@ -190,530 +88,93 @@ export const EyaRoamer: React.FC<EyaRoamerProps> = ({
   onRequestReturnToDock,
   onArrivedAtDock,
 }) => {
-  const isMounted = phase !== 'docked';
-
-  const [pos, setPos] = useState<Point>(() => getDockAnchorPoint());
-  const [walking, setWalking] = useState(false);
-  const [tuckingIn, setTuckingIn] = useState(false);
-  const [hoppingOut, setHoppingOut] = useState(false);
-  const [facing, setFacing] = useState<'right' | 'left'>('right');
-  const [dragging, setDragging] = useState(false);
-  const [hovered, setHovered] = useState(false);
-  const [isSleeping, setIsSleeping] = useState(false);
-  const [wakePulse, setWakePulse] = useState(0);
-  const [bubble, setBubble] = useState<string | null>(null);
-  const [footprints, setFootprints] = useState<Footprint[]>([]);
-  const [streamReaction, setStreamReaction] = useState<{
-    kind: EyaReaction;
-    nonce: number;
-  } | null>(null);
-
-  const posRef = useRef<Point>(pos);
-  posRef.current = pos;
-  const targetRef = useRef<Point | null>(null);
-  const draggingRef = useRef(false);
-  const hoveredRef = useRef(false);
-  const dragOffsetRef = useRef<Point>({ x: 0, y: 0 });
-  const dragStartRef = useRef<Point>({ x: 0, y: 0 });
-  const didDragRef = useRef(false);
-  const footprintIdRef = useRef(0);
-  const lastStepDistRef = useRef(0);
-  const lastEventKeyRef = useRef('');
-  const prevPhaseRef = useRef<EyaRoamPhase>('docked');
-  const bubbleTimerRef = useRef<number | null>(null);
-  const reactionTimerRef = useRef<number | null>(null);
-  const tuckTimerRef = useRef<number | null>(null);
-  const hopTimerRef = useRef<number | null>(null);
-  const hoverLeaveTimerRef = useRef<number | null>(null);
-  const onArrivedRef = useRef(onArrivedAtDock);
-  onArrivedRef.current = onArrivedAtDock;
-
-  hoveredRef.current = hovered;
-  draggingRef.current = dragging;
-
-  const handleHoverEnter = useCallback(() => {
-    if (phase !== 'roaming') return;
-    if (hoverLeaveTimerRef.current !== null) {
-      window.clearTimeout(hoverLeaveTimerRef.current);
-      hoverLeaveTimerRef.current = null;
-    }
-    hoveredRef.current = true;
-    setHovered(true);
-    setIsSleeping(false);
-    setWakePulse((n) => n + 1);
-  }, [phase]);
-
-  const handleHoverLeave = useCallback(() => {
-    if (hoverLeaveTimerRef.current !== null) {
-      window.clearTimeout(hoverLeaveTimerRef.current);
-    }
-    hoverLeaveTimerRef.current = window.setTimeout(() => {
-      hoverLeaveTimerRef.current = null;
-      hoveredRef.current = false;
-      setHovered(false);
-    }, HOVER_LEAVE_GRACE_MS);
-  }, []);
-
-  const showBubble = useCallback((text: string, durationMs = 2400) => {
-    setBubble(text);
-    if (bubbleTimerRef.current !== null) window.clearTimeout(bubbleTimerRef.current);
-    bubbleTimerRef.current = window.setTimeout(() => {
-      setBubble(null);
-    }, durationMs);
-  }, []);
-
-  // Spawn directly at her sidebar dock when transitioning from docked -> roaming,
-  // do a cute hop-out animation, and pick an immediate first stroll waypoint!
-  useEffect(() => {
-    const prev = prevPhaseRef.current;
-    prevPhaseRef.current = phase;
-
-    if (prev === 'docked' && phase === 'roaming') {
-      const anchor = getDockAnchorPoint();
-      posRef.current = anchor;
-      setPos(anchor);
-      setTuckingIn(false);
-      setIsSleeping(false);
-      setHoppingOut(true);
-
-      if (hopTimerRef.current !== null) window.clearTimeout(hopTimerRef.current);
-      hopTimerRef.current = window.setTimeout(() => setHoppingOut(false), 320);
-
-      if (typeof window !== 'undefined') {
-        const firstTarget = pickCozyWaypoint(
-          window.innerWidth,
-          window.innerHeight,
-          assistantOpen,
-          Math.random,
-          anchor
-        );
-        targetRef.current = firstTarget;
-        setFacing(firstTarget.x >= anchor.x ? 'right' : 'left');
-        setWalking(!reducedMotion);
-      }
-
-      showBubble(
-        projectName ? `Out for a stroll around ${projectName}~` : 'Yay! Out for a cozy stroll~',
-        2400
-      );
-    }
-
-    if (phase === 'returning') {
-      if (hoverLeaveTimerRef.current !== null) {
-        window.clearTimeout(hoverLeaveTimerRef.current);
-        hoverLeaveTimerRef.current = null;
-      }
-      hoveredRef.current = false;
-      setIsSleeping(false);
-      setDragging(false);
-      setHovered(false);
-      showBubble('Heading back home~', 1800);
-    }
-
-    if (phase === 'docked') {
-      if (hoverLeaveTimerRef.current !== null) {
-        window.clearTimeout(hoverLeaveTimerRef.current);
-        hoverLeaveTimerRef.current = null;
-      }
-      hoveredRef.current = false;
-      setHovered(false);
-      setWalking(false);
-      setTuckingIn(false);
-      setHoppingOut(false);
-      targetRef.current = null;
-      setFootprints([]);
-      setBubble(null);
-    }
-  }, [phase, assistantOpen, projectName, reducedMotion, showBubble]);
-
-  // Cleanup timers
-  useEffect(() => {
-    return () => {
-      if (bubbleTimerRef.current !== null) window.clearTimeout(bubbleTimerRef.current);
-      if (reactionTimerRef.current !== null) window.clearTimeout(reactionTimerRef.current);
-      if (tuckTimerRef.current !== null) window.clearTimeout(tuckTimerRef.current);
-      if (hopTimerRef.current !== null) window.clearTimeout(hopTimerRef.current);
-      if (hoverLeaveTimerRef.current !== null) window.clearTimeout(hoverLeaveTimerRef.current);
-    };
-  }, []);
-
-  // Detect live stream events for immediate wince / nod reactions
-  const latestEvent = liveEvents.length > 0 ? liveEvents[0] : null;
-  const latestEventKey = latestEvent
-    ? `${latestEvent.id || ''}:${latestEvent.phase || ''}:${latestEvent.ts ?? liveEvents.length}`
-    : '';
-
-  useEffect(() => {
-    if (!isMounted || !latestEvent || !latestEventKey || latestEventKey === lastEventKeyRef.current) {
-      return;
-    }
-    lastEventKeyRef.current = latestEventKey;
-    const detected = detectStreamEventReaction(latestEvent);
-    if (!detected) return;
-    setStreamReaction((prev) => ({ kind: detected, nonce: (prev?.nonce ?? 0) + 1 }));
-    if (reactionTimerRef.current !== null) window.clearTimeout(reactionTimerRef.current);
-    reactionTimerRef.current = window.setTimeout(() => setStreamReaction(null), 1500);
-  }, [isMounted, latestEvent, latestEventKey]);
-
-  const activeReaction: EyaReaction | null =
-    assistantState?.reaction ?? streamReaction?.kind ?? null;
-  const activeReactionNonce = assistantState?.reaction
-    ? assistantState.reactionNonce ?? 0
-    : streamReaction?.nonce ?? 0;
-  const activeGesture = assistantState?.gesture ?? null;
-  const activeGestureNonce = assistantState?.gestureNonce ?? 0;
-
-  const hasLiveWork = Boolean(
-    assistantOpen ||
-      assistantState?.streaming ||
-      assistantState?.listening ||
-      assistantState?.justCompleted ||
-      assistantState?.error ||
-      activeReaction ||
-      (assistantState?.pendingApprovalsCount ?? 0) > 0 ||
-      approvalsCount > 0 ||
-      activeRunsCount > 0 ||
-      hasSessionError
-  );
-
-  // Idle -> cozy sleep timer (only while roaming, never while returning home)
-  useEffect(() => {
-    if (phase !== 'roaming' || health.status !== 'ok' || hasLiveWork) {
-      setIsSleeping(false);
-      return;
-    }
-    setIsSleeping(false);
-    if (idleSleepAfterMs <= 0) return;
-    const timer = window.setTimeout(() => {
-      setIsSleeping(true);
-      targetRef.current = null;
-      setWalking(false);
-    }, idleSleepAfterMs);
-    return () => window.clearTimeout(timer);
-  }, [
+  const {
+    isMounted,
+    pos,
+    setPos,
+    walking,
+    setWalking,
+    tuckingIn,
+    setTuckingIn,
+    hoppingOut,
+    facing,
+    setFacing,
+    dragging,
+    setDragging,
+    hovered,
+    isSleeping,
+    setIsSleeping,
+    setWakePulse,
+    bubble,
+    footprints,
+    setFootprints,
+    posRef,
+    targetRef,
+    draggingRef,
+    hoveredRef,
+    dragOffsetRef,
+    dragStartRef,
+    didDragRef,
+    footprintIdRef,
+    lastStepDistRef,
+    tuckTimerRef,
+    onArrivedRef,
+    handleHoverEnter,
+    handleHoverLeave,
+    showBubble,
+    activeReaction,
+    activeReactionNonce,
+    activeGesture,
+    activeGestureNonce,
+    resolved,
+    displayedMood,
+  } = useEyaRoamerPresence({
     phase,
-    health.status,
-    hasLiveWork,
-    latestEventKey,
-    assistantState?.lastActivityAt,
-    wakePulse,
+    assistantOpen,
+    assistantState,
+    health,
+    approvalsCount,
+    activeRunsCount,
+    hasSessionError,
+    liveEvents,
+    projectName,
+    reducedMotion,
     idleSleepAfterMs,
-  ]);
+    sessionNotice,
+    onArrivedAtDock,
+  });
 
-  const resolved = useMemo(
-    () =>
-      resolveEyaSidebarState({
-        health,
-        assistantState,
-        approvalsCount,
-        activeRunsCount,
-        hasSessionError,
-        isSleeping,
-        assistantOpen,
-        activeReaction,
-      }),
-    [
-      health,
-      assistantState,
-      approvalsCount,
-      activeRunsCount,
-      hasSessionError,
-      isSleeping,
-      assistantOpen,
-      activeReaction,
-    ]
-  );
+  const { handlePointerDown } = useEyaRoamerMovement({
+    phase,
+    assistantOpen,
+    isAscii,
+    reducedMotion,
+    setPos,
+    setWalking,
+    setTuckingIn,
+    setFacing,
+    dragging,
+    setDragging,
+    isSleeping,
+    setIsSleeping,
+    setWakePulse,
+    setFootprints,
+    posRef,
+    targetRef,
+    draggingRef,
+    hoveredRef,
+    dragOffsetRef,
+    dragStartRef,
+    didDragRef,
+    footprintIdRef,
+    lastStepDistRef,
+    tuckTimerRef,
+    onArrivedRef,
+    showBubble,
+    activeReaction,
+    resolved,
+  });
 
-  // Keep Eya visibly awake/cozy while actively strolling, hovered, or returning home even if gateway is offline
-  const displayedMood =
-    phase === 'returning'
-      ? 'happy'
-      : sessionNotice?.kind === 'done' && (resolved.mood === 'idle' || resolved.mood === 'offline')
-      ? 'happy'
-      : sessionNotice?.kind === 'error' && (resolved.mood === 'idle' || resolved.mood === 'offline')
-      ? 'error'
-      : sessionNotice?.kind === 'running' && (resolved.mood === 'idle' || resolved.mood === 'offline')
-      ? 'thinking'
-      : (walking || hovered) && resolved.mood === 'offline'
-      ? 'idle'
-      : resolved.mood;
-
-  // Keep Eya inside viewport when window resizes
-  useEffect(() => {
-    if (phase !== 'roaming' || typeof window === 'undefined') return;
-    const onResize = () => {
-      setPos((cur) => clampPoint(cur, window.innerWidth, window.innerHeight));
-    };
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, [phase]);
-
-  // If AssistantPanel opens right on top of Eya, gently walk her left so she stays visible
-  useEffect(() => {
-    if (phase !== 'roaming' || !assistantOpen || typeof window === 'undefined') return;
-    const safeRightEdge = window.innerWidth - 445 - EYA_SIZE;
-    if (posRef.current.x > safeRightEdge && safeRightEdge > SAFE_MARGIN) {
-      targetRef.current = { x: Math.max(SAFE_MARGIN, safeRightEdge - 24), y: posRef.current.y };
-      setFacing('left');
-      setWalking(true);
-    }
-  }, [phase, assistantOpen]);
-
-  // Helper to spawn a fading cozy footprint
-  const dropFootprint = useCallback(
-    (p: Point) => {
-      if (isAscii || reducedMotion) return;
-      const id = ++footprintIdRef.current;
-      const fp: Footprint = {
-        id,
-        x: p.x + EYA_SIZE * 0.5,
-        y: p.y + EYA_SIZE - 4,
-      };
-      setFootprints((prev) => [...prev.slice(-5), fp]);
-      window.setTimeout(() => {
-        setFootprints((prev) => prev.filter((item) => item.id !== id));
-      }, 900);
-    },
-    [isAscii, reducedMotion]
-  );
-
-  // RETURN-TO-DOCK ANIMATION LOOP: walk briskly from Eya's exact last spot straight to the sidebar dock,
-  // then play a smooth tuck-in hop before completing dock handoff!
-  useEffect(() => {
-    if (phase !== 'returning') return;
-
-    if (reducedMotion || typeof window === 'undefined') {
-      const dest = getDockAnchorPoint();
-      posRef.current = dest;
-      setPos(dest);
-      setWalking(false);
-      setTuckingIn(true);
-      tuckTimerRef.current = window.setTimeout(() => {
-        setTuckingIn(false);
-        onArrivedRef.current();
-      }, 40);
-      return () => {
-        if (tuckTimerRef.current !== null) window.clearTimeout(tuckTimerRef.current);
-      };
-    }
-
-    let rafId = 0;
-    let disposed = false;
-    let lastTs = performance.now();
-    const startDist = Math.hypot(
-      getDockAnchorPoint().x - posRef.current.x,
-      getDockAnchorPoint().y - posRef.current.y
-    );
-    // Keep return crisp & lively even across wide ultrawide monitors
-    const returnSpeed = Math.max(RETURN_MIN_SPEED, startDist / RETURN_MAX_DURATION_SEC);
-    setWalking(true);
-    setTuckingIn(false);
-    lastStepDistRef.current = 0;
-
-    const tickReturn = (now: number) => {
-      if (disposed) return;
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
-      lastTs = now;
-
-      const dest = getDockAnchorPoint();
-      const cur = posRef.current;
-      const dx = dest.x - cur.x;
-      const dy = dest.y - cur.y;
-      const dist = Math.hypot(dx, dy);
-
-      if (dist <= 6) {
-        posRef.current = dest;
-        setPos(dest);
-        setWalking(false);
-        setTuckingIn(true);
-        tuckTimerRef.current = window.setTimeout(() => {
-          if (!disposed) {
-            setTuckingIn(false);
-            onArrivedRef.current();
-          }
-        }, TUCK_IN_DURATION_MS);
-        return;
-      }
-
-      const step = Math.min(dist, returnSpeed * dt);
-      const nextPos = {
-        x: cur.x + (dx / dist) * step,
-        y: cur.y + (dy / dist) * step,
-      };
-      posRef.current = nextPos;
-      setPos(nextPos);
-      setFacing(dx >= 0 ? 'right' : 'left');
-
-      lastStepDistRef.current += step;
-      if (lastStepDistRef.current >= 24) {
-        lastStepDistRef.current = 0;
-        dropFootprint(nextPos);
-      }
-
-      rafId = window.requestAnimationFrame(tickReturn);
-    };
-
-    rafId = window.requestAnimationFrame(tickReturn);
-    return () => {
-      disposed = true;
-      window.cancelAnimationFrame(rafId);
-      if (tuckTimerRef.current !== null) window.clearTimeout(tuckTimerRef.current);
-    };
-  }, [phase, reducedMotion, dropFootprint]);
-
-  // AUTONOMOUS ROAMING STROLL LOOP (works even when gateway is offline!)
-  const shouldPauseStroll =
-    phase !== 'roaming' ||
-    reducedMotion ||
-    dragging ||
-    isSleeping ||
-    activeReaction === 'wince';
-
-  useEffect(() => {
-    if (shouldPauseStroll || typeof window === 'undefined') {
-      if (phase === 'roaming') setWalking(false);
-      return;
-    }
-
-    let rafId = 0;
-    let pauseTimer: number | null = null;
-    let lastTs = performance.now();
-    let disposed = false;
-
-    const scheduleNextWaypoint = (delayMs: number) => {
-      if (pauseTimer !== null) window.clearTimeout(pauseTimer);
-      pauseTimer = window.setTimeout(() => {
-        if (disposed || draggingRef.current || hoveredRef.current) {
-          if (!disposed) scheduleNextWaypoint(1400);
-          return;
-        }
-        const next = pickCozyWaypoint(
-          window.innerWidth,
-          window.innerHeight,
-          assistantOpen,
-          Math.random,
-          posRef.current
-        );
-        targetRef.current = next;
-        setFacing(next.x >= posRef.current.x ? 'right' : 'left');
-        setWalking(true);
-      }, delayMs);
-    };
-
-    // Start moving promptly if no waypoint is active yet
-    if (!targetRef.current) {
-      scheduleNextWaypoint(400);
-    } else {
-      setWalking(true);
-    }
-
-    const tick = (now: number) => {
-      if (disposed) return;
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
-      lastTs = now;
-
-      const target = targetRef.current;
-      if (target && !draggingRef.current && !hoveredRef.current) {
-        const cur = posRef.current;
-        const dx = target.x - cur.x;
-        const dy = target.y - cur.y;
-        const dist = Math.hypot(dx, dy);
-
-        if (dist <= 4) {
-          posRef.current = target;
-          setPos(target);
-          targetRef.current = null;
-          setWalking(false);
-          lastStepDistRef.current = 0;
-          if (Math.random() < 0.3) {
-            const q = STROLL_QUIPS[Math.floor(Math.random() * STROLL_QUIPS.length)];
-            showBubble(q, 2400);
-          }
-          scheduleNextWaypoint(1800 + Math.random() * 2400);
-        } else {
-          const speed =
-            resolved.mood === 'thinking'
-              ? WALK_SPEED_PX_PER_SEC * 0.65
-              : WALK_SPEED_PX_PER_SEC;
-          const step = Math.min(dist, speed * dt);
-          const nextPos = {
-            x: cur.x + (dx / dist) * step,
-            y: cur.y + (dy / dist) * step,
-          };
-          posRef.current = nextPos;
-          setPos(nextPos);
-          setFacing(dx >= 0 ? 'right' : 'left');
-          setWalking(true);
-
-          lastStepDistRef.current += step;
-          if (lastStepDistRef.current >= 26) {
-            lastStepDistRef.current = 0;
-            dropFootprint(nextPos);
-          }
-        }
-      }
-
-      rafId = window.requestAnimationFrame(tick);
-    };
-
-    rafId = window.requestAnimationFrame(tick);
-    return () => {
-      disposed = true;
-      window.cancelAnimationFrame(rafId);
-      if (pauseTimer !== null) window.clearTimeout(pauseTimer);
-    };
-  }, [shouldPauseStroll, phase, assistantOpen, resolved.mood, dropFootprint, showBubble]);
-
-  // Pointer drag handlers so user can pick Eya up and move her anywhere
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (phase !== 'roaming') return;
-    if ((e.target as HTMLElement)?.closest('[data-eya-roam-action="true"]')) return;
-    if (e.button !== 0) return;
-
-    setIsSleeping(false);
-    setWakePulse((n) => n + 1);
-    targetRef.current = null;
-    setWalking(false);
-    setDragging(true);
-    didDragRef.current = false;
-    dragStartRef.current = { x: e.clientX, y: e.clientY };
-    dragOffsetRef.current = {
-      x: e.clientX - posRef.current.x,
-      y: e.clientY - posRef.current.y,
-    };
-
-    const onMove = (ev: PointerEvent) => {
-      const moved = Math.hypot(
-        ev.clientX - dragStartRef.current.x,
-        ev.clientY - dragStartRef.current.y
-      );
-      if (moved > 5) didDragRef.current = true;
-      const next = clampPoint(
-        {
-          x: ev.clientX - dragOffsetRef.current.x,
-          y: ev.clientY - dragOffsetRef.current.y,
-        },
-        window.innerWidth,
-        window.innerHeight
-      );
-      if (ev.movementX < -1) setFacing('left');
-      else if (ev.movementX > 1) setFacing('right');
-      posRef.current = next;
-      setPos(next);
-    };
-
-    const onUp = () => {
-      setDragging(false);
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      if (didDragRef.current) {
-        showBubble('Ooh, cozy spot right here!', 2000);
-      }
-    };
-
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-  };
 
   if (!isMounted) return null;
 
