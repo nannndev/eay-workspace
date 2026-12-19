@@ -1,0 +1,204 @@
+/* Terminal interface mode refinements */
+html[data-interface-mode="terminal"] body {
+  letter-spacing: 0.012em;
+}
+
+html[data-interface-mode="terminal"][data-terminal-scanlines="on"] #root::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent 0px,
+    transparent 2px,
+    rgba(0, 0, 0, var(--crt-scanline-alpha, 0.22)) 2px,
+    rgba(0, 0, 0, var(--crt-scanline-alpha, 0.22)) 3px
+  );
+  opacity: var(--crt-scanline-opacity, 0.35);
+}
+
+html[data-interface-mode="terminal"][data-terminal-scanlines="on"][data-crt-vignette="on"] #root::after {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      transparent 0px,
+      transparent 2px,
+      rgba(0, 0, 0, var(--crt-scanline-alpha, 0.22)) 2px,
+      rgba(0, 0, 0, var(--crt-scanline-alpha, 0.22)) 3px
+    ),
+    radial-gradient(
+      ellipse 80% 78% at 50% 50%,
+      transparent 56%,
+      rgba(0, 0, 0, var(--crt-vignette-opacity, 0.24)) 100%
+    );
+}
+
+html[data-interface-mode="terminal"] button:focus-visible,
+html[data-interface-mode="terminal"] a:focus-visible {
+  outline: 1px solid var(--border-strong);
+  outline-offset: 1px;
+}
+
+/* ============================================================================
+   FULLY ASCII THEME MODE (Crisp Dotted/Dashed Wireframe, 0px Radii, Flat TUI)
+   ============================================================================ */
+html[data-interface-mode="ascii"] {
+  --radius-base: 0px !important;
+  --radius-sm: 0px !important;
+  --radius-lg: 0px !important;
+  --icon-workspace: var(--text-secondary);
+  --icon-agents: var(--text-secondary);
+  --icon-tree: var(--text-secondary);
+  --icon-gateway: var(--text-secondary);
+  --icon-folder: var(--text-secondary);
+  --icon-folder-open: var(--accent);
+  --icon-files: var(--text-secondary);
+  --icon-canvas: var(--text-secondary);
+  --icon-palette: var(--accent);
+  --icon-terminal: var(--accent);
+  --icon-db: var(--text-secondary);
+  --icon-search: var(--text-secondary);
+  --icon-add: var(--accent);
+  --icon-command: var(--text-secondary);
+  --icon-changes: var(--text-secondary);
+  --icon-code: var(--text-secondary);
+  --icon-research: var(--text-secondary);
+  --icon-writing: var(--text-secondary);
+  --icon-chat: var(--text-secondary);
+  --icon-eye: var(--text-secondary);
+  --icon-edit: var(--text-secondary);
+  --icon-file-ts: var(--text-secondary);
+  --icon-file-js: var(--text-secondary);
+  --icon-file-rs: var(--text-secondary);
+  --icon-file-py: var(--text-secondary);
+  --icon-file-go: var(--text-secondary);
+  --icon-file-json: var(--text-secondary);
+  --icon-file-style: var(--text-secondary);
+  --icon-file-md: var(--text-secondary);
+}
+
+html[data-interface-mode="ascii"] body {
+  font-family: var(--font-mono) !important;
+  letter-spacing: 0.015em;
+}
+
+/* Sharp 0px corners, 100% monospace, and crisp dotted/dashed borders across the entire UI */
+html[data-interface-mode="ascii"] *,
+html[data-interface-mode="ascii"] *::before,
+html[data-interface-mode="ascii"] *::after {
+  border-radius: 0 !important;
+  font-family: var(--font-mono);
+}
+
+/* Convert every visible border into authentic ASCII dashed/dotted linework */
+html[data-interface-mode="ascii"] [class*="border"]:not([data-ascii-solid="true"]) {
+  border-style: dashed !important;
+}
+
+/* Subtle horizontal/vertical row dividers use crisp dotted linework */
+html[data-interface-mode="ascii"] [class*="divide-"] > :not(:first-child),
+html[data-interface-mode="ascii"] tr,
+html[data-interface-mode="ascii"] td,
+html[data-interface-mode="ascii"] th {
+  border-style: dotted !important;
+}
+
+/* Clean flat solid canvas (no noisy dot grid unless explicitly chosen via ascii-grid) */
+html[data-interface-mode="ascii"]:not([data-surface-pattern="ascii-grid"]) .workspace-canvas-surface {
+  background-image: none !important;
+}
+
+/* Flat crisp dashed wireframe containers for modals, menus, code blocks, and toasts */
+html[data-interface-mode="ascii"] [role="dialog"],
+html[data-interface-mode="ascii"] [role="menu"],
+html[data-interface-mode="ascii"] .custom-context-menu,
+html[data-interface-mode="ascii"] .code-block-frame,
+html[data-interface-mode="ascii"] [data-toast-surface] {
+  border-style: dashed !important;
+  border-width: 1px !important;
+  border-color: var(--border-strong) !important;
+  background-color: var(--bg-surface) !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+/* Stark inverted active state for pressed toggles and current navigation items */
+html[data-interface-mode="ascii"] button[aria-pressed="true"]:not([data-ascii-swatch="true"]) {
+  background-color: var(--accent) !important;
+  color: var(--accent-fg) !important;
+  border-color: var(--accent) !important;
+  border-style: solid !important;
+}
+
+/* Crisp ASCII dashed inputs & focus states */
+html[data-interface-mode="ascii"] input,
+html[data-interface-mode="ascii"] textarea,
+html[data-interface-mode="ascii"] select {
+  border-style: dashed !important;
+}
+
+html[data-interface-mode="ascii"] input:focus,
+html[data-interface-mode="ascii"] textarea:focus {
+  border-color: var(--accent) !important;
+  border-style: dashed !important;
+  box-shadow: none;
+}
+
+html[data-interface-mode="ascii"] button:focus-visible,
+html[data-interface-mode="ascii"] a:focus-visible,
+html[data-interface-mode="ascii"] [role="button"]:focus-visible {
+  outline: 1px dashed var(--accent);
+  outline-offset: 2px;
+}
+
+/* Hard square ASCII scrollbars */
+html[data-interface-mode="ascii"] ::-webkit-scrollbar-thumb {
+  border-radius: 0;
+  background: var(--border-strong);
+}
+
+html[data-interface-mode="ascii"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+}
+
+/* Retro-monitor CRT scanline & subtle tube vignette depth overlay in ASCII mode */
+html[data-interface-mode="ascii"][data-terminal-scanlines="on"] #root::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent 0px,
+    transparent 2px,
+    rgba(0, 0, 0, var(--crt-scanline-alpha, 0.24)) 2px,
+    rgba(0, 0, 0, var(--crt-scanline-alpha, 0.24)) 3px
+  );
+  opacity: var(--crt-scanline-opacity, 0.35);
+}
+
+html[data-interface-mode="ascii"][data-terminal-scanlines="on"][data-crt-vignette="on"] #root::after {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      transparent 0px,
+      transparent 2px,
+      rgba(0, 0, 0, var(--crt-scanline-alpha, 0.24)) 2px,
+      rgba(0, 0, 0, var(--crt-scanline-alpha, 0.24)) 3px
+    ),
+    radial-gradient(
+      ellipse 78% 76% at 50% 50%,
+      transparent 54%,
+      rgba(0, 0, 0, var(--crt-vignette-opacity, 0.26)) 100%
+    );
+}
+
+/* Compact density adjustment */
+html[data-density="compact"] .density-pad {
+  padding: 0.75rem;
+}

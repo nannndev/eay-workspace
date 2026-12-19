@@ -1,0 +1,147 @@
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas: #08080a;
+  --bg-surface: #101013;
+  --bg-elevated: #17171c;
+  --bg-hover: #1e1e25;
+  --bg-code: #0c0c10;
+  --border-subtle: #202027;
+  --border-strong: #2e2e38;
+  --text-primary: #f2f2f5;
+  --text-secondary: #a1a1b0;
+  --text-muted: #6c6c7a;
+  --accent: #e4e4e7;
+  --accent-fg: #09090b;
+  --accent-secondary: #a78bfa;
+  --accent-tertiary: #fb7185;
+  --accent-soft: rgba(228, 228, 231, 0.1);
+  --accent-glow: rgba(228, 228, 231, 0.22);
+  --accent-secondary-soft: rgba(167, 139, 250, 0.12);
+  --accent-tertiary-soft: rgba(251, 113, 133, 0.1);
+  --accent-gradient: linear-gradient(135deg, var(--accent) 0%, var(--accent-secondary) 58%, var(--accent-tertiary) 100%);
+  --status-ok: #22c55e;
+  --status-warn: #f59e0b;
+  --status-err: #ef4444;
+  --radius-base: 8px;
+  --radius-sm: 6px;
+  --radius-lg: 12px;
+  --font-ui: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  letter-spacing: 0.005em;
+  overflow: hidden;
+}
+
+code,
+pre,
+kbd,
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Native View Transitions API: whole-UI theme morphing driven by WAAPI */
+::view-transition-group(root) {
+  animation-duration: 0s;
+  overflow: hidden;
+  contain: layout style paint;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+  transform-origin: center center;
+  transform: translateZ(0);
+  pointer-events: none;
+  backface-visibility: hidden;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
+  will-change: clip-path;
+}
+
+html[data-vt-active="cross-fade"]::view-transition-new(root),
+html[data-vt-active="cross-fade"]::view-transition-old(root) {
+  will-change: opacity;
+}
+
+/* Compositor hints & containment for sidebar resizing and section view transitions.
+   Dynamic [data-animating] / [data-resizing] scoping avoids trapping position:fixed
+   modals or wasting compositor memory when idle. */
+.workspace-sidebar-shell {
+  contain: layout style paint;
+  will-change: width;
+}
+
+.workspace-sidebar-shell[data-animating="true"],
+.workspace-sidebar-shell[data-resizing="true"] {
+  will-change: width, transform;
+}
+
+.workspace-files-aside {
+  contain: style;
+}
+
+.workspace-files-aside[data-resizing="true"] {
+  contain: layout style paint;
+  will-change: width;
+}
+
+.workspace-main-shell[data-layout-resizing="true"] {
+  contain: style;
+}
+
+.workspace-view-stage[data-animating="true"] {
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+}
+
+/* Freeze per-element CSS transitions, ambient animations, and expensive live
+   backdrop-filter blur passes while a View Transition is capturing/running so
+   the GPU compositor stays locked at 60/120fps without full-viewport readbacks. */
+html[data-vt-active],
+html[data-vt-active] * {
+  transition: none !important;
+  animation-play-state: paused !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Smooth fallback cross-fade when View Transitions API is unavailable */
+html.theme-transitioning,
+html.theme-transitioning *,
+html.theme-transitioning *::before,
+html.theme-transitioning *::after {
+  transition-property: background-color, border-color, color, fill, stroke !important;
+  transition-duration: var(--vt-duration, 1250ms) !important;
+  transition-timing-function: var(--vt-easing, cubic-bezier(0.42, 0, 0.18, 1)) !important;
+}
