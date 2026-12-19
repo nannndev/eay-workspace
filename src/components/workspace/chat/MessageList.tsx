@@ -1,20 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { motion } from 'motion/react';
-import {
-  ArrowDown,
-  BookmarkPlus,
-  BookOpen,
-  ChevronDown,
-  ChevronUp,
-  Code2,
-  Copy,
-  GitBranch,
-  MessageSquare,
-  Pencil,
-  Pin,
-  RotateCcw,
-  Volume2,
-} from 'lucide-react';
+import { ArrowDown, ChevronDown, ChevronUp } from 'lucide-react';
 import {
   CanvasArtifact,
   GatewayApproval,
@@ -22,12 +7,9 @@ import {
   GatewaySubagentRun,
   GatewayTeam,
   WorkspaceMessage,
-  WorkspaceMode,
   WorkspaceSession,
 } from '../../../types/gateway';
-import { EayLogo } from '../../ui/EayLogo';
-import { ContextMenuEntry, useContextMenu } from '../../ui/ContextMenuProvider';
-import { AgentCharacterAvatar } from '../../agents/AgentCharacterAvatar';
+import { useContextMenu } from '../../ui/ContextMenuProvider';
 import { PaneWidthTier } from '../../../hooks/ui/useContainerWidth';
 import { DEFAULT_WHIP_SETTINGS, StickmanWhipSettings, WhipContextMode } from '../../../types/theme';
 import { useMessageVirtualizer } from '../../../hooks/workspace/useMessageVirtualizer';
@@ -39,92 +21,8 @@ import {
   MessageRow,
   MessageRowActions,
 } from './MessageRow';
-
-const MODE_STARTERS: Record<
-  WorkspaceMode,
-  Array<{ title: string; prompt: string; meta: string }>
-> = {
-  vibe: [
-    {
-      title: 'Build an interactive HTML prototype',
-      prompt:
-        'Create a single-file HTML/CSS/JS interactive Pomodoro focus timer with a deep dark minimal aesthetic, keyboard shortcuts, and session counter.',
-      meta: 'HTML · Live Preview',
-    },
-    {
-      title: 'Design a Rust / Axum endpoint',
-      prompt:
-        'Write a clean Axum handler with typed error mapping, request validation, and streaming SSE output.',
-      meta: 'Rust · Backend',
-    },
-    {
-      title: 'Refactor React state & hooks',
-      prompt:
-        'Review this state architecture and propose a simpler, zero-waterfall React hook design with strict TypeScript types.',
-      meta: 'TypeScript · Frontend',
-    },
-  ],
-  research: [
-    {
-      title: 'Compare system architectures',
-      prompt:
-        'Compare SQLite WAL mode vs embedded DuckDB vs PostgreSQL for a local-first AI developer gateway. Include a structured decision table and trade-offs.',
-      meta: 'Comparison · Table',
-    },
-    {
-      title: 'Synthesize technical literature',
-      prompt:
-        'Outline the core mechanisms, failure modes, and benchmark trade-offs of speculative decoding vs KV-cache quantization in 2026 inference engines.',
-      meta: 'Deep Synthesis · High Reasoning',
-    },
-    {
-      title: 'Audit an engineering RFC',
-      prompt:
-        'Critically evaluate a proposed multi-agent delegation architecture for latency bottlenecks, permission escalation risks, and cancellation semantics.',
-      meta: 'Risk Matrix · Review',
-    },
-  ],
-  writing: [
-    {
-      title: 'Draft a crisp engineering RFC',
-      prompt:
-        'Draft a concise RFC for adding workspace-scoped memory and project instructions to a developer tool. Keep it direct, scannable, and concrete.',
-      meta: 'RFC · Markdown',
-    },
-    {
-      title: 'Write release notes from changes',
-      prompt:
-        'Turn a rough list of technical commits into clear, user-facing release notes grouped by highlights, breaking changes, and migration steps.',
-      meta: 'Changelog · Editorial',
-    },
-    {
-      title: 'Condense a long brief',
-      prompt:
-        'Rewrite my notes into an executive one-pager with Context, Decision, Trade-offs, and Next Steps.',
-      meta: 'Executive Brief',
-    },
-  ],
-  general: [
-    {
-      title: 'Break down a complex goal',
-      prompt:
-        'Help me break a 2-week product launch into a realistic milestone plan with clear dependencies and daily focus blocks.',
-      meta: 'Planning',
-    },
-    {
-      title: 'Think through a tough decision',
-      prompt:
-        'Walk me through a structured pros/cons and second-order effects analysis before committing to a major technical pivot.',
-      meta: 'Strategy',
-    },
-    {
-      title: 'Explain a concept from first principles',
-      prompt:
-        'Explain how AES-256-GCM authenticated encryption works from first principles, with a concise mental model and practical pitfalls.',
-      meta: 'Learning',
-    },
-  ],
-};
+import { MessageListEmptyState } from './MessageListEmptyState';
+import { useMessageListContextMenu } from './useMessageListContextMenu';
 
 interface MessageListProps {
   session: WorkspaceSession;
@@ -242,134 +140,22 @@ export const MessageList: React.FC<MessageListProps> = ({
     window.setTimeout(() => setCopiedId((prev) => (prev === msgId ? null : prev)), 1500);
   }, []);
 
-  const handleMessageContextMenu = useCallback(
-    (e: React.MouseEvent, msg: WorkspaceMessage, streamingThis: boolean) => {
-      const selectedText = window.getSelection()?.toString() || '';
-      const items: ContextMenuEntry[] = [];
-
-      if (selectedText.trim()) {
-        items.push({
-          id: 'msg-copy-selection',
-          label: 'Copy Selected Text',
-          shortcut: 'Ctrl+C',
-          icon: <Copy className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
-          onSelect: () => {
-            void navigator.clipboard?.writeText(selectedText).catch(() => {});
-          },
-        });
-      }
-
-      if (msg.content) {
-        items.push({
-          id: 'msg-copy-full',
-          label: msg.role === 'user' ? 'Copy Prompt' : 'Copy Response',
-          icon: <Copy className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
-          onSelect: () => handleCopyMessage(msg.id, msg.content),
-        });
-      }
-
-      if (onBranchFromMessage && !streamingThis) {
-        items.push(
-          { type: 'separator', id: 'sep-msg-branch' },
-          {
-            id: 'msg-branch-here',
-            label: 'Branch Conversation from Here',
-            disabled: isStreaming,
-            icon: <GitBranch className="w-3.5 h-3.5 text-[var(--accent)]" />,
-            onSelect: () => onBranchFromMessage(msg.id),
-          }
-        );
-      }
-
-      if (msg.role === 'user') {
-        if (onEditUserMessage && msg.content) {
-          items.push({
-            id: 'msg-edit-resend',
-            label: 'Edit & Resend',
-            disabled: isStreaming,
-            icon: <Pencil className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
-            onSelect: () => {
-              setEditingMsgId(msg.id);
-              setEditingDraft(msg.content);
-            },
-          });
-        }
-      } else if (!streamingThis) {
-        items.push({ type: 'separator', id: 'sep-msg-assistant' });
-        if (onRetryTurn) {
-          items.push({
-            id: 'msg-regenerate',
-            label: 'Regenerate Response',
-            disabled: isStreaming,
-            icon: <RotateCcw className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
-            onSelect: () => onRetryTurn(msg.id),
-          });
-        }
-        if (msg.content) {
-          items.push(
-            {
-              id: 'msg-pin-canvas',
-              label: 'Pin Response to Canvas',
-              icon: <Pin className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
-              onSelect: () => handlePinMessageToCanvas(msg),
-            },
-            ...(onSaveToMemory
-              ? [
-                  {
-                    id: 'msg-save-memory',
-                    label: 'Pin to Project Memory (.eay/memory.md)',
-                    icon: <BookmarkPlus className="w-3.5 h-3.5 text-[var(--accent-secondary)]" />,
-                    onSelect: () => onSaveToMemory(msg),
-                  },
-                ]
-              : []),
-            {
-              id: 'msg-speak',
-              label: 'Read Aloud (TTS)',
-              icon: <Volume2 className="w-3.5 h-3.5 text-[var(--text-muted)]" />,
-              onSelect: () => onReadAloud(msg.content.slice(0, 4000)),
-            }
-          );
-        }
-      }
-
-      const forkedChildren = branchesByMessageId?.get(msg.id) || EMPTY_BRANCHES;
-      if (forkedChildren.length > 0 && onSelectBranch) {
-        items.push({ type: 'separator', id: 'sep-msg-children' });
-        forkedChildren.forEach((child) => {
-          items.push({
-            id: `msg-open-branch-${child.id}`,
-            label: `Switch to ${child.branchLabel || child.title}`,
-            icon: <GitBranch className="w-3.5 h-3.5 text-[var(--accent)]" />,
-            onSelect: () => onSelectBranch(child.id),
-          });
-        });
-      }
-
-      openContextMenu(e, {
-        title: msg.role === 'user' ? 'User Message' : msg.model || session.model,
-        subtitle: msg.content
-          ? `${msg.content.replace(/\s+/g, ' ').trim().slice(0, 44)}${msg.content.length > 44 ? '…' : ''}`
-          : undefined,
-        headerIcon: <MessageSquare className="w-3.5 h-3.5 text-[var(--accent)]" />,
-        items,
-      });
-    },
-    [
-      branchesByMessageId,
-      handleCopyMessage,
-      handlePinMessageToCanvas,
-      isStreaming,
-      onBranchFromMessage,
-      onEditUserMessage,
-      onReadAloud,
-      onRetryTurn,
-      onSaveToMemory,
-      onSelectBranch,
-      openContextMenu,
-      session.model,
-    ]
-  );
+  const handleMessageContextMenu = useMessageListContextMenu({
+    session,
+    isStreaming,
+    branchesByMessageId,
+    openContextMenu,
+    handleCopyMessage,
+    handlePinMessageToCanvas,
+    setEditingMsgId,
+    setEditingDraft,
+    onBranchFromMessage,
+    onEditUserMessage,
+    onReadAloud,
+    onRetryTurn,
+    onSaveToMemory,
+    onSelectBranch,
+  });
 
   // Keep a single stable actionsRef so historical memoized MessageRows never re-render on handler identity changes
   const actionsRef = useRef<MessageRowActions>({
@@ -557,188 +343,15 @@ export const MessageList: React.FC<MessageListProps> = ({
       >
         <div className={containerWidthClass}>
           {session.messages.length === 0 ? (
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className={
-                isCompactPane
-                  ? 'pt-2 pb-3 space-y-4'
-                  : isMediumPane
-                    ? 'pt-5 pb-4 space-y-5'
-                    : 'pt-10 pb-6 space-y-8'
-              }
-            >
-              <div className={isCompactPane ? 'space-y-2' : 'space-y-3'}>
-                <div className="flex items-center gap-2.5 min-w-0">
-                  {session.model.toLowerCase().startsWith('agent/') ? (
-                    <AgentCharacterAvatar
-                      agentName={session.model}
-                      mood="idle"
-                      variant="stage"
-                      size={isCompactPane ? 32 : isMediumPane ? 40 : 48}
-                      isTerminal={isTerminal}
-                    />
-                  ) : (
-                    <EayLogo
-                      size={isCompactPane ? 32 : isMediumPane ? 40 : 48}
-                      terminal={isTerminal}
-                      ambient
-                      className="shrink-0 cursor-pointer transition-transform duration-200 hover:scale-105"
-                    />
-                  )}
-                  <div
-                    className={`${
-                      isCompactPane ? 'text-[11px] truncate' : 'text-xs'
-                    } font-mono text-[var(--text-muted)] min-w-0`}
-                  >
-                    {isTerminal
-                      ? `eay-shell · ${session.mode} · ${session.model}`
-                      : session.mode === 'vibe'
-                        ? 'Vibe Coding · Code & Live Preview'
-                        : session.mode === 'research'
-                          ? 'Research Studio · Deep Reasoning & Synthesis'
-                          : session.mode === 'writing'
-                            ? 'Writing Desk · Structured Markdown'
-                            : 'General Workspace · Multi-Model Routing'}
-                  </div>
-                </div>
-                <h1
-                  className={`${
-                    isCompactPane
-                      ? 'text-base leading-snug'
-                      : isMediumPane
-                        ? 'text-xl leading-tight'
-                        : 'text-2xl sm:text-3xl'
-                  } font-semibold tracking-tight text-[var(--text-primary)] m-0 [text-wrap:balance]`}
-                >
-                  {session.mode === 'vibe'
-                    ? 'Build, iterate, and preview without IDE bloat.'
-                    : session.mode === 'research'
-                      ? 'Investigate deeply with transparent reasoning traces.'
-                      : session.mode === 'writing'
-                        ? 'Draft specs, briefs, and technical docs with clarity.'
-                        : 'One fast workspace across every model in eay-gateway.'}
-                </h1>
-                <p
-                  className={`${
-                    isCompactPane ? 'text-xs' : 'text-sm'
-                  } text-[var(--text-secondary)] max-w-xl m-0 leading-relaxed break-words`}
-                >
-                  Routing through{' '}
-                  <code className="font-mono text-xs text-[var(--text-primary)]">
-                    {session.model}
-                  </code>
-                  {session.projectId ? ` · project ${session.projectId}` : ''}
-                  {session.teamId ? ` · team ${session.teamId}` : ''}
-                  {session.reasoningEffort !== 'off'
-                    ? ` · reasoning ${session.reasoningEffort}`
-                    : ''}
-                  .
-                </p>
-              </div>
-
-              {/* Starters: one-line chips in split panes, cards otherwise */}
-              {isCompactPane || isMediumPane ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {MODE_STARTERS[session.mode].map((item, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => onPickStarter(item.prompt)}
-                      title={item.prompt}
-                      className="max-w-full truncate px-2.5 py-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
-                    >
-                      {item.title}
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div
-                  className={
-                    isCompactPane || isMediumPane
-                      ? 'grid grid-cols-1 gap-2'
-                      : 'grid grid-cols-1 sm:grid-cols-3 gap-3'
-                  }
-                >
-                  {MODE_STARTERS[session.mode].map((item, i) => (
-                    <motion.button
-                      key={i}
-                      type="button"
-                      whileHover={{ y: -1 }}
-                      whileTap={{ scale: 0.99 }}
-                      transition={{ duration: 0.14 }}
-                      onClick={() => onPickStarter(item.prompt)}
-                      className={`text-left ${
-                        isCompactPane
-                          ? 'p-2.5 gap-1.5'
-                          : isMediumPane
-                            ? 'p-3 gap-2'
-                            : 'p-4 gap-3'
-                      } rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] transition-colors flex flex-col justify-between cursor-pointer`}
-                    >
-                      <div className="min-w-0">
-                        <div
-                          className={`${
-                            isCompactPane ? 'text-xs' : 'text-sm'
-                          } font-medium text-[var(--text-primary)] leading-snug`}
-                        >
-                          {item.title}
-                        </div>
-                        <p
-                          className={`mt-1 ${
-                            isCompactPane ? 'text-[11px] line-clamp-1' : 'text-xs line-clamp-2'
-                          } text-[var(--text-muted)] m-0 leading-relaxed`}
-                        >
-                          {item.prompt}
-                        </p>
-                      </div>
-                      {!isCompactPane && (
-                        <div className="text-[11px] font-mono text-[var(--text-muted)]">
-                          {item.meta}
-                        </div>
-                      )}
-                    </motion.button>
-                  ))}
-                </div>
-              )}
-
-              {/* Quick canvas launcher */}
-              <div
-                className={`flex flex-wrap items-center ${
-                  isCompactPane ? 'gap-1.5 pt-1 text-[11px]' : 'gap-3 pt-2 text-xs'
-                } text-[var(--text-muted)]`}
-              >
-                <button
-                  type="button"
-                  onClick={handleRunLocalCanvasDemo}
-                  className={`inline-flex items-center gap-1.5 ${
-                    isCompactPane ? 'px-2.5 py-1' : 'px-3 py-1.5'
-                  } rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer`}
-                >
-                  <Code2 className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">Open Sample HTML Canvas</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleOpenArtifact({
-                      title: 'research-brief.md',
-                      language: 'markdown',
-                      kind: 'markdown',
-                      content:
-                        '# Research Brief\n\n## Hypothesis\n\n## Evidence & Findings\n- \n\n## Next Steps\n',
-                    });
-                  }}
-                  className={`inline-flex items-center gap-1.5 ${
-                    isCompactPane ? 'px-2.5 py-1' : 'px-3 py-1.5'
-                  } rounded-[var(--radius-sm)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer`}
-                >
-                  <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">Open Research Scratchpad</span>
-                </button>
-              </div>
-            </motion.div>
+            <MessageListEmptyState
+              session={session}
+              isTerminal={isTerminal}
+              isCompactPane={isCompactPane}
+              isMediumPane={isMediumPane}
+              onPickStarter={onPickStarter}
+              onOpenArtifact={handleOpenArtifact}
+              onRunLocalDemo={handleRunLocalCanvasDemo}
+            />
           ) : visibleMessages.length === 0 && isScrubbing ? (
             <div className="py-16 text-center space-y-2.5">
               <div className="text-xs font-mono uppercase tracking-wider text-[var(--accent)]">
