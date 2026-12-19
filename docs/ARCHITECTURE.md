@@ -7,7 +7,8 @@ motion · Vitest + Testing Library (jsdom).
 
 ## Layout
 
-All three source layers (`components/`, `hooks/`, `lib/`) are grouped by domain with **0 loose files** at their roots:
+All three source layers (`components/`, `hooks/`, `lib/`) are grouped by domain with **0 loose files** at their roots.
+A domain folder past ~20 files is grouped into one level of feature subfolders (see [AGENTS.md](../AGENTS.md)):
 
 ```
 src/
@@ -20,11 +21,21 @@ src/
 │   ├── theme/                 useThemeState (themes, appearance prefs, animated transitions)
 │   └── ui/                    useResizablePanel
 ├── components/
-│   ├── layout/                AppSidebar, AppTopBar, CommandPalette (+ buildCommandItems), ProjectModal,
-│   │                          FloatingApprovalToast, buildGlobalContextMenu, mode constants
-│   ├── workspace/             WorkspaceView, MessageList, Composer (+ skills/model/context/powerups sub-panels),
-│   │                          CanvasPanel, SessionScrubberBar, ChatBranchExportControls, MediaStudioModal,
-│   │                          LiveRunActivityPanel, CommandOutputDrawer, IntegratedTerminalDrawer, RequestInspectorModal
+│   ├── layout/                AppTopBar, AppRoutes, AppOverlays, ProjectModal, FloatingApprovalToast,
+│   │   │                      buildGlobalContextMenu, mode constants
+│   │   ├── sidebar/           AppSidebar, AppMainSidebar, SidebarMiniRail, SidebarProjectGroup, ProviderQuotaFooterBar
+│   │   └── search/            CommandPalette (+ buildCommandItems), GlobalSearchModal, QuickOpenFileModal
+│   ├── workspace/             WorkspaceView (+ CanvasDock, FocusedFile, TerminalStrip…), WorkspaceSplitContainer,
+│   │   │                      WorkspaceTabBar, PaneTabBar, MediaStudioModal
+│   │   ├── chat/              ChatSessionPane (+ pieces), MessageList, MessageRow, ChatBranchExportControls, RequestInspectorModal
+│   │   ├── composer/          Composer (+ skills/model/context/powerups/tools sub-panels)
+│   │   ├── canvas/            CanvasPanel (+ TabBar, EditorBody, FileToolbar, LiveUrlView…)
+│   │   ├── activityHistory/   SessionActivityHistoryPanel (+ pieces), SessionScrubberBar, LiveRunActivityPanel
+│   │   ├── stickmanWhip/      StickmanWhipStage (+ pieces), WhipSettingsPopover
+│   │   ├── snapshots/         SnapshotControls, SnapshotStatusBanner, SnapshotUtilityAndRail
+│   │   └── terminal/          IntegratedTerminalDrawer, CommandOutputDrawer
+│   ├── projects/              ProjectDetailView + tabs; cortex/ holds ProjectCortexView, CortexFilesGraph and their pieces
+│   ├── tasks/                 ProjectTasksView, Kanban/List views; detailDrawer/ and dependencyGraph/ subfolders
 │   ├── agentTree/             ActivityView, AgentTreeCanvas (+ NodeCard, EdgeLayer, Toolbar, StatsBar), NodeInspector
 │   ├── agents/                AgentsTeamsView, AgentCard, AgentProfileForm, TeamsTabPanel, SkillsPanel
 │   │                          (+ MarketplaceBrowser, SkillCard, SkillCreateModal), TemplatesGallery, AgentPackModal
@@ -43,8 +54,14 @@ src/
 │   ├── agents/                agentBundle, agentTeamTemplates, approvalTimer
 │   ├── files/                 codeHighlighter, csvParser, diffEngine, fileEvents, fileIcons, filePreviewTypes
 │   ├── theme/                 themeEngine, themePresets (BUILTIN_THEMES), themeTransition
-│   └── workspace/             ansiParser, battleLink, commandSearch, promptLibrary, sanitizeAssistantOutput,
-│                              sessionExport, workspaceStore
+│   ├── tasks/                 dagLayout, task graph constants
+│   └── workspace/             workspaceStore, sessionExport, sessionSync, promptLibrary, battleLink, workspaceRunLineage…
+│       ├── layout/            workspaceLayout, workspaceViewLayout, workspaceDnd
+│       ├── search/            commandSearch, globalSearch
+│       ├── text/              ansiParser, markdownEntities, sanitizeAssistantOutput
+│       ├── whip/              smartWhip, whipTargets, stickman motion/renderers
+│       └── activityHistory/   sessionActivityHistory (+ panel options)
+├── styles/                    CSS partials imported in order by index.css
 ├── test/                      render.tsx (renderWithGateway, mockGateway) · fixtures/gateway.json
 └── types/                     gateway.ts (API + workspace types), theme.ts (theme types & defaults)
 ```
@@ -142,5 +159,6 @@ All major monoliths (> 1,000 lines) have been decomposed and all source layers (
 | `ProjectFilesTree` / `FileEditorView` | `ExplorerTreeList`, `ExplorerChangesTab`, `ExplorerSearchTab`, `ExplorerModals`, `ExplorerGitHistoryModal`, `FileCodeViewer`, `FileEditorToolbar`, `FilePreviewDock`, `lib/files/*` |
 | `AgentsTeamsView` / `SkillsPanel` | `AgentCard`, `AgentProfileForm`, `TeamsTabPanel`, `TemplatesGallery`, `SkillsMarketplaceBrowser`, `SkillCard`, `SkillCreateModal` |
 | `ThemeStudioModal` / `types/theme.ts` | `ThemePresetsTab`, `ThemeAppearanceTab`, `ThemeCustomBuilderTab`, `lib/theme/themePresets.ts` |
-| `CommandPalette` | `CommandPalette` + `buildCommandItems`, `lib/workspace/commandSearch.ts` |
+| `CommandPalette` | `CommandPalette` + `buildCommandItems`, `lib/workspace/search/commandSearch.ts` |
+| Phase 1 (Dec 2026): 17 files > 1,000 lines | every one split to ≤ 600 lines (see `git log --grep "refactor("`); domain folders over ~20 files grouped into feature subfolders |
 | `gatewayClient.ts` (1,310) | `lib/gateway/` (14 resource modules + barrel `index.ts`) |

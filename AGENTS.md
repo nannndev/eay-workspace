@@ -6,7 +6,7 @@ React 19 + Vite + Tauri v2 desktop client for eay-core. Layout, data flow and th
 ## Checks (run before every commit)
 
 ```sh
-npm run lint   # tsc --noEmit + file-size check
+npm run lint   # tsc --noEmit + file-size check + layer check
 npm test       # vitest run, must be fully green
 ```
 
@@ -54,6 +54,10 @@ Three layers, each grouped by domain: `src/components/<domain>/`, `src/hooks/<do
 - A file shared by several features in a domain stays at the domain root.
 - Tests live next to the file they test (`Composer.tsx` + `Composer.test.tsx`).
 - Moving files between folders is a move-only commit: `git mv` + import updates, nothing else.
+
+**Dependency direction: `components → hooks → lib → types`.** `src/hooks` and `src/lib` never import runtime code
+from `src/components` (`scripts/check-layers.mjs` enforces it; `import type` is allowed). A hook that builds JSX
+(option lists with icons, context-menu payloads) lives next to the component that uses it, not in `src/hooks`.
 
 ## Git
 
