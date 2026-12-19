@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronRight, Cpu, Play, Plus, Server, Store, Trash2, Wrench } from 'lucide-react';
+import { Play, Plus, Server, Store, Trash2, Wrench } from 'lucide-react';
 import { GatewayMcpCallResult } from '../../types/gateway';
 import {
   callMcpTool,
@@ -14,6 +14,8 @@ import { useGateway } from '../../hooks/gateway/useGatewayConnection';
 import { useBuiltinMcpServers, useMcpServers } from '../../hooks/gateway/gatewayQueries';
 import { CustomSelect } from '../ui/CustomSelect';
 import { McpCatalogSection } from './McpCatalogSection';
+import { McpPanelBuiltinServers } from './McpPanelBuiltinServers';
+import { McpPanelRegisterForms } from './McpPanelRegisterForms';
 import { MCP_CATALOG } from '../../lib/gateway/mcpCatalog';
 
 interface McpPanelProps {
@@ -185,95 +187,11 @@ export const McpPanel: React.FC<McpPanelProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 space-y-5">
           {/* Built-in MCP Servers (always available in eay-core) */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Cpu className="w-3.5 h-3.5 text-[var(--accent)]" />
-                <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                  Built-in MCP Servers
-                </span>
-                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-muted)]">
-                  {builtinServers.length} active in eay-core
-                </span>
-              </div>
-            </div>
-            <div className="space-y-2">
-              {builtinServers.map((b) => {
-                const isExpanded = Boolean(expandedBuiltins[b.name]);
-                const needsAuth = b.status === 'requires_auth';
-                return (
-                  <div
-                    key={b.name}
-                    className="p-3.5 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span
-                            className={`w-2 h-2 rounded-full shrink-0 ${
-                              needsAuth ? 'bg-amber-400' : 'bg-emerald-400'
-                            }`}
-                          />
-                          <span className="text-sm font-semibold text-[var(--text-primary)]">
-                            {b.label}
-                          </span>
-                          <span className="text-[11px] font-mono text-[var(--text-muted)]">
-                            {b.name}
-                          </span>
-                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)]">
-                            Built-in
-                          </span>
-                          {b.intent_gated && (
-                            <span
-                              title="Loaded automatically only when relevant to save context tokens"
-                              className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-muted)]"
-                            >
-                              On-demand
-                            </span>
-                          )}
-                          {needsAuth && (
-                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400">
-                              Connect GitHub
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-xs text-[var(--text-secondary)] mt-1 pl-4">
-                          {b.description}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedBuiltins((prev) => ({ ...prev, [b.name]: !prev[b.name] }))
-                        }
-                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0 cursor-pointer"
-                      >
-                        {isExpanded ? (
-                          <ChevronDown className="w-3 h-3" />
-                        ) : (
-                          <ChevronRight className="w-3 h-3" />
-                        )}
-                        <span>{b.tools.length} tools</span>
-                      </button>
-                    </div>
-                    {isExpanded && b.tools.length > 0 && (
-                      <div className="pt-2 pl-4 border-t border-[var(--border-subtle)] flex flex-wrap gap-1.5">
-                        {b.tools.map((t) => (
-                          <span
-                            key={t.name}
-                            title={t.description || t.name}
-                            className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
-                          >
-                            {t.name}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          <McpPanelBuiltinServers
+            builtinServers={builtinServers}
+            expandedBuiltins={expandedBuiltins}
+            setExpandedBuiltins={setExpandedBuiltins}
+          />
 
           {/* External & Custom MCP Servers */}
           <div className="space-y-2.5">
@@ -517,114 +435,23 @@ export const McpPanel: React.FC<McpPanelProps> = ({
         </div>
 
         <div className="lg:col-span-5 space-y-4">
-          <form
-            onSubmit={handleSaveMcp}
-            className="p-5 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-3.5"
-          >
-            <div className="text-sm font-semibold text-[var(--text-primary)]">
-              Register MCP Server
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="mcp-name" className="block text-xs text-[var(--text-secondary)] mb-1">Name</label>
-                <input
-                  id="mcp-name"
-                  type="text"
-                  value={mcpName}
-                  onChange={(e) => setMcpName(e.target.value)}
-                  placeholder="filesystem"
-                  className="w-full px-3 py-2 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
-                />
-              </div>
-              <div>
-                <label htmlFor="mcp-transport" className="block text-xs text-[var(--text-secondary)] mb-1">
-                  Transport
-                </label>
-                <CustomSelect
-                  id="mcp-transport"
-                  mono
-                  value={mcpTransport}
-                  onChange={(val) => setMcpTransport(val as 'http' | 'stdio')}
-                  options={[
-                    { value: 'http', label: 'http (Streamable)' },
-                    { value: 'stdio', label: 'stdio (Local process)' },
-                  ]}
-                />
-              </div>
-            </div>
-
-            {mcpTransport === 'http' ? (
-              <div>
-                <label htmlFor="mcp-url" className="block text-xs text-[var(--text-secondary)] mb-1">URL</label>
-                <input
-                  id="mcp-url"
-                  type="text"
-                  value={mcpUrl}
-                  onChange={(e) => setMcpUrl(e.target.value)}
-                  placeholder="https://mcp.example.com/mcp"
-                  className="w-full px-3 py-2 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
-                />
-              </div>
-            ) : (
-              <>
-                <div>
-                  <label htmlFor="mcp-command" className="block text-xs text-[var(--text-secondary)] mb-1">
-                    Command
-                  </label>
-                  <input
-                    id="mcp-command"
-                    type="text"
-                    value={mcpCommand}
-                    onChange={(e) => setMcpCommand(e.target.value)}
-                    placeholder="npx"
-                    className="w-full px-3 py-2 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="mcp-args" className="block text-xs text-[var(--text-secondary)] mb-1">
-                    Arguments (space separated)
-                  </label>
-                  <input
-                    id="mcp-args"
-                    type="text"
-                    value={mcpArgs}
-                    onChange={(e) => setMcpArgs(e.target.value)}
-                    placeholder="-y @modelcontextprotocol/server-filesystem /workspace"
-                    className="w-full px-3 py-2 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
-                  />
-                </div>
-              </>
-            )}
-
-            <button
-              type="submit"
-              disabled={!isConnected || !mcpName.trim()}
-              className="w-full py-2 text-xs font-semibold rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] disabled:opacity-40"
-            >
-              Save MCP Server
-            </button>
-          </form>
-
-          <div className="p-5 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-3">
-            <div className="text-xs font-semibold text-[var(--text-primary)]">
-              Import Claude / Cursor mcpServers JSON
-            </div>
-            <textarea
-              value={mcpImportJson}
-              onChange={(e) => setMcpImportJson(e.target.value)}
-              rows={4}
-              placeholder='{"mcpServers":{"github":{"url":"..."}}}'
-              className="w-full px-3 py-2 text-xs font-mono rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] outline-none"
-            />
-            <button
-              type="button"
-              onClick={handleImportMcp}
-              disabled={!isConnected || !mcpImportJson.trim()}
-              className="w-full py-1.5 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-strong)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:opacity-40"
-            >
-              Import JSON
-            </button>
-          </div>
+          <McpPanelRegisterForms
+            isConnected={isConnected}
+            handleSaveMcp={handleSaveMcp}
+            handleImportMcp={handleImportMcp}
+            mcpName={mcpName}
+            setMcpName={setMcpName}
+            mcpTransport={mcpTransport}
+            setMcpTransport={setMcpTransport}
+            mcpUrl={mcpUrl}
+            setMcpUrl={setMcpUrl}
+            mcpCommand={mcpCommand}
+            setMcpCommand={setMcpCommand}
+            mcpArgs={mcpArgs}
+            setMcpArgs={setMcpArgs}
+            mcpImportJson={mcpImportJson}
+            setMcpImportJson={setMcpImportJson}
+          />
         </div>
       </div>
       )}
