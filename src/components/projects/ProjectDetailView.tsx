@@ -1,20 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  ArrowLeft,
-  BarChart3,
-  BrainCircuit,
-  FileCode2,
-  FolderOpen,
-  GitBranch,
-  KanbanSquare,
-  LayoutDashboard,
-  MessageSquarePlus,
-  Settings,
-  SlidersHorizontal,
-  Users,
-} from 'lucide-react';
+import { ArrowLeft, FolderOpen } from 'lucide-react';
 import {
   GatewayProject,
   GatewaySessionSummary,
@@ -52,48 +39,14 @@ import { ProjectSettingsTab } from './ProjectSettingsTab';
 import { ProjectGitHubTab } from './ProjectGitHubTab';
 import { ProjectCortexView } from './cortex/ProjectCortexView';
 import { ProjectTasksView } from '../tasks/ProjectTasksView';
-import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
-import { ProjectIcon } from './ProjectIcon';
-import { ProjectIconPicker } from './ProjectIconPicker';
 import {
   ProjectIconConfig,
   mergeProjectIconIntoMetadata,
-  readProjectIconFromMetadata,
 } from '../../lib/projects/projectIcon';
+import { PROJECT_TABS, ProjectDetailViewHeader } from './ProjectDetailViewHeader';
+import type { ProjectTabId } from './ProjectDetailViewHeader';
 
-export type ProjectTabId =
-  | 'overview'
-  | 'tasks'
-  | 'cortex'
-  | 'github'
-  | 'instructions'
-  | 'defaults'
-  | 'teams'
-  | 'usage'
-  | 'settings';
-
-interface ProjectTabDef {
-  id: ProjectTabId;
-  label: string;
-  icon: React.FC<{ className?: string }>;
-}
-
-/**
- * Extensible registry for per-project views.
- * Future project modules (e.g. Tasks, Environments, Releases) can be registered here
- * without changing the shell layout or routing contract.
- */
-const PROJECT_TABS: readonly ProjectTabDef[] = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'tasks', label: 'Tasks', icon: KanbanSquare },
-  { id: 'cortex', label: 'Cortex', icon: BrainCircuit },
-  { id: 'github', label: 'GitHub', icon: GitBranch },
-  { id: 'instructions', label: 'Instructions & .eay', icon: FileCode2 },
-  { id: 'defaults', label: 'Defaults', icon: SlidersHorizontal },
-  { id: 'teams', label: 'Teams & Access', icon: Users },
-  { id: 'usage', label: 'Usage', icon: BarChart3 },
-  { id: 'settings', label: 'Settings', icon: Settings },
-] as const;
+export type { ProjectTabId };
 
 const VALID_TABS = new Set<string>(PROJECT_TABS.map((t) => t.id));
 
@@ -331,130 +284,22 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
     <div className="flex-1 flex flex-col min-h-0 bg-[var(--bg-canvas)] text-[var(--text-primary)] overflow-hidden">
       {/* Page Header & Tab Bar (hidden when Cortex Full View is active) */}
       {!(activeTab === 'cortex' && cortexFullView) && (
-      <header className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 pt-4">
-        <div className="w-full">
-          <div className="flex flex-wrap items-start justify-between gap-4 pb-3.5">
-            <div className="min-w-0 space-y-1">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onBackToWorkspace}
-                  className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  Back to Chat
-                </button>
-                <span className="text-[var(--text-muted)]">/</span>
-                <span className="text-xs text-[var(--text-muted)]">Project</span>
-              </div>
-
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="relative shrink-0" ref={iconPopoverRef}>
-                  <button
-                    type="button"
-                    onClick={() => setIconPopoverOpen((prev) => !prev)}
-                    aria-label="Customize project icon"
-                    aria-expanded={iconPopoverOpen}
-                    title="Customize project icon"
-                    className={`w-8 h-8 rounded-[var(--radius-sm)] border flex items-center justify-center transition-colors cursor-pointer ${
-                      iconPopoverOpen
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                        : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]'
-                    }`}
-                  >
-                    <ProjectIcon project={project} config={config} className="w-5 h-5" />
-                  </button>
-                  {iconPopoverOpen && (
-                    <div
-                      role="dialog"
-                      aria-label="Customize project icon"
-                      className="absolute left-0 top-full mt-2 z-40 w-[332px] max-w-[calc(100vw-2rem)] rounded-[var(--radius-base)] border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl p-1"
-                    >
-                      <ProjectIconPicker
-                        compact
-                        project={project}
-                        config={config}
-                        value={readProjectIconFromMetadata(project.metadata)}
-                        onChange={(next) => void handleQuickSaveIcon(next)}
-                      />
-                    </div>
-                  )}
-                </div>
-                <h1 className={`text-lg font-semibold tracking-tight text-[var(--text-primary)] truncate ${NAME_PRIVACY_CLASS}`}>
-                  {project.name}
-                </h1>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono text-[var(--text-muted)]">
-                <span className="truncate max-w-md">{project.root || 'No workspace root'}</span>
-                {gitQuery.data?.isGit && (
-                  <>
-                    <span>·</span>
-                    <span>{gitQuery.data.branch || 'HEAD'}</span>
-                  </>
-                )}
-                <span>·</span>
-                <span className="tabular-nums">
-                  {localSessions.length} session{localSessions.length === 1 ? '' : 's'}
-                </span>
-                <span>·</span>
-                <span className="tabular-nums">
-                  {linkedTeamCount} team{linkedTeamCount === 1 ? '' : 's'}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              {project.root && onToggleFiles && (
-                <button
-                  type="button"
-                  onClick={onToggleFiles}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-                >
-                  <FolderOpen className="w-3.5 h-3.5" />
-                  Files
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onNewChatInProject(project.id)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 transition-opacity cursor-pointer"
-              >
-                <MessageSquarePlus className="w-3.5 h-3.5" />
-                New Chat
-              </button>
-            </div>
-          </div>
-
-          {/* Flush Tab Bar */}
-          <nav
-            aria-label="Project sections"
-            className="flex items-center gap-1 -mb-px overflow-x-auto"
-          >
-            {PROJECT_TABS.map((t) => {
-              const Icon = t.icon;
-              const active = activeTab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => selectTab(t.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-medium border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
-                    active
-                      ? 'border-[var(--accent)] text-[var(--text-primary)]'
-                      : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  {t.label}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-      </header>
+      <ProjectDetailViewHeader
+        project={project}
+        config={config}
+        gitStatus={gitQuery.data}
+        localSessionCount={localSessions.length}
+        linkedTeamCount={linkedTeamCount}
+        activeTab={activeTab}
+        iconPopoverOpen={iconPopoverOpen}
+        setIconPopoverOpen={setIconPopoverOpen}
+        iconPopoverRef={iconPopoverRef}
+        onBackToWorkspace={onBackToWorkspace}
+        onToggleFiles={onToggleFiles}
+        onNewChatInProject={onNewChatInProject}
+        handleQuickSaveIcon={handleQuickSaveIcon}
+        selectTab={selectTab}
+      />
       )}
 
       {/* Main Content */}
