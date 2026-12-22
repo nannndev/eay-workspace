@@ -256,8 +256,13 @@ export async function streamChatCompletion(opts: StreamChatOptions): Promise<voi
       const payload = line.slice(5).trim();
       if (payload === '[DONE]') return;
 
+      let streamError: string | undefined;
       try {
         const parsed = JSON.parse(payload);
+        // The gateway streams while tools still run, so a failure can follow text already shown.
+        if (parsed?.error || parsed?.type === 'error') {
+          streamError = parsed.error?.message || parsed.message || 'The response was interrupted';
+        }
         if (parsed.usage && opts.onUsage) {
           opts.onUsage(parsed.usage);
         }
@@ -288,6 +293,10 @@ export async function streamChatCompletion(opts: StreamChatOptions): Promise<voi
         }
       } catch {
         // Ignore partial or heartbeat SSE chunks
+      }
+      if (streamError) {
+        await reader.cancel().catch(() => {});
+        throw new Error(streamError);
       }
     }
   }
