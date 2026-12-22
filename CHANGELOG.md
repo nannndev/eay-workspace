@@ -4,7 +4,16 @@ All notable changes to **EAY Workspace** (`eay-workspace`) are documented in thi
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-22
+
+### Added
+- **Live answers while tools run**: with eay-core 0.19.0, text appears as the model writes it, also between tool calls, instead of all at once at the end.
+
+### Fixed
+- **Interrupted answers show the error**: when a request fails after part of the answer arrived, the chat keeps the text and shows the reason. Previously the answer just stopped.
+
 ### Changed
+- **MIN_CORE_VERSION 0.19.0**: the desktop sidecar replaces older cores (was 0.17.1). On first start, eay-core moves saved sessions to a new table that older cores cannot read.
 - **File-size standard**: every source file under `src/` is 600 lines or fewer (target 500). `npm run lint` and the new CI workflow fail a file that grows past the limit. 68 files over 600 lines were split without behavior changes (#67, #68, #69). Rules are in `AGENTS.md`.
 - **Layer direction**: `hooks/` and `lib/` no longer import runtime code from `components/`, and `npm run lint` checks it. The toast API moved to `hooks/ui/useToast` and agent metrics moved to `lib/agents/agentMetrics`. The old import paths still re-export both.
 - **Feature subfolders**: domain folders with more than about 20 files are grouped into subfolders (`workspace/chat`, `workspace/composer`, `agents/skills`, `gateway/mcp`, and others).
