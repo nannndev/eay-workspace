@@ -230,7 +230,7 @@ export function useChatSessionPaneRunState({
       ...(input.trim() ? [{ role: 'user' as const, content: input.trim() }] : []),
     ];
     return buildChatRequestSpec({
-      config,
+      config: config.adminToken ? { ...config, adminToken: '<admin-token>' } : config, // shown and copied as text
       model: session.model,
       protocol: session.protocol,
       messages: msgs.length > 0 ? msgs : [{ role: 'user', content: 'Hello gateway' }],
