@@ -46,6 +46,19 @@ describe('useWorkspaceSessions', () => {
     expect(result.current.activeSession.id).toBe('sess_1');
   });
 
+  it('keeps the same list when an update changes nothing, so effects that update a session cannot loop', () => {
+    saveSessions([createSession('vibe', null, { id: 'sess_1' })]);
+    const { result } = renderHook(() => useWorkspaceSessions('sess_1'));
+    const before = result.current.sessions;
+
+    act(() => result.current.updateSessionById('sess_1', (s) => s));
+    act(() => result.current.updateActiveSession((s) => s));
+    expect(result.current.sessions).toBe(before);
+
+    act(() => result.current.updateSessionById('sess_1', (s) => ({ ...s, title: 'New' })));
+    expect(result.current.sessions[0].title).toBe('New');
+  });
+
   it('returns the existing local session id when importing a matching gateway session', async () => {
     const existing = createSession('general', 'prj_1', {
       id: 'gw_raw_id',
