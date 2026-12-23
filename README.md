@@ -1,6 +1,6 @@
 # EAY Workspace
 
-**Agentic AI Workspace, Project Mission Control & Gateway Control Plane** for [`eay-core`](https://github.com/Eay-Core/eay-core) (available as a cross-platform **macOS / Windows / Linux Desktop App** with bundled `eay-core` sidecar, or as a fast static React SPA).
+**Agentic AI Workspace, Project Mission Control & Gateway Control Plane** for [`eay-core`](https://github.com/Eay-Core/eay-core) (available as a cross-platform **macOS / Windows / Linux Desktop App**, or as a fast static React SPA).
 
 Chat and vibe-code against any model, combo, agent, or team; plan and execute **Agentic Project Tasks** with Kanban, List, and Topological DAG Dependency Graphs; inspect live tool calls and subagent trees; review agent diffs through a built-in **Review Gate**; install community & Matt Pocock standard skills; and manage providers, OAuth accounts, virtual keys, MCP servers, and multi-repo GitHub workspaces.
 
@@ -55,10 +55,10 @@ All screenshots below are rendered in **Deep Obsidian (Dark)** and **Paper Studi
 
 ## Download Desktop App
 
-Download the latest signed & bundled installer from [**GitHub Releases**](https://github.com/nannndev/eay-workspace/releases/latest):
+Download the latest signed installer from [**GitHub Releases**](https://github.com/nannndev/eay-workspace/releases/latest):
 
-- **macOS (Apple Silicon & Intel)** — `.dmg` (Developer ID signed & notarized, bundles `eay-core` sidecar)
-- **Windows (x64)** — `.exe` (NSIS) & `.msi` (bundles `eay-core.exe` sidecar)
+- **macOS (Apple Silicon & Intel)** — `.dmg` (Developer ID signed & notarized)
+- **Windows (x64)** — `.exe` (NSIS) & `.msi`
 - **Linux (x64)** — `.AppImage` & `.deb`
 
 ---
@@ -67,7 +67,7 @@ Download the latest signed & bundled installer from [**GitHub Releases**](https:
 
 ### Requirements
 - **Node.js 20+**
-- A running **`eay-core` / `eay-gateway`** daemon (default `http://127.0.0.1:20129`) — or run the Tauri desktop app which auto-manages the bundled sidecar.
+- A running **`eay-core` / `eay-gateway`** daemon (default `http://127.0.0.1:20129`) — or run the Tauri desktop app, which finds and starts the shared `eay-core` on your computer, or offers to install it with one button.
 
 ```sh
 # Start eay-gateway allowing local web dev origins

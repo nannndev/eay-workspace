@@ -8,9 +8,17 @@ All notable changes to **EAY Workspace** (`eay-workspace`) are documented in thi
 - **Skill tools for agents**: when an agent creates, updates, or installs a skill with the new `eay_skills` tools of eay-core, the Skills page refreshes by itself. The assistant shows clean names for these tools, and the MCP page lists them.
 - **Approval details**: the floating approval prompt and the banner above the chat show the tool's arguments, so you can see what you approve. Every approval card shows them as readable text instead of JSON, with real line breaks and long lines wrapped.
 
+### Changed
+- **One shared eay-core**: the desktop app no longer ships its own eay-core. It connects to the one on this computer, which other EAY apps use too, and starts it when it is stopped. The core keeps running after the app closes and exits after 30 minutes without use. Data stays in `~/.eay-gateway` (`%APPDATA%\eay-gateway` on Windows).
+- **Install screen**: without eay-core, one button downloads it, checks its checksum and signature, and starts it. Starting at login is a separate choice and off by default. Nothing is installed without a click.
+- **Older cores are not replaced silently**: the app asks before it updates eay-core or stops one that another app may be using. "Restart Local Gateway" asks first too.
+
 ### Fixed
 - **App re-rendered without stopping during a tool run**: while a chat run had tool events or waited for approval, every render started another one. This used CPU and held back saving the chat until the run ended.
 - **Wrong version in the browser**: outside the desktop app, the workspace called itself v0.3.0 and always offered an update. The version now comes from `package.json`.
+
+### Removed
+- **Fallback ports 20130 to 20139** and the separate data in `~/.eay-gateway-workspace`. If that folder exists, the app says so and leaves it alone.
 
 ## [0.9.2] - 2026-12-22
 

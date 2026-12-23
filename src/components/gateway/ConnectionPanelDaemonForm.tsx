@@ -1,7 +1,7 @@
 import React from 'react';
 import { Check, ChevronDown, ChevronUp, Copy, Plug, RefreshCw } from 'lucide-react';
 import { GatewayConfig, GatewayHealth } from '../../types/gateway';
-import { DesktopAppInfo, restartLocalCore } from '../../lib/tauri';
+import { LocalCoreControls } from './LocalCoreControls';
 
 interface ConnectionPanelDaemonFormProps {
   config: GatewayConfig;
@@ -10,21 +10,15 @@ interface ConnectionPanelDaemonFormProps {
   isDesktop: boolean;
   draftConfig: GatewayConfig;
   setDraftConfig: (next: GatewayConfig) => void;
-  desktopInfo: DesktopAppInfo | null;
-  setDesktopInfo: (info: DesktopAppInfo) => void;
   showAdvancedAuth: boolean;
   setShowAdvancedAuth: React.Dispatch<React.SetStateAction<boolean>>;
   corsCmd: string;
   copiedCors: boolean;
   setCopiedCors: (copied: boolean) => void;
-  restartingCore: boolean;
-  setRestartingCore: (restarting: boolean) => void;
-  onRefreshAll: () => Promise<void>;
-  setNotice: (msg: string) => void;
   onSubmit: (e: React.FormEvent) => void;
 }
 
-/** Connection tab: daemon URL, optional admin token / virtual key, CORS hint and local gateway restart. */
+/** Connection tab: daemon URL, optional admin token / virtual key, CORS hint and the local eay-core. */
 export const ConnectionPanelDaemonForm: React.FC<ConnectionPanelDaemonFormProps> = ({
   config,
   health,
@@ -32,17 +26,11 @@ export const ConnectionPanelDaemonForm: React.FC<ConnectionPanelDaemonFormProps>
   isDesktop,
   draftConfig,
   setDraftConfig,
-  desktopInfo,
-  setDesktopInfo,
   showAdvancedAuth,
   setShowAdvancedAuth,
   corsCmd,
   copiedCors,
   setCopiedCors,
-  restartingCore,
-  setRestartingCore,
-  onRefreshAll,
-  setNotice,
   onSubmit: handleSaveAndTest,
 }) => {
   return (
@@ -87,12 +75,11 @@ export const ConnectionPanelDaemonForm: React.FC<ConnectionPanelDaemonFormProps>
         />
       </div>
 
-      {(health.status === 'offline' || health.status === 'cors_blocked') &&
-        (desktopInfo?.core_error || health.error) && (
-          <div className="px-3 py-2 rounded-[var(--radius-sm)] bg-rose-500/10 border border-rose-500/25 text-[11px] text-rose-300 font-mono break-all">
-            {desktopInfo?.core_error || health.error}
-          </div>
-        )}
+      {(health.status === 'offline' || health.status === 'cors_blocked') && health.error && (
+        <div className="px-3 py-2 rounded-[var(--radius-sm)] bg-rose-500/10 border border-rose-500/25 text-[11px] text-rose-300 font-mono break-all">
+          {health.error}
+        </div>
+      )}
 
       {isDesktop ? (
         <div className="pt-1">
@@ -172,34 +159,9 @@ export const ConnectionPanelDaemonForm: React.FC<ConnectionPanelDaemonFormProps>
         </div>
       )}
 
+      <LocalCoreControls />
+
       <div className="flex items-center justify-end gap-2">
-        {isDesktop && (
-          <button
-            type="button"
-            disabled={restartingCore}
-            onClick={async () => {
-              setRestartingCore(true);
-              try {
-                const info = await restartLocalCore();
-                if (info) setDesktopInfo(info);
-                window.setTimeout(() => {
-                  void onRefreshAll();
-                }, 900);
-                setNotice(
-                  info?.core_error
-                    ? `Local gateway error: ${info.core_error}`
-                    : 'Restarting local eay-core gateway…'
-                );
-              } finally {
-                setRestartingCore(false);
-              }
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-50"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${restartingCore ? 'animate-spin' : ''}`} />
-            <span>{isConnected ? 'Restart Local Gateway' : 'Start Local Gateway'}</span>
-          </button>
-        )}
         <button
           type="submit"
           className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90"

@@ -26,6 +26,7 @@ import { WelcomeOnboardingModal } from './WelcomeOnboardingModal';
 import { FloatingApprovalToast } from './FloatingApprovalToast';
 import { DesktopUpdateBanner } from './DesktopUpdateBanner';
 import { DesktopSplashOverlay } from './DesktopSplashOverlay';
+import { LocalCoreSetup } from './LocalCoreSetup';
 import type {
   AppApprovals,
   AppChatStream,
@@ -430,6 +431,12 @@ export function AppOverlays({
         }}
       />
 
+      <LocalCoreSetup
+        onUseRemote={() => {
+          setWelcomeOpen(false);
+          navigate('/gateway/connection');
+        }}
+      />
       <DesktopUpdateBanner updater={updater} />
       <DesktopSplashOverlay health={gw.health} isAscii={theme.isAscii} />
     </>

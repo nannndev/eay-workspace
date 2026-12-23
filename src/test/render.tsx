@@ -47,6 +47,10 @@ export function renderWithGateway(
     liveEvents: [],
     ping: async () => {},
     refresh: () => queryClient.invalidateQueries({ queryKey: ['gw'] }),
+    localCore: null,
+    checkLocalCore: async () => null,
+    localCoreSetupOpen: true,
+    setLocalCoreSetupOpen: () => {},
     ...connection,
   };
   return render(

@@ -17,11 +17,7 @@ import {
   updateRoutingSettings,
 } from '../../lib/gateway';
 import { normalizeBattleBaseUrl } from '../../lib/workspace/battleLink';
-import {
-  DesktopAppInfo,
-  getDesktopAppInfo,
-  isTauriDesktop,
-} from '../../lib/tauri';
+import { isTauriDesktop } from '../../lib/tauri';
 import { ConnectionPanelRoutingPresets } from './ConnectionPanelRoutingPresets';
 import { ConnectionPanelDaemonForm } from './ConnectionPanelDaemonForm';
 import { ConnectionPanelRoutingColumn } from './ConnectionPanelRoutingColumn';
@@ -37,15 +33,6 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
   const [showAdvancedAuth, setShowAdvancedAuth] = useState(
     () => !isDesktop || Boolean(config.adminToken.trim() || config.virtualKey.trim())
   );
-  const [desktopInfo, setDesktopInfo] = useState<DesktopAppInfo | null>(null);
-  const [restartingCore, setRestartingCore] = useState(false);
-
-  useEffect(() => {
-    if (!isDesktop) return;
-    void getDesktopAppInfo().then((info) => {
-      if (info) setDesktopInfo(info);
-    });
-  }, [isDesktop, health.status]);
   const { data: routingSettings = null } = useRoutingSettings();
   const { data: combos = {} } = useCombos();
   const [draftConfig, setDraftConfig] = useState<GatewayConfig>(config);
@@ -248,17 +235,11 @@ export const ConnectionPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
           isDesktop={isDesktop}
           draftConfig={draftConfig}
           setDraftConfig={setDraftConfig}
-          desktopInfo={desktopInfo}
-          setDesktopInfo={setDesktopInfo}
           showAdvancedAuth={showAdvancedAuth}
           setShowAdvancedAuth={setShowAdvancedAuth}
           corsCmd={corsCmd}
           copiedCors={copiedCors}
           setCopiedCors={setCopiedCors}
-          restartingCore={restartingCore}
-          setRestartingCore={setRestartingCore}
-          onRefreshAll={onRefreshAll}
-          setNotice={setNotice}
           onSubmit={handleSaveAndTest}
         />
 

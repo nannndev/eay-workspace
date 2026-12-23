@@ -7,55 +7,65 @@ export function isTauriDesktop(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
-export interface DesktopAppInfo {
-  name: string;
-  version: string;
-  os: string;
-  arch: string;
-  core_managed: boolean;
-  core_port?: number;
-  core_url?: string;
-  core_error: string | null;
+/** What the app can do about the eay-core on this computer; see `State` in src-tauri/src/local_core.rs. */
+export type LocalCoreState =
+  | 'running'
+  | 'install'
+  | 'update'
+  | 'brew'
+  | 'switch'
+  | 'port_in_use'
+  | 'failed';
+
+/** The eay-core that all EAY apps on this computer share. */
+export interface LocalCore {
+  state: LocalCoreState;
+  url: string;
+  running_version: string | null;
+  installed_version: string | null;
+  error: string | null;
+  /** Data of the separate core that versions up to 0.9 started when the port was taken. */
+  old_data_dir: string | null;
 }
 
-export async function getDesktopAppInfo(): Promise<DesktopAppInfo | null> {
+/** Connects to the shared core and starts it when it is installed. Never installs anything. */
+export async function ensureLocalCore(): Promise<LocalCore | null> {
   if (!isTauriDesktop()) return null;
   try {
     const { invoke } = await import('@tauri-apps/api/core');
-    return await invoke<DesktopAppInfo>('get_desktop_app_info');
+    return await invoke<LocalCore>('ensure_local_core');
   } catch {
     return null;
   }
 }
 
-export async function ensureLocalCoreRunning(): Promise<DesktopAppInfo | null> {
-  if (!isTauriDesktop()) return null;
-  try {
-    const { invoke } = await import('@tauri-apps/api/core');
-    return await invoke<DesktopAppInfo>('ensure_local_core_running');
-  } catch {
-    return null;
-  }
+// The functions below run on a click and reject with a message to show.
+
+export async function installLocalCore(
+  startAtLogin: boolean,
+  onProgress: (percent: number) => void
+): Promise<LocalCore> {
+  const { invoke, Channel } = await import('@tauri-apps/api/core');
+  const progress = new Channel<number>();
+  progress.onmessage = onProgress;
+  return invoke<LocalCore>('install_local_core', { startAtLogin, progress });
 }
 
-export async function stopLocalCore(): Promise<void> {
-  if (!isTauriDesktop()) return;
-  try {
-    const { invoke } = await import('@tauri-apps/api/core');
-    await invoke('stop_local_core');
-  } catch {
-    // ignore if unavailable
-  }
+export async function updateLocalCore(): Promise<LocalCore> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<LocalCore>('update_local_core');
 }
 
-export async function restartLocalCore(): Promise<DesktopAppInfo | null> {
-  if (!isTauriDesktop()) return null;
-  try {
-    const { invoke } = await import('@tauri-apps/api/core');
-    return await invoke<DesktopAppInfo>('restart_local_core');
-  } catch {
-    return null;
-  }
+/** Stops the running core, which other apps may be using, and starts the installed one. */
+export async function restartLocalCore(): Promise<LocalCore> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<LocalCore>('restart_local_core');
+}
+
+/** Reads (no argument) or sets start at login. Null when Homebrew manages it or nothing is installed. */
+export async function localCoreStartAtLogin(enable?: boolean): Promise<boolean | null> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<boolean | null>('local_core_start_at_login', { enable: enable ?? null });
 }
 
 export async function getLocalEnvAdminToken(): Promise<string | null> {

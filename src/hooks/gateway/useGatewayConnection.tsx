@@ -11,10 +11,10 @@ import { loadGatewayConfig, saveGatewayConfig } from '../../lib/workspace/worksp
 import { gwKey } from './gatewayQueries';
 import { hydrateWorkspacePrefs, pauseWorkspacePrefSync } from '../../lib/workspace/prefSync';
 import {
-  ensureLocalCoreRunning,
-  getDesktopAppInfo,
+  ensureLocalCore,
   getLocalEnvAdminToken,
   isTauriDesktop,
+  type LocalCore,
 } from '../../lib/tauri';
 
 const LOCAL_DEFAULT_CORE_URL_RE = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\]):201(?:29|3[0-9])(?:\/|$)/i;
@@ -35,6 +35,13 @@ export interface GatewayConnection {
   ping: () => Promise<void>;
   /** Re-probe health and refetch every gateway query. */
   refresh: () => Promise<void>;
+  /** The shared eay-core on this computer; null in a browser and with a remote gateway URL. */
+  localCore: LocalCore | null;
+  /** Look for the local eay-core again, and start it when it is installed. */
+  checkLocalCore: () => Promise<LocalCore | null>;
+  /** Whether the install screen may show; the user can put it aside. */
+  localCoreSetupOpen: boolean;
+  setLocalCoreSetupOpen: (open: boolean) => void;
 }
 
 export const GatewayContext = createContext<GatewayConnection | null>(null);
@@ -80,48 +87,42 @@ export function GatewayProvider({ children }: { children: React.ReactNode }) {
     setConfig(next); // query keys include the config, so every list refetches on its own
   }, []);
 
-  // On desktop boot, align local gateway URL with the sidecar's active port (e.g. 20130 fallback
-  // when port 20129 is occupied by an older eay-core from another app like OpenNotchi).
-  useEffect(() => {
-    if (!isTauriDesktop()) return;
-    let cancelled = false;
-    void getDesktopAppInfo().then((info) => {
-      if (cancelled || !info?.core_url) return;
-      const target = info.core_url.replace(/\/+$/, '');
+  const usesLocalCore = isTauriDesktop() && LOCAL_DEFAULT_CORE_URL_RE.test(config.baseUrl.trim());
+  const [checkedCore, setCheckedCore] = useState<LocalCore | null>(null);
+  const [localCoreSetupOpen, setLocalCoreSetupOpen] = useState(true);
+  const localCore = usesLocalCore ? checkedCore : null;
+
+  const checkLocalCore = useCallback(async () => {
+    lastEnsureCoreAtRef.current = Date.now();
+    const core = await ensureLocalCore();
+    setCheckedCore(core);
+    if (core) {
+      // Versions up to 0.9 saved a fallback port (20130 to 20139) that nothing uses any more.
       setConfig((prev) => {
         const current = prev.baseUrl.trim().replace(/\/+$/, '');
-        if (!LOCAL_DEFAULT_CORE_URL_RE.test(current) || current === target) return prev;
-        const next = { ...prev, baseUrl: target };
+        if (!LOCAL_DEFAULT_CORE_URL_RE.test(current) || current === core.url) return prev;
+        const next = { ...prev, baseUrl: core.url };
         saveGatewayConfig(next);
         return next;
       });
-    });
-    return () => {
-      cancelled = true;
-    };
+    }
+    return core;
   }, []);
+
+  // Also when a core already answers: it may be too old. A remote gateway needs none of this.
+  useEffect(() => {
+    if (usesLocalCore) void checkLocalCore();
+  }, [usesLocalCore, checkLocalCore]);
 
   const ping = useCallback(async () => {
     let result = await probeGatewayHealth(config);
     if (
       (result.status === 'offline' || result.status === 'cors_blocked') &&
-      isTauriDesktop() &&
-      LOCAL_DEFAULT_CORE_URL_RE.test(config.baseUrl.trim())
+      usesLocalCore &&
+      Date.now() - lastEnsureCoreAtRef.current > 15000
     ) {
-      const now = Date.now();
-      if (now - lastEnsureCoreAtRef.current > 15000) {
-        lastEnsureCoreAtRef.current = now;
-        const info = await ensureLocalCoreRunning();
-        const fallbackUrl = info?.core_url?.replace(/\/+$/, '');
-        const currentUrl = config.baseUrl.trim().replace(/\/+$/, '');
-        if (fallbackUrl && fallbackUrl !== currentUrl) {
-          saveConfig({ ...config, baseUrl: fallbackUrl });
-          return;
-        }
-        if (info?.core_error) {
-          result = { ...result, error: info.core_error };
-        }
-      }
+      const core = await checkLocalCore();
+      if (core?.error) result = { ...result, error: core.error };
     }
     if (
       result.status === 'unauthorized' &&
@@ -144,7 +145,7 @@ export function GatewayProvider({ children }: { children: React.ReactNode }) {
       status: result.status,
       source: 'health',
     });
-  }, [config, recordLatencySample, saveConfig]);
+  }, [config, recordLatencySample, saveConfig, usesLocalCore, checkLocalCore]);
 
   const refresh = useCallback(async () => {
     await Promise.all([ping(), queryClient.invalidateQueries({ queryKey: ['gw'] })]);
@@ -228,8 +229,12 @@ export function GatewayProvider({ children }: { children: React.ReactNode }) {
       liveEvents,
       ping,
       refresh,
+      localCore,
+      checkLocalCore,
+      localCoreSetupOpen,
+      setLocalCoreSetupOpen,
     }),
-    [config, saveConfig, health, isConnected, latencyHistory, lastHeartbeatTs, liveEvents, ping, refresh]
+    [config, saveConfig, health, isConnected, latencyHistory, lastHeartbeatTs, liveEvents, ping, refresh, localCore, checkLocalCore, localCoreSetupOpen]
   );
 
   return <GatewayContext.Provider value={value}>{children}</GatewayContext.Provider>;
