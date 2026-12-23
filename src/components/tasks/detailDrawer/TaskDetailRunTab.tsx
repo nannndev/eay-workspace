@@ -2,6 +2,7 @@ import React from 'react';
 import { Check, ExternalLink, Loader2, Play, ShieldAlert, Square, X } from 'lucide-react';
 import { ProjectTaskDetail, ProjectTaskRecord, TaskRunRecord } from '../../../types/tasks';
 import { TaskDetailDrawerQueries } from '../../../hooks/tasks/useTaskDetailDrawerQueries';
+import { formatApprovalArguments } from '../../../lib/agents/approvalArguments';
 
 interface TaskDetailRunTabProps {
   task: ProjectTaskDetail | ProjectTaskRecord;
@@ -123,9 +124,9 @@ export const TaskDetailRunTab: React.FC<TaskDetailRunTabProps> = ({
                   </button>
                 </div>
               </div>
-              {apr.arguments && Object.keys(apr.arguments).length > 0 && (
-                <pre className="text-[10.5px] font-mono text-[var(--text-muted)] bg-[var(--bg-canvas)] p-2 rounded-[6px] overflow-x-auto max-h-28">
-                  {JSON.stringify(apr.arguments, null, 2)}
+              {formatApprovalArguments(apr.arguments) && (
+                <pre className="text-[10.5px] font-mono text-[var(--text-muted)] bg-[var(--bg-canvas)] p-2 rounded-[6px] whitespace-pre-wrap break-words overflow-auto max-h-40">
+                  {formatApprovalArguments(apr.arguments)}
                 </pre>
               )}
             </div>

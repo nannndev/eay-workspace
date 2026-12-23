@@ -44,7 +44,7 @@ export function useAppUiActions({
   newSession,
   openSession,
 }: UseAppUiActionsOptions): void {
-  // Workspace Assistant: apply the UI actions its eay_control tools send over /gateway/events.
+  // Workspace Assistant: apply the UI actions its eay_control and eay_skills tools send over /gateway/events.
   uiActionHandlerRef.current = (action: UiAction) => {
     switch (action.kind) {
       case 'set_theme': {
@@ -70,14 +70,7 @@ export function useAppUiActions({
         });
         break;
       case 'reload_data': {
-        const resource =
-          action.what === 'projects'
-            ? 'projects'
-            : action.what === 'agents'
-              ? 'agents'
-              : action.what === 'teams'
-                ? 'teams'
-                : 'gatewaySessions';
+        const resource = action.what === 'sessions' ? 'gatewaySessions' : action.what;
         void queryClient.invalidateQueries({ queryKey: gwKey(config, resource) });
         if (action.what === 'sessions') void ws.refreshFromGateway();
         break;

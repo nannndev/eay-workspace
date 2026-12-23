@@ -84,6 +84,21 @@ export const DEFAULT_BUILTIN_MCP_SERVERS: GatewayBuiltinMcpServer[] = [
     ],
   },
   {
+    name: 'eay_skills',
+    label: 'Skills',
+    description: 'Search, read, create, install, and update skills.',
+    status: 'active',
+    intent_gated: true,
+    tools: [
+      { name: 'read_skill' },
+      { name: 'search_skills' },
+      { name: 'preview_skill' },
+      { name: 'create_skill' },
+      { name: 'update_skill' },
+      { name: 'install_skill' },
+    ],
+  },
+  {
     name: 'eay_control',
     label: 'Gateway Control',
     description: 'Inspect gateway health, providers, and routing status via Assistant.',

@@ -77,4 +77,18 @@ describe('assistantThread', () => {
     expect(steps[1]).toMatchObject({ label: 'set theme', detail: 'paper-studio', kind: 'ui_action' });
     expect(steps[2]).toMatchObject({ label: 'toggle skill', status: 'error', kind: 'tool' });
   });
+
+  it('keeps eay_skills tool calls with a clean label', () => {
+    const steps = extractAssistantRunSteps(
+      [
+        { id: 'run-1', run_id: 'run-1', phase: 'ui_action', ts: 3, meta: { ui: { kind: 'reload_data', what: 'skills' } } },
+        { id: 'run-1', run_id: 'run-1', phase: 'calling_tool', tool: 'mcp__eay_skills__install_skill', ts: 2, meta: { duration_ms: 3, output_preview: '{"ok":true}' } },
+        { id: 'run-1', run_id: 'run-1', phase: 'calling_tool', tool: 'mcp__eay_skills__install_skill', ts: 1 },
+      ],
+      'run-1'
+    );
+    expect(steps).toHaveLength(2);
+    expect(steps[0]).toMatchObject({ label: 'install skill', status: 'done', kind: 'tool' });
+    expect(steps[1]).toMatchObject({ label: 'reload data', kind: 'ui_action' });
+  });
 });

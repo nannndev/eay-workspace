@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { Check, Copy, Loader2, ShieldAlert, X } from 'lucide-react';
 import type { GatewayApproval } from '../../types/gateway';
+import { formatApprovalArguments } from '../../lib/agents/approvalArguments';
 
 interface AssistantApprovalCardProps {
   approval: GatewayApproval;
@@ -17,11 +18,8 @@ export const AssistantApprovalCard: React.FC<AssistantApprovalCardProps> = ({
   const [submitting, setSubmitting] = useState<'allow' | 'deny' | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const toolName = approval.tool.replace(/^mcp__eay_control__/, '');
-  const formattedArgs =
-    typeof approval.arguments === 'string'
-      ? approval.arguments
-      : JSON.stringify(approval.arguments, null, 2);
+  const toolName = approval.tool.replace(/^mcp__eay_(control|skills)__/, '');
+  const formattedArgs = formatApprovalArguments(approval.arguments);
 
   const handleCopyArgs = () => {
     void navigator.clipboard?.writeText(formattedArgs).catch(() => {});
@@ -76,7 +74,7 @@ export const AssistantApprovalCard: React.FC<AssistantApprovalCardProps> = ({
           ?
         </p>
 
-        {formattedArgs && formattedArgs !== '{}' && (
+        {formattedArgs && (
           <pre className="p-2 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[11px] font-mono text-[var(--text-muted)] whitespace-pre-wrap break-words m-0 max-h-36 overflow-auto">
             {formattedArgs}
           </pre>

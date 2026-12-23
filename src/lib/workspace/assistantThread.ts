@@ -186,9 +186,9 @@ export function buildAssistantExplorePrompts(ctx: UiContext): AssistantQuickProm
   ];
 }
 
-/** Format an eay_control tool name into a clean human-readable label. */
+/** Format an eay_control or eay_skills tool name into a clean human-readable label. */
 export function formatAssistantToolName(rawTool: string): string {
-  return rawTool.replace(/^mcp__eay_control__/, '').replace(/_/g, ' ');
+  return rawTool.replace(/^mcp__eay_(control|skills)__/, '').replace(/_/g, ' ');
 }
 
 /**

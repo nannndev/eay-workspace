@@ -1,6 +1,7 @@
 import { Check, ShieldAlert, X } from 'lucide-react';
 import { GatewayApproval } from '../../../types/gateway';
 import { approvalRemainingSeconds } from '../../../lib/agents/approvalTimer';
+import { formatApprovalArguments } from '../../../lib/agents/approvalArguments';
 
 export interface LiveRunActivityPanelApprovalsProps {
   liveApprovals: GatewayApproval[];
@@ -77,11 +78,9 @@ export function LiveRunActivityPanelApprovals({
                 </div>
               )}
             </div>
-            {app.arguments && (
-              <pre className="p-2 rounded-[var(--radius-sm)] bg-[var(--bg-code)] border border-[var(--border-subtle)] text-[11px] font-mono text-[var(--text-secondary)] max-h-28 overflow-auto m-0">
-                {typeof app.arguments === 'string'
-                  ? app.arguments
-                  : JSON.stringify(app.arguments, null, 2)}
+            {formatApprovalArguments(app.arguments) && (
+              <pre className="p-2 rounded-[var(--radius-sm)] bg-[var(--bg-code)] border border-[var(--border-subtle)] text-[11px] font-mono text-[var(--text-secondary)] whitespace-pre-wrap break-words max-h-60 overflow-auto m-0">
+                {formatApprovalArguments(app.arguments)}
               </pre>
             )}
           </div>

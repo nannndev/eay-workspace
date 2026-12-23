@@ -52,6 +52,22 @@ describe('AssistantPanel', () => {
     await waitFor(() => expect(calls.find((c) => c.path === '/gateway/approvals/ap1')?.body).toEqual({ approve: true }));
   });
 
+  it('shows what a skill approval would install', () => {
+    mockGateway({ 'GET /gateway/workspace/sessions': { body: { sessions: [] } } });
+    renderWithGateway(
+      <AssistantPanel
+        open
+        onClose={() => {}}
+        uiContext={ctx}
+        approvals={[{ id: 'ap2', agent: 'eay-assistant', tool: 'mcp__eay_skills__install_skill', arguments: { source: 'acme/skills', skill_id: 'react-testing' } }]}
+        onApprovalAnswered={() => {}}
+        onOpenSettings={() => {}}
+      />
+    );
+    expect(screen.getByText('install_skill')).toBeTruthy();
+    expect(screen.getByText(/acme\/skills/).textContent).toContain('react-testing');
+  });
+
   it('dispatches context-aware quick prompts, supports retry, and closes on Escape', async () => {
     const onClose = vi.fn();
     let count = 0;

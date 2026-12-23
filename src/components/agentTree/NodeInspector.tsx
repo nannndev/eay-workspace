@@ -33,6 +33,7 @@ import {
 } from '../../lib/agentTree/layout';
 import type { LatencySignal, NodeEventRow } from '../../lib/agentTree/signals';
 import type { ComputedAgentMetrics } from '../gateway/GatewayAgentStats';
+import { formatApprovalArguments } from '../../lib/agents/approvalArguments';
 
 
 
@@ -319,10 +320,8 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
                     <div className="font-mono text-[var(--text-primary)]">
                       {selectedNode.approval.tool}
                     </div>
-                    <pre className="p-2.5 rounded-[var(--radius-sm)] bg-[var(--bg-code)] border border-[var(--border-subtle)] text-[11px] font-mono text-[var(--text-secondary)] overflow-x-auto m-0">
-                      {typeof selectedNode.approval.arguments === 'string'
-                        ? selectedNode.approval.arguments
-                        : JSON.stringify(selectedNode.approval.arguments, null, 2)}
+                    <pre className="p-2.5 rounded-[var(--radius-sm)] bg-[var(--bg-code)] border border-[var(--border-subtle)] text-[11px] font-mono text-[var(--text-secondary)] whitespace-pre-wrap break-words max-h-60 overflow-auto m-0">
+                      {formatApprovalArguments(selectedNode.approval.arguments)}
                     </pre>
                     <div className="flex items-center gap-2">
                       <button
