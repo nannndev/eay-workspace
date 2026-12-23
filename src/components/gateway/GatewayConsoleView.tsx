@@ -26,9 +26,10 @@ export const GatewayConsoleView: React.FC<GatewayConsoleViewProps> = ({
   const { data: projects = [] } = useProjects();
   const { data: virtualKeys = [] } = useVirtualKeys();
   const [analyticsDays, setAnalyticsDays] = useState<7 | 14 | 30>(7);
+  const [analyticsApp, setAnalyticsApp] = useState<string | null>(null);
   const { data: usageLogs = [] } = useUsageLogs();
   const { data: stats = null } = useStats();
-  const { data: analytics = null } = useAnalytics(analyticsDays);
+  const { data: analytics = null } = useAnalytics(analyticsDays, analyticsApp);
   const { data: accountUsage = [] } = useAccountUsage();
   // Tab lives in the URL (/gateway/:tab) so it survives refresh and the back button.
   const params = useParams();
@@ -126,6 +127,8 @@ export const GatewayConsoleView: React.FC<GatewayConsoleViewProps> = ({
             analytics={analytics}
             analyticsDays={analyticsDays}
             onChangeAnalyticsDays={setAnalyticsDays}
+            analyticsApp={analyticsApp}
+            onChangeAnalyticsApp={setAnalyticsApp}
             accountUsage={accountUsage}
             usageLogs={usageLogs}
             onRefresh={onRefreshAll}

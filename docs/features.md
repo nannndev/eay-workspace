@@ -64,5 +64,5 @@ A tour of the core workflows in **`eay-workspace`**.
 
 - **Providers & Accounts**: Brand icons across all views, OAuth subscription logins, multi-key API rotation, custom model IDs, and per-account quota/cooldown meters.
 - **Routing & Combos**: Configure `priority` / `round_robin` / `fill_first`, `model_first` / `account_first` failover, provider priority ordering, and custom model combos.
-- **Virtual Keys, MCP, Projects & Analytics**: Manage budgeted virtual keys with tool policies, import/test MCP servers, link projects & root folders, and track token/cost/latency analytics.
+- **Virtual Keys, MCP, Projects & Analytics**: Manage budgeted virtual keys with tool policies, import/test MCP servers, link projects & root folders, and track token/cost/latency analytics, overall or for one app.
 - **Workspace Controls (`/gateway/settings`)**: Configure default models for built-in AI utilities (**Git Commit Message Generator**, **AI Ticket / Task Generator**), default Matt Pocock planning skill, and default new-ticket status.

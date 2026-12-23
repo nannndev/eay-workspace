@@ -12,12 +12,14 @@ export async function getGatewayStats(config: GatewayConfig): Promise<GatewaySta
 
 export async function getGatewayAnalytics(
   config: GatewayConfig,
-  days = 7
+  days = 7,
+  app: string | null = null
 ): Promise<GatewayAnalytics> {
   const tzOffsetMin = -new Date().getTimezoneOffset();
+  const appParam = app === null ? '' : `&app=${encodeURIComponent(app)}`;
   return gwFetch<GatewayAnalytics>(
     config,
-    `/gateway/analytics?days=${days}&tz_offset_min=${tzOffsetMin}`
+    `/gateway/analytics?days=${days}&tz_offset_min=${tzOffsetMin}${appParam}`
   );
 }
 

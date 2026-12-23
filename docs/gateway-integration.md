@@ -11,6 +11,7 @@ When sending chat turns to `/v1/chat/completions`, `/v1/responses`, or `/v1/mess
 | Header | Purpose |
 | :--- | :--- |
 | `Authorization` | Virtual key (`Bearer gw-sk-…`) when configured |
+| `x-eay-app` | Always `eay-workspace`, so the gateway can report usage per app |
 | `x-eay-session-id` | Persists and recalls session memory on the gateway |
 | `x-eay-project` | Binds the turn to a project (`prj_…`), injecting project instructions & `eay_project` tools |
 | `x-eay-team` | Restricts `eay_delegate` calls to the active team roster (`tm_…`) |

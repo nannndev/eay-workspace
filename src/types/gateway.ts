@@ -355,6 +355,8 @@ export interface GatewayUsageRow {
   key_name?: string | null;
   provider: string;
   model: string;
+  /** App that sent the request; missing on cores older than the per-app report. */
+  app?: string | null;
   agent?: string | null;
   team?: string | null;
   input_tokens: number;
@@ -463,45 +465,7 @@ export interface GatewayQuestion {
   expires_at: number;
 }
 
-export interface GatewayStats {
-  requests: number;
-  input_tokens: number;
-  cached_tokens?: number;
-  output_tokens: number;
-  errors: number;
-  active_keys: number;
-  connected_providers: number;
-}
-
-export interface GatewayAnalytics {
-  days?: Array<{
-    date: string;
-    requests: number;
-    input: number;
-    output: number;
-    cached?: number;
-    cost: number;
-  }>;
-  models?: Array<{
-    model: string;
-    provider: string;
-    tokens: number;
-    cost: number;
-  }>;
-  agents?: Array<{
-    agent: string;
-    requests: number;
-    tokens: number;
-    cost: number;
-  }>;
-  teams?: Array<{
-    id: string;
-    name: string;
-    requests: number;
-    tokens: number;
-    cost: number;
-  }>;
-}
+export type { GatewayAnalytics, GatewayStats } from './gatewayUsage';
 
 export interface MessageAttachment {
   id: string;

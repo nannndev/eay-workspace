@@ -15,9 +15,13 @@ export function cleanBaseUrl(url: string): string {
   return normalizeGatewayBaseUrl(url);
 }
 
+/** Names this app in eay-core's per-app usage report. */
+export const APP_HEADER = { 'x-eay-app': 'eay-workspace' };
+
 export function buildAdminHeaders(config: GatewayConfig, extra?: Record<string, string>): HeadersInit {
   const headers: Record<string, string> = {
     'content-type': 'application/json',
+    ...APP_HEADER,
     ...extra,
   };
   if (config.adminToken.trim()) {
@@ -63,7 +67,7 @@ export async function gwFetch<T>(
 
 // V1 Media & Multi-Protocol Endpoints
 export function buildV1Headers(config: GatewayConfig, includeJson = true): Record<string, string> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...APP_HEADER };
   if (includeJson) headers['content-type'] = 'application/json';
   if (config.virtualKey.trim()) {
     headers['authorization'] = `Bearer ${config.virtualKey.trim()}`;
