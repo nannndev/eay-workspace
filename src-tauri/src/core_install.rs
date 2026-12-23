@@ -247,6 +247,11 @@ wLMDjy9FLAuxZ3q4NlEvkgtyhrr0gtTu6KC4KBJdITbbOeAi1zBIYo0v4iTgt8jJpIidRJnp94ABQkJA
     }
 
     #[test]
+    fn the_built_in_release_key_is_usable() {
+        assert!(PublicKey::decode(RELEASE_KEY).is_ok());
+    }
+
+    #[test]
     fn accepts_only_the_signed_bytes_with_the_right_checksum() {
         let asset = asset().unwrap();
         let check = |binary: &[u8], sums: &str, sig: &str| {
