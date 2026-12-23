@@ -19,6 +19,7 @@ describe('parseUiAction', () => {
     expect(parseUiAction(ev({ kind: 'reload_data', what: 'projects' }))).toEqual({ kind: 'reload_data', what: 'projects' });
     expect(parseUiAction(ev({ kind: 'reload_data', what: 'agents' }))).toEqual({ kind: 'reload_data', what: 'agents' });
     expect(parseUiAction(ev({ kind: 'reload_data', what: 'teams' }))).toEqual({ kind: 'reload_data', what: 'teams' });
+    expect(parseUiAction(ev({ kind: 'reload_data', what: 'skills' }))).toEqual({ kind: 'reload_data', what: 'skills' });
   });
 
   it('ignores other events, unknown kinds and unsafe values', () => {

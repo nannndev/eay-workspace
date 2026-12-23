@@ -3,6 +3,7 @@ import { Check, ShieldAlert, Volume2, VolumeX, X } from 'lucide-react';
 import { GatewayApproval } from '../../types/gateway';
 import { approvalRemainingSeconds } from '../../lib/agents/approvalTimer';
 import { AgentCharacterAvatar } from '../agents/AgentCharacterAvatar';
+import { formatApprovalArguments } from '../../lib/agents/approvalArguments';
 
 interface FloatingApprovalToastProps {
   visible: boolean;
@@ -90,6 +91,11 @@ export function FloatingApprovalToast({
               {current.agent ? ` · ${current.agent}` : ''}
             </span>
           </div>
+          {formatApprovalArguments(current.arguments) && (
+            <pre className="p-2 rounded-[var(--radius-sm)] bg-[var(--bg-code)] border border-[var(--border-subtle)] text-[11px] font-mono text-[var(--text-secondary)] whitespace-pre-wrap break-words max-h-40 overflow-auto">
+              {formatApprovalArguments(current.arguments)}
+            </pre>
+          )}
           <div className="flex items-center gap-2">
             <button
               type="button"

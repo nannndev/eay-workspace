@@ -3,6 +3,7 @@ import { AlertCircle, Check, Copy, ShieldAlert } from 'lucide-react';
 import { GatewayApproval, GatewayConfig, GatewayHealth } from '../../types/gateway';
 import { gatewayNeedsCapabilitiesUpgrade } from '../../lib/gateway/capabilities';
 import { approvalRemainingSeconds } from '../../lib/agents/approvalTimer';
+import { formatApprovalArguments } from '../../lib/agents/approvalArguments';
 
 export interface WorkspaceBannersAndUtilityBarBannersProps {
   health: GatewayHealth;
@@ -145,6 +146,11 @@ export const WorkspaceBannersAndUtilityBarBanners: React.FC<
                 Approve
               </button>
             </div>
+            {formatApprovalArguments(app.arguments) && (
+              <pre className="w-full p-2 rounded-[var(--radius-sm)] bg-[var(--bg-code)] border border-[var(--border-subtle)] text-[11px] font-mono text-[var(--text-secondary)] whitespace-pre-wrap break-words max-h-14 overflow-auto m-0">
+                {formatApprovalArguments(app.arguments)}
+              </pre>
+            )}
           </div>
         ))}
       </div>

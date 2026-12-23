@@ -4,6 +4,7 @@ import { answerApproval } from '../../lib/gateway';
 import { GatewayAgent, GatewayApproval, GatewayConfig, GatewayEvent } from '../../types/gateway';
 import { approvalRemainingSeconds } from '../../lib/agents/approvalTimer';
 import { phaseBadgeClass } from '../../lib/agentTree/activityViewPhaseBadgeClass';
+import { formatApprovalArguments } from '../../lib/agents/approvalArguments';
 
 interface ActivityViewApprovalsTabProps {
   config: GatewayConfig;
@@ -129,10 +130,8 @@ export const ActivityViewApprovalsTab: React.FC<ActivityViewApprovalsTabProps> =
                       </button>
                     </div>
                   </div>
-                  <pre className="p-3 rounded-[var(--radius-sm)] bg-[var(--bg-code)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-secondary)] overflow-x-auto m-0">
-                    {typeof app.arguments === 'string'
-                      ? app.arguments
-                      : JSON.stringify(app.arguments, null, 2)}
+                  <pre className="p-3 rounded-[var(--radius-sm)] bg-[var(--bg-code)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-secondary)] whitespace-pre-wrap break-words max-h-96 overflow-auto m-0">
+                    {formatApprovalArguments(app.arguments)}
                   </pre>
                 </div>
               );
