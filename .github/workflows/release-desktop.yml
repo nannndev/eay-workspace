@@ -15,6 +15,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Without the key the install button refuses every download.
+      - name: Check that the eay-core signing key is set
+        run: |
+          ! grep -q REPLACE_WITH src-tauri/core-release-key.pub || { echo "::error::src-tauri/core-release-key.pub still holds the placeholder"; exit 1; }
       - name: Extract release notes from CHANGELOG.md
         shell: bash
         run: |
@@ -77,31 +81,6 @@ jobs:
 
       - name: Install frontend dependencies
         run: npm ci
-
-      - name: Download latest eay-core release binary
-        env:
-          GH_TOKEN: ${{ secrets.EAY_CORE_REPO_TOKEN || github.token }}
-        shell: bash
-        run: |
-          EXT=""
-          if [ "${{ matrix.os }}" = "windows" ]; then EXT=".exe"; fi
-          ASSET="eay-gateway-${{ matrix.target }}${EXT}"
-          DEST="src-tauri/binaries/eay-core-${{ matrix.target }}${EXT}"
-          mkdir -p src-tauri/binaries
-          echo "Downloading ${ASSET} from latest Eay-Core/eay-core release..."
-          for attempt in 1 2 3 4 5; do
-            if gh release download --repo Eay-Core/eay-core --pattern "${ASSET}" --output "${DEST}" --clobber; then
-              break
-            fi
-            if [ "$attempt" -eq 5 ]; then
-              echo "Failed to download ${ASSET} after 5 attempts" >&2
-              exit 1
-            fi
-            echo "Attempt ${attempt} failed, retrying in $((attempt * 5))s..."
-            sleep $((attempt * 5))
-          done
-          if [ "${{ matrix.os }}" != "windows" ]; then chmod +x "${DEST}"; fi
-          ls -lh "${DEST}"
 
       - name: Import Apple Developer ID certificate & notary profile
         if: matrix.os == 'macos' && env.APPLE_CERTIFICATE != ''

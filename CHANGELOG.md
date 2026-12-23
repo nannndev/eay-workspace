@@ -10,10 +10,18 @@ All notable changes to **EAY Workspace** (`eay-workspace`) are documented in thi
 - **Usage per app**: Projects & Usage lists the requests, tokens and cost of each app that uses the gateway. Pick one to filter the charts and the request log. Needs an eay-core that reports apps; older cores show the page as before.
 - Requests name the app (`x-eay-app: eay-workspace`).
 
+### Changed
+- **One shared eay-core**: the desktop app no longer ships its own eay-core. It connects to the one on this computer, which other EAY apps use too, and starts it when it is stopped. The core keeps running after the app closes and exits after 30 minutes without use. Data stays in `~/.eay-gateway` (`%APPDATA%\eay-gateway` on Windows).
+- **Install screen**: without eay-core, one button downloads it, checks its checksum and signature, and starts it. Starting at login is a separate choice and off by default. Nothing is installed without a click.
+- **Older cores are not replaced silently**: the app asks before it updates eay-core or stops one that another app may be using. "Restart Local Gateway" asks first too.
+
 ### Fixed
 - **Chat sends the admin token** when one is set in the gateway settings. eay-core 0.20.0 requires it for projects, MCP servers and the assistant on such gateways.
 - **App re-rendered without stopping during a tool run**: while a chat run had tool events or waited for approval, every render started another one. This used CPU and held back saving the chat until the run ended.
 - **Wrong version in the browser**: outside the desktop app, the workspace called itself v0.3.0 and always offered an update. The version now comes from `package.json`.
+
+### Removed
+- **Fallback ports 20130 to 20139** and the separate data in `~/.eay-gateway-workspace`. If that folder exists, the app says so and leaves it alone.
 
 ## [0.9.2] - 2026-12-22
 
