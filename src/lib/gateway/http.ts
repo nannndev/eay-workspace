@@ -72,5 +72,7 @@ export function buildV1Headers(config: GatewayConfig, includeJson = true): Recor
   if (config.virtualKey.trim()) {
     headers['authorization'] = `Bearer ${config.virtualKey.trim()}`;
   }
+  // Projects, MCP servers and the assistant need it once the gateway has an admin token.
+  if (config.adminToken.trim()) headers['x-admin-token'] = config.adminToken.trim();
   return headers;
 }

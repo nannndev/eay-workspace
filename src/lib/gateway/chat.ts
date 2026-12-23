@@ -5,7 +5,7 @@ import {
   MessageAttachment,
   ReasoningEffort,
 } from '../../types/gateway';
-import { APP_HEADER, cleanBaseUrl } from './http';
+import { buildV1Headers, cleanBaseUrl } from './http';
 
 // Streaming Chat Completions (/v1/chat/completions, /v1/responses, /v1/messages)
 export interface StreamChatOptions {
@@ -40,14 +40,10 @@ export interface StreamChatOptions {
 
 export function buildChatRequestSpec(opts: Omit<StreamChatOptions, 'onToken' | 'onUsage' | 'signal'>) {
   const headers: Record<string, string> = {
-    'content-type': 'application/json',
-    ...APP_HEADER,
+    ...buildV1Headers(opts.config),
     'x-eay-session-id': opts.sessionId,
     'x-eay-run-id': opts.runId,
   };
-  if (opts.config.virtualKey.trim()) {
-    headers['authorization'] = `Bearer ${opts.config.virtualKey.trim()}`;
-  }
   if (opts.projectId) headers['x-eay-project'] = opts.projectId;
   if (opts.teamId) headers['x-eay-team'] = opts.teamId;
   if (opts.executionMode !== 'no_tools') {

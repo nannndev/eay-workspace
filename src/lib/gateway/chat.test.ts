@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { streamChatCompletion } from './chat';
+import { buildChatRequestSpec, streamChatCompletion } from './chat';
 
 function reply(...events: unknown[]) {
   const body = [...events.map((e) => `data: ${JSON.stringify(e)}\n\n`), 'data: [DONE]\n\n'].join('');
@@ -46,4 +46,17 @@ describe('streamChatCompletion', () => {
     reply(chunk, event);
     expect(await run()).toEqual({ text: 'partial', error: 'upstream died' });
   });
+});
+
+it('sends the admin token next to the virtual key', () => {
+  const headers = (adminToken: string) =>
+    buildChatRequestSpec({
+      config: { baseUrl: 'http://gw', adminToken, virtualKey: 'gw-sk-1' },
+      model: 'auto',
+      messages: [{ role: 'user', content: 'hi' }],
+      sessionId: 's',
+      runId: 'r',
+    }).headers;
+  expect(headers(' secret ')).toMatchObject({ 'x-admin-token': 'secret', authorization: 'Bearer gw-sk-1' });
+  expect(headers('')).not.toHaveProperty('x-admin-token');
 });

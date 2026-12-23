@@ -11,6 +11,7 @@ All notable changes to **EAY Workspace** (`eay-workspace`) are documented in thi
 - Requests name the app (`x-eay-app: eay-workspace`).
 
 ### Fixed
+- **Chat sends the admin token** when one is set in the gateway settings. eay-core 0.20.0 requires it for projects, MCP servers and the assistant on such gateways.
 - **App re-rendered without stopping during a tool run**: while a chat run had tool events or waited for approval, every render started another one. This used CPU and held back saving the chat until the run ended.
 - **Wrong version in the browser**: outside the desktop app, the workspace called itself v0.3.0 and always offered an update. The version now comes from `package.json`.
 
