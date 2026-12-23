@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { GatewayHealth } from '../../types/gateway';
-import { DesktopUpdaterState } from '../../hooks/useDesktopUpdater';
+import { APP_VERSION, type DesktopUpdaterState } from '../../hooks/useDesktopUpdater';
 import { EayLogo } from '../ui/EayLogo';
 
 interface AboutAppModalProps {
@@ -85,7 +85,7 @@ export const AboutAppModal: React.FC<AboutAppModalProps> = ({
 
   if (!open || typeof document === 'undefined') return null;
 
-  const workspaceVersion = updater?.currentVersion || '0.3.0';
+  const workspaceVersion = updater?.currentVersion || APP_VERSION;
   const gatewayVersion = health.status === 'ok' ? `v${health.version || '0.13.0'}` : 'Offline';
 
   return createPortal(
