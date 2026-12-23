@@ -8,6 +8,9 @@ All notable changes to **EAY Workspace** (`eay-workspace`) are documented in thi
 - **Skill tools for agents**: when an agent creates, updates, or installs a skill with the new `eay_skills` tools of eay-core, the Skills page refreshes by itself. The assistant shows clean names for these tools, and the MCP page lists them.
 - **Approval details**: the floating approval prompt and the banner above the chat show the tool's arguments, so you can see what you approve. Every approval card shows them as readable text instead of JSON, with real line breaks and long lines wrapped.
 
+### Fixed
+- **App re-rendered without stopping during a tool run**: while a chat run had tool events or waited for approval, every render started another one. This used CPU and held back saving the chat until the run ended.
+
 ## [0.9.2] - 2026-12-22
 
 ### Added

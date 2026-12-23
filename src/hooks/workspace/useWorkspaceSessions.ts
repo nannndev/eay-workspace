@@ -19,6 +19,16 @@ import { buildBranchSession, ForkSessionOptions } from '../../lib/workspace/sess
 
 const SAVE_DEBOUNCE_MS = 800;
 
+/** Apply `updater` to one session. Returns the same list when nothing changed, so React skips the render. */
+function updateOne(
+  list: WorkspaceSession[],
+  id: string,
+  updater: (prev: WorkspaceSession) => WorkspaceSession
+): WorkspaceSession[] {
+  const next = list.map((s) => (s.id === id ? updater(s) : s));
+  return next.every((s, i) => s === list[i]) ? list : next;
+}
+
 /**
  * Workspace chat sessions, stored in the gateway DB (`/gateway/workspace/sessions`) with
  * localStorage as an offline cache. Pass `config` to sync; without it the hook is browser-only.
@@ -159,14 +169,14 @@ export function useWorkspaceSessions(activeSessionId: string | undefined, config
 
   const updateActiveSession = useCallback(
     (updater: (prev: WorkspaceSession) => WorkspaceSession) => {
-      setSessions((prev) => prev.map((s) => (s.id === activeSession.id ? updater(s) : s)));
+      setSessions((prev) => updateOne(prev, activeSession.id, updater));
     },
     [activeSession.id]
   );
 
   const updateSessionById = useCallback(
     (sessionId: string, updater: (prev: WorkspaceSession) => WorkspaceSession) => {
-      setSessions((prev) => prev.map((s) => (s.id === sessionId ? updater(s) : s)));
+      setSessions((prev) => updateOne(prev, sessionId, updater));
     },
     []
   );
