@@ -10,6 +10,7 @@ All notable changes to **EAY Workspace** (`eay-workspace`) are documented in thi
 
 ### Fixed
 - **App re-rendered without stopping during a tool run**: while a chat run had tool events or waited for approval, every render started another one. This used CPU and held back saving the chat until the run ended.
+- **Wrong version in the browser**: outside the desktop app, the workspace called itself v0.3.0 and always offered an update. The version now comes from `package.json`.
 
 ## [0.9.2] - 2026-12-22
 
