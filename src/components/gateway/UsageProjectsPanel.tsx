@@ -19,6 +19,7 @@ import {
 import { ProviderIcon } from './ProviderIcon';
 import { NAME_PRIVACY_CLASS } from '../../lib/ui/privacy';
 import { UsageProjectsPanelAccountQuotas } from './UsageProjectsPanelAccountQuotas';
+import { UsageProjectsPanelApps } from './UsageProjectsPanelApps';
 import { UsageProjectsPanelProjectInspector } from './UsageProjectsPanelProjectInspector';
 
 interface UsageProjectsPanelProps {
@@ -29,6 +30,8 @@ interface UsageProjectsPanelProps {
   analytics: GatewayAnalytics | null;
   analyticsDays?: 7 | 14 | 30;
   onChangeAnalyticsDays?: (days: 7 | 14 | 30) => void;
+  analyticsApp?: string | null;
+  onChangeAnalyticsApp?: (app: string | null) => void;
   accountUsage?: GatewayAccountUsage[];
   usageLogs: GatewayUsageRow[];
   onRefresh: () => Promise<void>;
@@ -44,6 +47,8 @@ export const UsageProjectsPanel: React.FC<UsageProjectsPanelProps> = ({
   analytics,
   analyticsDays = 7,
   onChangeAnalyticsDays,
+  analyticsApp = null,
+  onChangeAnalyticsApp,
   accountUsage = [],
   usageLogs,
   onRefresh,
@@ -57,6 +62,11 @@ export const UsageProjectsPanel: React.FC<UsageProjectsPanelProps> = ({
     usage: GatewayProjectUsage;
   } | null>(null);
   const [loadingProject, setLoadingProject] = useState(false);
+
+  // Older cores send no `apps`: no filter is offered, and a leftover selection is ignored.
+  const apps = analytics?.apps;
+  const app = apps ? analyticsApp : null;
+  const shownLogs = app === null ? usageLogs : usageLogs.filter((row) => (row.app ?? '') === app);
 
   const maxDayTokens = Math.max(
     1,
@@ -139,6 +149,10 @@ export const UsageProjectsPanel: React.FC<UsageProjectsPanelProps> = ({
           setRefreshing={setRefreshing}
           onRefresh={onRefresh}
         />
+      )}
+
+      {apps && onChangeAnalyticsApp && (apps.length > 0 || app !== null) && (
+        <UsageProjectsPanelApps apps={apps} days={analyticsDays} app={app} onChangeApp={onChangeAnalyticsApp} />
       )}
 
       {/* Daily Token Volume Chart */}
@@ -356,7 +370,7 @@ export const UsageProjectsPanel: React.FC<UsageProjectsPanelProps> = ({
         <div className="flex items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-[var(--text-primary)] m-0">
-              Upstream Request Log ({usageLogs.length})
+              Upstream Request Log ({shownLogs.length})
             </h2>
             <p className="text-xs text-[var(--text-muted)] mt-0.5 m-0">
               Every upstream attempt including failovers, latencies, agents, and teams (GET /gateway/usage).
@@ -396,7 +410,7 @@ export const UsageProjectsPanel: React.FC<UsageProjectsPanelProps> = ({
         </div>
 
         <div className="rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
-          {usageLogs.length === 0 ? (
+          {shownLogs.length === 0 ? (
             <div className="p-6 text-xs text-[var(--text-muted)]">
               No usage attempts recorded yet.
             </div>
@@ -407,14 +421,14 @@ export const UsageProjectsPanel: React.FC<UsageProjectsPanelProps> = ({
                   <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] bg-[var(--bg-canvas)]/60">
                     <th className="px-3.5 py-2.5 font-medium">Time</th>
                     <th className="px-3.5 py-2.5 font-medium">Provider / Model</th>
-                    <th className="px-3.5 py-2.5 font-medium">Agent / Team</th>
+                    <th className="px-3.5 py-2.5 font-medium">App / Agent / Team</th>
                     <th className="px-3.5 py-2.5 font-medium">Status</th>
                     <th className="px-3.5 py-2.5 font-medium text-right">Tokens (in/out)</th>
                     <th className="px-3.5 py-2.5 font-medium text-right">Latency</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {usageLogs.map((row) => (
+                  {shownLogs.map((row) => (
                     <tr
                       key={row.id}
                       className="border-b last:border-b-0 border-[var(--border-subtle)] hover:bg-[var(--bg-hover)]/40"
@@ -431,7 +445,7 @@ export const UsageProjectsPanel: React.FC<UsageProjectsPanelProps> = ({
                         </span>
                       </td>
                       <td className="px-3.5 py-2 text-[var(--text-secondary)] whitespace-nowrap">
-                        {[row.agent, row.team, row.key_name].filter(Boolean).join(' · ') || '—'}
+                        {[row.app, row.agent, row.team, row.key_name].filter(Boolean).join(' · ') || '—'}
                       </td>
                       <td className="px-3.5 py-2 whitespace-nowrap">
                         <span

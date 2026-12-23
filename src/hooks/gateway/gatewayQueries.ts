@@ -78,11 +78,15 @@ export const useStats = () => {
     refetchOnMount: 'always',
   });
 };
-export const useAnalytics = (days = 7) => {
+export const useAnalytics = (days = 7, app: string | null = null) => {
   const { config, isConnected } = useGateway();
+  const key = gwKey(config, 'analytics');
   return useQuery({
-    queryKey: [...gwKey(config, 'analytics'), days] as const,
-    queryFn: () => getGatewayAnalytics(config, days),
+    queryKey: [...key, days, app] as const,
+    queryFn: () => getGatewayAnalytics(config, days, app),
+    // Keep the charts on screen while another range or app loads, but never another gateway's data.
+    placeholderData: (previous, query) =>
+      key.every((part, i) => query?.queryKey[i] === part) ? previous : undefined,
     enabled: isConnected,
     staleTime: 10_000,
     refetchOnMount: 'always',

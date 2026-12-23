@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { normalizeGatewayBaseUrl } from './index';
+import { buildChatRequestSpec } from './chat';
+import { buildAdminHeaders, buildV1Headers } from './http';
 import { sectionFromPath } from '../../App';
 
 describe('normalizeGatewayBaseUrl', () => {
@@ -12,6 +14,16 @@ describe('normalizeGatewayBaseUrl', () => {
     ['', 'http://127.0.0.1:20129'],
   ])('%j → %s', (input, out) => {
     expect(normalizeGatewayBaseUrl(input)).toBe(out);
+  });
+});
+
+describe('x-eay-app header', () => {
+  it('names this app on chat, media and management requests', () => {
+    const config = { baseUrl: 'http://gw', adminToken: '', virtualKey: '' };
+    const chat = buildChatRequestSpec({ config, model: 'auto', messages: [], sessionId: 's', runId: 'r' });
+    for (const headers of [chat.headers, buildV1Headers(config, false), buildAdminHeaders(config)]) {
+      expect(headers).toMatchObject({ 'x-eay-app': 'eay-workspace' });
+    }
   });
 });
 
