@@ -11,7 +11,7 @@ All notable changes to **EAY Workspace** (`eay-workspace`) are documented in thi
 ### Changed
 - **One shared eay-core**: the desktop app no longer ships its own eay-core. It connects to the one on this computer, which other EAY apps use too, and starts it when it is stopped. The core keeps running after the app closes and exits after 30 minutes without use. Data stays in `~/.eay-gateway` (`%APPDATA%\eay-gateway` on Windows).
 - **Install screen**: without eay-core, one button downloads it, checks its checksum and signature, and starts it. Starting at login is a separate choice and off by default. Nothing is installed without a click.
-- **Older cores are not replaced silently**: the app asks before it updates eay-core or stops one that another app may be using. "Restart Local Gateway" asks first too.
+- **Older cores are not replaced silently**: the app asks before it updates eay-core or stops one that another app may be using. "Restart Local Gateway" and turning off start at login ask first too.
 
 ### Fixed
 - **App re-rendered without stopping during a tool run**: while a chat run had tool events or waited for approval, every render started another one. This used CPU and held back saving the chat until the run ended.

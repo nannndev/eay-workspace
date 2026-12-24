@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy, Download, Loader2 } from 'lucide-react';
-import { useGateway } from '../../hooks/gateway/useGatewayConnection';
+import { useGateway, type GatewayConnection } from '../../hooks/gateway/useGatewayConnection';
 import { emitToast } from '../../hooks/ui/useToast';
 import {
   installLocalCore,
@@ -52,6 +52,14 @@ const TEXT: Record<SetupState, { title: string; button: string; body: (core: Loc
   },
 };
 
+/** Whether the setup screen covers the app. */
+export function isLocalCoreSetupVisible({
+  localCore,
+  localCoreSetupOpen,
+}: Pick<GatewayConnection, 'localCore' | 'localCoreSetupOpen'>): boolean {
+  return Boolean(localCore && localCore.state !== 'running' && localCoreSetupOpen);
+}
+
 /**
  * Shown when the local eay-core is missing, too old or not starting. Nothing is installed, updated or
  * stopped until the user clicks. Not shown with a remote gateway URL.
@@ -65,7 +73,7 @@ export function LocalCoreSetup({ onUseRemote }: { onUseRemote: () => void }) {
   const [copied, setCopied] = useState(false);
 
   const state = localCore?.state;
-  const visible = Boolean(state && state !== 'running' && localCoreSetupOpen);
+  const visible = isLocalCoreSetupVisible({ localCore, localCoreSetupOpen });
   const oldDataDir = localCore?.old_data_dir;
 
   // Once is enough here; the Connection tab keeps showing it.
@@ -74,6 +82,9 @@ export function LocalCoreSetup({ onUseRemote }: { onUseRemote: () => void }) {
     localStorage.setItem(OLD_DATA_NOTICE_KEY, '1');
     emitToast(`Older, separate eay-core data is in ${oldDataDir}. It is no longer used and was not deleted.`);
   }, [oldDataDir]);
+
+  // It belongs to the state it happened in.
+  useEffect(() => setError(null), [state]);
 
   // Another app or a terminal may fix it in the meantime.
   useEffect(() => {
