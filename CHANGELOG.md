@@ -4,14 +4,16 @@ All notable changes to **EAY Workspace** (`eay-workspace`) are documented in thi
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-24
+
 ### Added
 - **Skill tools for agents**: when an agent creates, updates, or installs a skill with the new `eay_skills` tools of eay-core, the Skills page refreshes by itself. The assistant shows clean names for these tools, and the MCP page lists them.
 - **Approval details**: the floating approval prompt and the banner above the chat show the tool's arguments, so you can see what you approve. Every approval card shows them as readable text instead of JSON, with real line breaks and long lines wrapped.
-- **Usage per app**: Projects & Usage lists the requests, tokens and cost of each app that uses the gateway. Pick one to filter the charts and the request log. Needs an eay-core that reports apps; older cores show the page as before.
+- **Usage per app**: Projects & Usage lists the requests, tokens and cost of each app that uses the gateway. Pick one to filter the charts and the request log. Needs eay-core 0.20.0; older cores show the page as before.
 - Requests name the app (`x-eay-app: eay-workspace`).
 
 ### Changed
-- **One shared eay-core**: the desktop app no longer ships its own eay-core. It connects to the one on this computer, which other EAY apps use too, and starts it when it is stopped. The core keeps running after the app closes and exits after 30 minutes without use. Data stays in `~/.eay-gateway` (`%APPDATA%\eay-gateway` on Windows).
+- **One shared eay-core**: the desktop app no longer ships its own eay-core. It connects to the one on this computer, which other EAY apps use too, and starts it when it is stopped. The core keeps running after the app closes and exits after 30 minutes without use. Data stays in `~/.eay-gateway` (`%APPDATA%\eay-gateway` on Windows), so accounts and chats from 0.9 are kept. After the update the app may ask once to install eay-core.
 - **Install screen**: without eay-core, one button downloads it, checks its checksum and signature, and starts it. Starting at login is a separate choice and off by default. Nothing is installed without a click.
 - **Older cores are not replaced silently**: the app asks before it updates eay-core or stops one that another app may be using. "Restart Local Gateway" and turning off start at login ask first too.
 

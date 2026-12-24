@@ -168,6 +168,18 @@ jobs:
             src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage.sig
             src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
 
+      # A manual run publishes nothing; keep its installers so they can be tried before the tag.
+      - name: Keep the trial installers
+        uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: trial-${{ matrix.target }}
+          retention-days: 7
+          path: |
+            src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+            src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe
+            src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
+
   # The in-app updater reads releases/latest/download/latest.json; build it once all
   # platforms have uploaded their signed update bundles.
   publish-updater-manifest:
