@@ -28,13 +28,14 @@ function Probe() {
   return <output>{`${gw.config.baseUrl} ${gw.localCore?.state ?? 'none'}`}</output>;
 }
 
-async function start(baseUrl: string) {
+async function start(baseUrl: string, extra?: React.ReactNode) {
   saveGatewayConfig({ ...loadGatewayConfig(), baseUrl });
   await act(async () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <GatewayProvider>
           <Probe />
+          {extra}
         </GatewayProvider>
       </QueryClientProvider>
     );
@@ -64,4 +65,22 @@ it('moves a saved fallback port of an older version back to the shared core', as
   await start('http://127.0.0.1:20133');
   await waitFor(() => expect(screen.getByRole('status').textContent).toContain('http://127.0.0.1:20129 '));
   expect(loadGatewayConfig().baseUrl).toBe('http://127.0.0.1:20129');
+});
+
+it('shares a check that is still running instead of queueing another', async () => {
+  let finish = (_: LocalCore) => {};
+  vi.mocked(ensureLocalCore).mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+  let check: () => Promise<LocalCore | null> = async () => null;
+  function Grab() {
+    check = useGateway().checkLocalCore;
+    return null;
+  }
+  await start('http://127.0.0.1:20129', <Grab />);
+  const both = Promise.all([check(), check()]);
+  expect(ensureLocalCore).toHaveBeenCalledTimes(1);
+  await act(async () => finish(MISSING));
+  expect(await both).toEqual([MISSING, MISSING]);
+  void check();
+  expect(ensureLocalCore).toHaveBeenCalledTimes(2);
+  await act(async () => finish(MISSING));
 });

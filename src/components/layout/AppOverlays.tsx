@@ -26,7 +26,7 @@ import { WelcomeOnboardingModal } from './WelcomeOnboardingModal';
 import { FloatingApprovalToast } from './FloatingApprovalToast';
 import { DesktopUpdateBanner } from './DesktopUpdateBanner';
 import { DesktopSplashOverlay } from './DesktopSplashOverlay';
-import { LocalCoreSetup } from './LocalCoreSetup';
+import { isLocalCoreSetupVisible, LocalCoreSetup } from './LocalCoreSetup';
 import type {
   AppApprovals,
   AppChatStream,
@@ -336,7 +336,7 @@ export function AppOverlays({
       )}
 
       <WelcomeOnboardingModal
-        isOpen={welcomeOpen}
+        isOpen={welcomeOpen && !isLocalCoreSetupVisible(gw)}
         onComplete={() => setWelcomeOpen(false)}
         onCreateFirstProject={() => openProjectModal(null)}
         onOpenGateway={() => setNavSection('gateway')}

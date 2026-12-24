@@ -11,7 +11,7 @@ const BUTTON =
 export function LocalCoreControls() {
   const { localCore, checkLocalCore, isConnected, refresh, setLocalCoreSetupOpen } = useGateway();
   const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<'restart' | 'login' | null>(null);
   const [startsAtLogin, setStartsAtLogin] = useState<boolean | null>(null);
   const state = localCore?.state;
 
@@ -24,7 +24,7 @@ export function LocalCoreControls() {
 
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
-    setConfirming(false);
+    setConfirming(null);
     try {
       await action();
     } catch (err) {
@@ -42,17 +42,29 @@ export function LocalCoreControls() {
     await restartLocalCore();
     await start();
   };
+  const changeLogin = async (enable: boolean) => setStartsAtLogin(await localCoreStartAtLogin(enable));
 
   return (
     <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3 text-xs text-[var(--text-secondary)]">
       {confirming ? (
-        <div role="alertdialog" aria-label="Restart eay-core" className="space-y-2">
-          <p>Every EAY app on this computer uses this gateway. Agents that are running are cut off.</p>
+        <div
+          role="alertdialog"
+          aria-label={confirming === 'restart' ? 'Restart eay-core' : 'Do not start eay-core at login'}
+          className="space-y-2"
+        >
+          <p>
+            {confirming === 'login' && 'If eay-core was started at login, this also stops it now. '}
+            Every EAY app on this computer uses this gateway. Agents that are running are cut off.
+          </p>
           <div className="flex gap-2">
-            <button type="button" className={BUTTON} onClick={() => void run(restart)}>
-              Restart anyway
+            <button
+              type="button"
+              className={BUTTON}
+              onClick={() => void run(confirming === 'restart' ? restart : () => changeLogin(false))}
+            >
+              {confirming === 'restart' ? 'Restart anyway' : 'Turn off anyway'}
             </button>
-            <button type="button" className={BUTTON} onClick={() => setConfirming(false)}>
+            <button type="button" className={BUTTON} onClick={() => setConfirming(null)}>
               Cancel
             </button>
           </div>
@@ -61,7 +73,7 @@ export function LocalCoreControls() {
         <button
           type="button"
           disabled={busy}
-          onClick={() => (isConnected ? setConfirming(true) : void run(start))}
+          onClick={() => (isConnected ? setConfirming('restart') : void run(start))}
           className={BUTTON}
         >
           <RefreshCw className={`w-3.5 h-3.5 ${busy ? 'animate-spin' : ''}`} />
@@ -75,10 +87,7 @@ export function LocalCoreControls() {
             type="checkbox"
             checked={startsAtLogin}
             disabled={busy}
-            onChange={(e) => {
-              const enable = e.target.checked;
-              void run(async () => setStartsAtLogin(await localCoreStartAtLogin(enable)));
-            }}
+            onChange={(e) => (e.target.checked ? void run(() => changeLogin(true)) : setConfirming('login'))}
           />
           <span>Start eay-core when I log in</span>
         </label>

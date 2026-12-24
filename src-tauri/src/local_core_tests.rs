@@ -19,12 +19,16 @@ fn serve(response: String) -> u16 {
     port
 }
 
+/// Below the range that `serve` gets its ports from, so a parallel test cannot take it. Never listens
+/// on it to check: a process that another test starts at that moment would keep the port open.
 fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+    static NEXT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(21000);
+    loop {
+        let port = NEXT.fetch_add(1, Ordering::Relaxed);
+        if TcpStream::connect(("127.0.0.1", port)).is_err() {
+            return port;
+        }
+    }
 }
 
 fn host(home: &Path, port: u16) -> Host {
@@ -209,6 +213,26 @@ fn an_update_shows_the_reason_when_the_core_refuses() {
     assert_eq!(
         update(&host(home.path(), free_port())).unwrap_err(),
         "no network"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn the_login_item_gets_the_address_the_app_uses() {
+    let home = tempfile::tempdir().unwrap();
+    let bin = shared_path(home.path());
+    let log = home.path().join("log");
+    fake_core(
+        &bin,
+        "0.20.0",
+        &format!("echo \"$@\" >> '{}'\necho Installed", log.display()),
+    );
+    let host = host(home.path(), 20129);
+    assert_eq!(start_at_login(&host, Some(true)), Ok(Some(true)));
+    start_at_login(&host, Some(false)).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(log).unwrap(),
+        "service install --host 127.0.0.1 --port 20129\nservice status\nservice uninstall\nservice status\n"
     );
 }
 

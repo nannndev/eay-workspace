@@ -13,7 +13,7 @@ All notable changes to **EAY Workspace** (`eay-workspace`) are documented in thi
 ### Changed
 - **One shared eay-core**: the desktop app no longer ships its own eay-core. It connects to the one on this computer, which other EAY apps use too, and starts it when it is stopped. The core keeps running after the app closes and exits after 30 minutes without use. Data stays in `~/.eay-gateway` (`%APPDATA%\eay-gateway` on Windows).
 - **Install screen**: without eay-core, one button downloads it, checks its checksum and signature, and starts it. Starting at login is a separate choice and off by default. Nothing is installed without a click.
-- **Older cores are not replaced silently**: the app asks before it updates eay-core or stops one that another app may be using. "Restart Local Gateway" asks first too.
+- **Older cores are not replaced silently**: the app asks before it updates eay-core or stops one that another app may be using. "Restart Local Gateway" and turning off start at login ask first too.
 
 ### Fixed
 - **Chat sends the admin token** when one is set in the gateway settings. eay-core 0.20.0 requires it for projects, MCP servers and the assistant on such gateways.

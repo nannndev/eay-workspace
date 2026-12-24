@@ -66,6 +66,7 @@ export function GatewayProvider({ children }: { children: React.ReactNode }) {
   const isConnected = health.status === 'ok';
   const triedEnvTokenForRef = useRef<string | null>(null);
   const lastEnsureCoreAtRef = useRef<number>(0);
+  const pendingCheckRef = useRef<Promise<LocalCore | null> | null>(null);
   const bootStartedAtRef = useRef<number>(Date.now());
 
   // Keep user prefs mirrored to the gateway DB while connected (also covers "offline at boot").
@@ -92,9 +93,10 @@ export function GatewayProvider({ children }: { children: React.ReactNode }) {
   const [localCoreSetupOpen, setLocalCoreSetupOpen] = useState(true);
   const localCore = usesLocalCore ? checkedCore : null;
 
-  const checkLocalCore = useCallback(async () => {
+  const findLocalCore = useCallback(async () => {
     lastEnsureCoreAtRef.current = Date.now();
     const core = await ensureLocalCore();
+    lastEnsureCoreAtRef.current = Date.now(); // a failing check takes 20 s; ping must not repeat it at once
     setCheckedCore(core);
     if (core) {
       // Versions up to 0.9 saved a fallback port (20130 to 20139) that nothing uses any more.
@@ -108,6 +110,14 @@ export function GatewayProvider({ children }: { children: React.ReactNode }) {
     }
     return core;
   }, []);
+
+  // Checks run one after another in the backend, so callers share the one that is running.
+  const checkLocalCore = useCallback(() => {
+    pendingCheckRef.current ??= findLocalCore().finally(() => {
+      pendingCheckRef.current = null;
+    });
+    return pendingCheckRef.current;
+  }, [findLocalCore]);
 
   // Also when a core already answers: it may be too old. A remote gateway needs none of this.
   useEffect(() => {

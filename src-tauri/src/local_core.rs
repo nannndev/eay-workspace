@@ -42,7 +42,17 @@ impl Host {
             .to_vec(),
             path_dirs: std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
                 .collect(),
-            args: ["--idle-exit", "30"].map(String::from).to_vec(),
+            // Explicit, because EAY_GATEWAY_HOST and EAY_GATEWAY_PORT would move it away from the app.
+            args: [
+                "--host",
+                "127.0.0.1",
+                "--port",
+                "20129",
+                "--idle-exit",
+                "30",
+            ]
+            .map(String::from)
+            .to_vec(),
         })
     }
 }
@@ -362,9 +372,16 @@ pub fn start_at_login(host: &Host, enable: Option<bool>) -> Result<Option<bool>,
         return Ok(None);
     };
     if let Some(on) = enable {
+        let port = host.port.to_string();
+        // The address is explicit for the same reason as in `Host::this_computer`.
+        let install = ["service", "install", "--host", "127.0.0.1", "--port", &port];
         run(
             &core.path,
-            &["service", if on { "install" } else { "uninstall" }],
+            if on {
+                &install
+            } else {
+                &["service", "uninstall"]
+            },
         )?;
     }
     Ok(Some(

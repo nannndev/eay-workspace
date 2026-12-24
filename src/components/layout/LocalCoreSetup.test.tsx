@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithGateway } from '../../test/render';
 import type { LocalCore } from '../../lib/tauri';
 import { installLocalCore, restartLocalCore, updateLocalCore } from '../../lib/tauri';
+import { GatewayContext } from '../../hooks/gateway/useGatewayConnection';
 import { emitToast } from '../../hooks/ui/useToast';
 import { LocalCoreSetup } from './LocalCoreSetup';
 
@@ -84,6 +85,21 @@ describe('LocalCoreSetup', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Could not reach GitHub.');
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(installLocalCore).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not show an old failure for a later problem', async () => {
+    vi.mocked(restartLocalCore).mockRejectedValue('Could not find the eay-core on port 20129.');
+    const ui = (localCore: LocalCore) => (
+      <GatewayContext.Provider value={{ checkLocalCore: async () => localCore, localCore, localCoreSetupOpen: true } as never}>
+        <LocalCoreSetup onUseRemote={() => {}} />
+      </GatewayContext.Provider>
+    );
+    const { rerender } = render(ui(core({ state: 'switch', installed_version: '0.20.0' })));
+    await userEvent.click(screen.getByRole('button', { name: 'Stop the old one and switch' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not find');
+    rerender(ui(core({ state: 'running' })));
+    rerender(ui(core({ state: 'failed', error: 'eay-core stopped right away.' })));
+    expect(screen.getByRole('alert').textContent).toBe('eay-core stopped right away.');
   });
 
   it('names the brew command instead of updating a Homebrew install', async () => {
