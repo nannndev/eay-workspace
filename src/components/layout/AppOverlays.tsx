@@ -11,6 +11,7 @@ import type {
 } from '../../types/gateway';
 import { answerApproval, listGatewayDirs } from '../../lib/gateway';
 import { gwKey } from '../../hooks/gateway/gatewayQueries';
+import { useLocalCoreUpdateNotice } from '../../hooks/gateway/useLocalCoreUpdate';
 import type { useAppZoom } from '../../hooks/useAppZoom';
 import type { useApprovalWatcher } from '../../hooks/workspace/useApprovalWatcher';
 import type { ProjectWorkspaceFilesController } from '../../hooks/files/useProjectWorkspaceFiles';
@@ -200,6 +201,7 @@ export function AppOverlays({
   eyaSessionNotice,
   dismissEyaSessionNotice,
 }: AppOverlaysProps) {
+  useLocalCoreUpdateNotice();
   return (
     <>
       {themeModalOpen && (

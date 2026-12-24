@@ -39,6 +39,20 @@ export async function ensureLocalCore(): Promise<LocalCore | null> {
   }
 }
 
+/** An eay-core release that is newer than the installed one. */
+export interface LocalCoreUpdate {
+  version: string;
+  /** Homebrew updates it, not this app. */
+  homebrew: boolean;
+}
+
+/** Asks GitHub for the latest eay-core. Null when the installed one is up to date. */
+export async function checkLocalCoreUpdate(): Promise<LocalCoreUpdate | null> {
+  if (!isTauriDesktop()) return null;
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<LocalCoreUpdate | null>('check_local_core_update');
+}
+
 // The functions below run on a click and reject with a message to show.
 
 export async function installLocalCore(
