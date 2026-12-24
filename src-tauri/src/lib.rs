@@ -1,7 +1,7 @@
 mod core_install;
 mod local_core;
 
-use local_core::{Host, LocalCore};
+use local_core::{CoreUpdate, Host, LocalCore};
 use tauri::ipc::Channel;
 
 // `(async)` keeps these off the main thread: they wait for processes and the network.
@@ -21,6 +21,16 @@ fn restart_local_core() -> Result<LocalCore, String> {
 #[tauri::command(async)]
 fn update_local_core() -> Result<LocalCore, String> {
     local_core::update(&Host::this_computer()?)
+}
+
+/// The latest eay-core release, when it is newer than the installed one. Only looks.
+#[tauri::command]
+async fn check_local_core_update() -> Result<Option<CoreUpdate>, String> {
+    let host = Host::this_computer()?;
+    let latest = core_install::latest_version(core_install::RELEASES).await?;
+    tauri::async_runtime::spawn_blocking(move || local_core::newer(&host, latest))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command(async)]
@@ -94,6 +104,7 @@ pub fn run() {
             ensure_local_core,
             restart_local_core,
             update_local_core,
+            check_local_core_update,
             install_local_core,
             local_core_start_at_login,
             get_local_env_admin_token,

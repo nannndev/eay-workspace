@@ -75,6 +75,39 @@ pub async fn install(
     result
 }
 
+fn client() -> Result<reqwest::Client, String> {
+    // reqwest has no TLS provider of its own here; the updater plugin sets the same one.
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+    reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .read_timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|e| e.to_string())
+}
+
+/// The version of the latest release, without the `v`.
+pub async fn latest_version(releases: &str) -> Result<String, String> {
+    let tag = latest_tag(&client()?, releases).await?;
+    Ok(tag.trim_start_matches('v').to_string())
+}
+
+async fn latest_tag(client: &reqwest::Client, releases: &str) -> Result<String, String> {
+    // `latest` redirects to `tag/<version>`; unlike the GitHub API it has no hourly limit.
+    let latest = get(client, &format!("{releases}/latest")).await?;
+    let tag = latest
+        .url()
+        .path_segments()
+        .and_then(|mut s| s.next_back())
+        .unwrap_or_default()
+        .to_string();
+    if crate::local_core::parse_version(&tag).is_none() {
+        return Err("Could not find the latest eay-core release.".into());
+    }
+    Ok(tag)
+}
+
 /// The verified binary and its version.
 async fn download(
     asset: &str,
@@ -82,28 +115,9 @@ async fn download(
     key: &PublicKey,
     progress: impl Fn(u8),
 ) -> Result<(Vec<u8>, String), String> {
-    // reqwest has no TLS provider of its own here; the updater plugin sets the same one.
-    if rustls::crypto::CryptoProvider::get_default().is_none() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-    }
-    let client = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(15))
-        .read_timeout(Duration::from_secs(60))
-        .build()
-        .map_err(|e| e.to_string())?;
-
-    // `latest` redirects to `tag/<version>`; unlike the GitHub API it has no hourly limit.
-    let latest = get(&client, &format!("{releases}/latest")).await?;
-    let tag = latest
-        .url()
-        .path_segments()
-        .and_then(|mut s| s.next_back())
-        .unwrap_or_default()
-        .to_string();
+    let client = client()?;
+    let tag = latest_tag(&client, releases).await?;
     let version = tag.trim_start_matches('v').to_string();
-    if crate::local_core::parse_version(&version).is_none() {
-        return Err("Could not find the latest eay-core release.".into());
-    }
     let file = |name: &str| format!("{releases}/download/{tag}/{name}");
     let sums = get(&client, &file("SHA256SUMS.txt"))
         .await?
@@ -312,6 +326,13 @@ wLMDjy9FLAuxZ3q4NlEvkgtyhrr0gtTu6KC4KBJdITbbOeAi1zBIYo0v4iTgt8jJpIidRJnp94ABQkJA
         let err = try_install(&target, &release(SIGNED, sums(SIGNED), SIGNATURE), KEY);
         assert!(err.contains("not a working eay-core 9.9.9"), "{err}");
         assert!(!target.exists());
+    }
+
+    #[test]
+    fn finds_the_latest_version_without_downloading_it() {
+        let latest = |url: &str| tauri::async_runtime::block_on(latest_version(url));
+        assert_eq!(latest(&release(b"", String::new(), "")), Ok("9.9.9".into()));
+        assert!(latest("http://127.0.0.1:9").is_err());
     }
 
     #[test]

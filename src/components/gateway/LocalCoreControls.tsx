@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { Download, RefreshCw } from 'lucide-react';
 import { useGateway } from '../../hooks/gateway/useGatewayConnection';
+import { useLocalCoreUpdate } from '../../hooks/gateway/useLocalCoreUpdate';
 import { emitToast } from '../../hooks/ui/useToast';
-import { localCoreStartAtLogin, restartLocalCore } from '../../lib/tauri';
+import { BREW_COMMAND } from '../../lib/gateway/localCore';
+import { localCoreStartAtLogin, restartLocalCore, updateLocalCore } from '../../lib/tauri';
 
 const BUTTON =
   'inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-50';
 
-/** Start, restart and start-at-login for the shared local eay-core. Empty for a remote gateway. */
+/** Start, restart, update and start-at-login for the shared local eay-core. Empty for a remote gateway. */
 export function LocalCoreControls() {
   const { localCore, checkLocalCore, isConnected, refresh, setLocalCoreSetupOpen } = useGateway();
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState<'restart' | 'login' | null>(null);
   const [startsAtLogin, setStartsAtLogin] = useState<boolean | null>(null);
   const state = localCore?.state;
+  const update = useLocalCoreUpdate();
 
   useEffect(() => {
     if (state !== 'running') return;
@@ -41,6 +44,11 @@ export function LocalCoreControls() {
   const restart = async () => {
     await restartLocalCore();
     await start();
+  };
+  const updateCore = async (version: string) => {
+    await updateLocalCore();
+    await checkLocalCore();
+    emitToast(`eay-core ${version} is installed. It takes over as soon as no agent is running.`, 'success');
   };
   const changeLogin = async (enable: boolean) => setStartsAtLogin(await localCoreStartAtLogin(enable));
 
@@ -79,6 +87,27 @@ export function LocalCoreControls() {
           <RefreshCw className={`w-3.5 h-3.5 ${busy ? 'animate-spin' : ''}`} />
           <span>{isConnected ? 'Restart Local Gateway' : 'Start Local Gateway'}</span>
         </button>
+      )}
+
+      {update && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span>
+            eay-core {update.version} is available (installed: {localCore.installed_version}).
+          </span>
+          {update.homebrew ? (
+            <code className="break-all font-mono text-[11px]">{BREW_COMMAND}</code>
+          ) : (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void run(() => updateCore(update.version))}
+              className={BUTTON}
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{busy ? 'Working…' : 'Update eay-core'}</span>
+            </button>
+          )}
+        </div>
       )}
 
       {startsAtLogin !== null && (

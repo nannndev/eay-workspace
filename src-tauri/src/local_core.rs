@@ -5,7 +5,7 @@
 use crate::core_install::shared_path;
 use serde::Serialize;
 use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpStream};
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
@@ -86,6 +86,14 @@ pub struct LocalCore {
     pub error: Option<String>,
     /// Data of the separate core that versions up to 0.9 started when the port was taken.
     pub old_data_dir: Option<PathBuf>,
+}
+
+/// A release that is newer than the installed core.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CoreUpdate {
+    pub version: String,
+    /// Homebrew updates it, not this app.
+    pub homebrew: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -341,12 +349,23 @@ fn start(host: &Host, bin: &Path) -> Result<String, String> {
                 host.port
             )
         }
+        Some(_) if cfg!(windows) && is_reserved(host.port) => format!(
+            "Windows keeps port {} reserved, although nothing answers on it. This can happen after an eay-core in WSL was stopped. Restart WSL with `wsl --shutdown`, which stops everything that runs in it, then try again.",
+            host.port
+        ),
         Some(e) => format!(
             "eay-core stopped right away ({e}). Run {} in a terminal to see why.",
             bin.display()
         ),
         None => "eay-core started but does not answer.".into(),
     })
+}
+
+/// Nothing answers on the port, but no program can have it either.
+fn is_reserved(port: u16) -> bool {
+    probe(port) == Probe::Free
+        && TcpListener::bind(("127.0.0.1", port))
+            .is_err_and(|e| e.kind() == std::io::ErrorKind::AddrInUse)
 }
 
 /// Stops the running core and starts the installed one. Only call this when the user agreed: other
@@ -363,6 +382,16 @@ pub fn update(host: &Host) -> Result<LocalCore, String> {
     let core = find(host).ok_or("eay-core is not installed.")?;
     run(&core.path, &["update"])?;
     Ok(ensure(host))
+}
+
+/// `latest`, when it is newer than the installed core. None as well when nothing is installed.
+pub fn newer(host: &Host, latest: String) -> Option<CoreUpdate> {
+    let core = find(host)?;
+    let installed = core.version.as_deref().and_then(parse_version)?;
+    (parse_version(&latest)? > installed).then_some(CoreUpdate {
+        version: latest,
+        homebrew: core.source == Source::Homebrew,
+    })
 }
 
 /// Reads (`None`) or changes whether the core starts at login. Returns None when this app does not
@@ -419,6 +448,24 @@ pub fn keep_alive() {
     });
 }
 
+/// Why `stop` failed. `owners` are the programs that listen on the port, as far as this app can see.
+fn cannot_stop(port: u16, owners: &[String]) -> String {
+    // No owner: WSL with mirrored networking, or Docker's proxy, which runs as root on Linux.
+    // Otherwise a program that only passes the port on.
+    let elsewhere = owners.iter().all(|name| {
+        let name = name.to_ascii_lowercase();
+        ["docker", "wsl", "podman"].iter().any(|p| name.contains(p))
+    });
+    if elsewhere {
+        return format!(
+            "This app cannot stop the eay-core on port {port}. It probably runs in Docker, in WSL or as another user. Stop it there (`docker ps` lists containers), then try again."
+        );
+    }
+    format!(
+        "Could not stop the eay-core on port {port}. Quit the app that started it, then try again."
+    )
+}
+
 /// Stops the eay-core that listens on `port` and waits until it is gone. Never touches another program.
 #[cfg(unix)]
 fn stop(port: u16) -> Result<(), String> {
@@ -431,14 +478,18 @@ fn stop(port: u16) -> Result<(), String> {
         Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
     };
     let pids = output("lsof", &["-ti", &format!("tcp:{port}"), "-sTCP:LISTEN"]).unwrap_or_default();
-    let ours: Vec<&str> = pids
+    let programs: Vec<(&str, String)> = pids
         .lines()
-        .filter(|pid| output("ps", &["-p", pid, "-o", "comm="]).is_some_and(|c| is_core(&c)))
+        .filter_map(|pid| Some((pid, output("ps", &["-p", pid, "-o", "comm="])?)))
+        .collect();
+    let ours: Vec<&str> = programs
+        .iter()
+        .filter(|(_, name)| is_core(name))
+        .map(|(pid, _)| *pid)
         .collect();
     if ours.is_empty() {
-        return Err(format!(
-            "Could not find the eay-core on port {port}. Quit the app that started it, then try again."
-        ));
+        let names: Vec<String> = programs.into_iter().map(|(_, name)| name).collect();
+        return Err(cannot_stop(port, &names));
     }
     let signal = |sig: &str| {
         for pid in &ours {
@@ -460,18 +511,20 @@ fn stop(port: u16) -> Result<(), String> {
 
 #[cfg(windows)]
 fn stop(port: u16) -> Result<(), String> {
+    // Prints the name of every program that listens on the port.
     let script = format!(
-        "$ErrorActionPreference='Stop'; $found=$false; foreach ($id in @(Get-NetTCPConnection -LocalPort {port} -State Listen | Select-Object -ExpandProperty OwningProcess -Unique)) {{ $p=Get-Process -Id $id; if ($p.ProcessName -like '*eay-gateway*' -or $p.ProcessName -like '*eay-core*') {{ Stop-Process -Id $id -Force; $p.WaitForExit(5000) | Out-Null; $found=$true }} }}; if (-not $found) {{ exit 1 }}"
+        "$ErrorActionPreference='Stop'; $found=$false; foreach ($id in @(Get-NetTCPConnection -LocalPort {port} -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)) {{ $p=Get-Process -Id $id; $p.ProcessName; if ($p.ProcessName -like '*eay-gateway*' -or $p.ProcessName -like '*eay-core*') {{ Stop-Process -Id $id -Force; $p.WaitForExit(5000) | Out-Null; $found=$true }} }}; if (-not $found) {{ exit 1 }}"
     );
-    let stopped = quiet(Path::new("powershell"))
+    let out = quiet(Path::new("powershell"))
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-        .status();
-    if stopped.is_ok_and(|s| s.success()) {
+        .output()
+        .map_err(|e| format!("Could not run PowerShell: {e}"))?;
+    if out.status.success() {
         return Ok(());
     }
-    Err(format!(
-        "Could not stop the eay-core on port {port}. Quit the app that started it, then try again."
-    ))
+    let names = String::from_utf8_lossy(&out.stdout);
+    let names: Vec<String> = names.lines().map(String::from).collect();
+    Err(cannot_stop(port, &names))
 }
 
 #[cfg(unix)]

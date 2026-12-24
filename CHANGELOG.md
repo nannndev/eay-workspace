@@ -4,6 +4,12 @@ All notable changes to **EAY Workspace** (`eay-workspace`) are documented in thi
 
 ## [Unreleased]
 
+### Added
+- **eay-core updates**: the desktop app says when a newer eay-core is available, once per version, and Gateway & Routing has a button to install it. For a Homebrew install it shows the command. Until now the app only spoke up when the core was too old to work.
+
+### Fixed
+- **An older eay-core in WSL or Docker**: "Switch to the newer eay-core" told you to quit the app that started it, although there was none on Windows. The message now says to stop it in Docker or WSL. If WSL keeps the port afterwards, the app explains that WSL needs a restart instead of only showing an exit code.
+
 ## [0.10.0] - 2026-12-24
 
 ### Added

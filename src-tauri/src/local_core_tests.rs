@@ -148,6 +148,35 @@ fn another_program_on_the_port_is_reported_and_left_alone() {
 }
 
 #[test]
+fn says_where_to_stop_a_core_that_is_not_a_program_here() {
+    let names = |n: &[&str]| n.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    for owners in [&[][..], &["wslrelay"], &["com.docker.backend", "wslrelay"]] {
+        let message = cannot_stop(20129, &names(owners));
+        assert!(
+            message.contains("in Docker, in WSL"),
+            "{owners:?}: {message}"
+        );
+    }
+    for owners in [&["eay-gateway"][..], &["wslrelay", "eay-gateway"]] {
+        let message = cannot_stop(20129, &names(owners));
+        assert!(message.contains("Quit the app"), "{owners:?}: {message}");
+    }
+}
+
+#[test]
+fn a_port_without_a_listener_can_still_be_taken() {
+    // The client side of a connection has a port and does not listen on it. Windows still lets
+    // others bind that port, so it cannot stand in for one that WSL keeps.
+    #[cfg(target_os = "linux")]
+    {
+        let client = TcpStream::connect(("127.0.0.1", serve(String::new()))).unwrap();
+        assert!(is_reserved(client.local_addr().unwrap().port()));
+    }
+    assert!(!is_reserved(free_port()), "a program can have it");
+    assert!(!is_reserved(serve(health("0.19.0"))), "a program answers");
+}
+
+#[test]
 fn without_a_core_it_offers_the_install_and_mentions_old_separate_data() {
     let home = tempfile::tempdir().unwrap();
     let core = ensure(&host(home.path(), free_port()));
@@ -189,6 +218,22 @@ fn prefers_homebrew_then_the_shared_location_then_path() {
     )
     .unwrap();
     assert_eq!(find(&host).unwrap().source, Source::Homebrew);
+}
+
+#[cfg(unix)]
+#[test]
+fn offers_only_releases_newer_than_the_installed_core() {
+    let home = tempfile::tempdir().unwrap();
+    let host = host(home.path(), 1);
+    assert_eq!(newer(&host, "9.9.9".into()), None, "nothing is installed");
+    fake_core(&shared_path(home.path()), "0.20.9", "");
+    assert_eq!(newer(&host, "0.20.9".into()), None);
+    assert_eq!(newer(&host, "0.19.10".into()), None);
+    let update = newer(&host, "0.20.10".into()).unwrap();
+    assert_eq!(
+        (update.version.as_str(), update.homebrew),
+        ("0.20.10", false)
+    );
 }
 
 #[cfg(unix)]

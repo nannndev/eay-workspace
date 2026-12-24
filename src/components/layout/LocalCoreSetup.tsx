@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, Copy, Download, Loader2 } from 'lucide-react';
 import { useGateway, type GatewayConnection } from '../../hooks/gateway/useGatewayConnection';
 import { emitToast } from '../../hooks/ui/useToast';
+import { BREW_COMMAND } from '../../lib/gateway/localCore';
 import {
   installLocalCore,
   restartLocalCore,
@@ -10,7 +11,6 @@ import {
   type LocalCoreState,
 } from '../../lib/tauri';
 
-const BREW_COMMAND = 'brew upgrade nannndev/tap/eay-gateway';
 const OLD_DATA_NOTICE_KEY = 'eay_old_core_data_notice';
 
 type SetupState = Exclude<LocalCoreState, 'running'>;
