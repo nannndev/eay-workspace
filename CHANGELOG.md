@@ -4,6 +4,8 @@ All notable changes to **EAY Workspace** (`eay-workspace`) are documented in thi
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-24
+
 ### Added
 - **eay-core updates**: the desktop app says when a newer eay-core is available, once per version, and Gateway & Routing has a button to install it. For a Homebrew install it shows the command. Until now the app only spoke up when the core was too old to work.
 
