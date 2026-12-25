@@ -44,7 +44,8 @@ src/
 │   ├── files/                 FileEditorView (+ FileCodeViewer, FileEditorToolbar), FilePreviewDock, FileRichPreview,
 │   │   │                      DiffViewer, CSV/Image/MarkdownPreview
 │   │   └── explorer/          ProjectFilesTree, ExplorerTreeList, ExplorerChangesTab, ExplorerSearchTab, ExplorerContextMenu
-│   ├── gateway/               GatewayConsoleView, ConnectionPanel, GatewayAgentStats, UsageProjectsPanel, VirtualKeysPanel
+│   ├── gateway/               GatewayConsoleView, ConnectionPanel, GatewayAgentStats, ProjectsPanel, VirtualKeysPanel
+│   │   ├── usage/             UsagePanel (+ chart, breakdowns, app filter, account quotas, request log)
 │   │   ├── providers/         ProvidersPanel, Api/OAuth sections, ManageProviderModal, ProviderAuthModals
 │   │   └── mcp/               McpView, McpPanel, McpCatalogSection (+ pieces)
 │   ├── theme/                 ThemeStudioModal (+ Presets/Appearance/CustomBuilder tabs), ThemeSwitcherDropdown
@@ -156,7 +157,7 @@ All major monoliths (> 1,000 lines) have been decomposed and all source layers (
 | From | Into |
 |---|---|
 | `App.tsx` | shell + `useApprovalWatcher`, `FloatingApprovalToast`, `buildGlobalContextMenu`, `AppSidebar`, `AppTopBar` |
-| `GatewayConsoleView` (2,000) | thin shell + `ConnectionPanel`, `ProvidersPanel` (+ sections/modals), `ManageProviderModal`, `McpPanel`, `VirtualKeysPanel`, `UsageProjectsPanel` |
+| `GatewayConsoleView` (2,000) | thin shell + `ConnectionPanel`, `ProvidersPanel` (+ sections/modals), `ManageProviderModal`, `McpPanel`, `VirtualKeysPanel`, `ProjectsPanel`, `UsagePanel` |
 | `WorkspaceView` (1,770) | shell + `MessageList`, `Composer` (+ skills/model/context/powerups), `WorkspaceTabBar`, `WorkspaceBannersAndUtilityBar`, `useChatStream`, lazy modals/drawers |
 | `AgentTreeCanvas` (2,500) | `AgentTreeCanvas` + `AgentTreeNodeCard`, `AgentTreeEdgeLayer`, `AgentTreeToolbar`, `AgentTreeStatsBar`, `NodeInspector`, `lib/agentTree/*` |
 | `ProjectFilesTree` / `FileEditorView` | `ExplorerTreeList`, `ExplorerChangesTab`, `ExplorerSearchTab`, `ExplorerModals`, `ExplorerGitHistoryModal`, `FileCodeViewer`, `FileEditorToolbar`, `FilePreviewDock`, `lib/files/*` |

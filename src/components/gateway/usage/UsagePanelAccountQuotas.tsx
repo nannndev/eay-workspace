@@ -1,11 +1,12 @@
 import React from 'react';
 import { Gauge, RefreshCw } from 'lucide-react';
-import { GatewayAccountUsage } from '../../types/gateway';
-import { ProviderIcon } from './ProviderIcon';
-import { emailPrivacyClass } from '../../lib/ui/privacy';
-import { formatResetCountdown } from '../../lib/gateway/format/usageProjectsPanelFormat';
+import { GatewayAccountUsage } from '../../../types/gateway';
+import { ProviderIcon } from '../ProviderIcon';
+import { emailPrivacyClass } from '../../../lib/ui/privacy';
+import { formatResetCountdown } from '../../../lib/gateway/format/usageProjectsPanelFormat';
+import { formatTokens } from '../../../lib/gateway/format/gatewayAgentStatsFormat';
 
-interface UsageProjectsPanelAccountQuotasProps {
+interface UsagePanelAccountQuotasProps {
   accountUsage: GatewayAccountUsage[];
   isConnected: boolean;
   refreshing: boolean;
@@ -14,7 +15,7 @@ interface UsageProjectsPanelAccountQuotasProps {
 }
 
 /** Subscription account usage cards with live quota bars and a 7-day sparkline. */
-export const UsageProjectsPanelAccountQuotas: React.FC<UsageProjectsPanelAccountQuotasProps> = ({
+export const UsagePanelAccountQuotas: React.FC<UsagePanelAccountQuotasProps> = ({
   accountUsage,
   isConnected,
   refreshing,
@@ -71,10 +72,10 @@ export const UsageProjectsPanelAccountQuotas: React.FC<UsageProjectsPanelAccount
                 </div>
                 <div className="text-right font-mono tabular-nums shrink-0">
                   <div className="text-[11px] text-[var(--text-primary)]">
-                    {(acc.today_tokens ?? 0).toLocaleString()} tok today
+                    {formatTokens(acc.today_tokens ?? 0)} tokens today
                   </div>
                   <div className="text-[10px] text-[var(--text-muted)]">
-                    {weekTotal.toLocaleString()} / 7d
+                    {formatTokens(weekTotal)} in 7 days
                   </div>
                 </div>
               </div>
@@ -125,7 +126,7 @@ export const UsageProjectsPanelAccountQuotas: React.FC<UsageProjectsPanelAccount
                   {daysArr.map((v, di) => (
                     <div
                       key={di}
-                      title={`Day ${di + 1}: ${v.toLocaleString()} tokens`}
+                      title={`Day ${di + 1}: ${v.toLocaleString('en-US')} tokens`}
                       className="flex-1 rounded-t bg-[var(--accent)]/60 min-h-[2px]"
                       style={{
                         height: `${v > 0 ? Math.max(15, Math.round((v / maxDay) * 100)) : 8}%`,

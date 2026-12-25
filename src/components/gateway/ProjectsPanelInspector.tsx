@@ -1,8 +1,9 @@
 import React from 'react';
 import { X } from 'lucide-react';
 import { GatewayProjectDetail, GatewayProjectUsage } from '../../types/gateway';
+import { formatCost, formatTokens } from '../../lib/gateway/format/gatewayAgentStatsFormat';
 
-interface UsageProjectsPanelProjectInspectorProps {
+interface ProjectsPanelInspectorProps {
   inspectingProject: {
     detail: GatewayProjectDetail;
     usage: GatewayProjectUsage;
@@ -11,7 +12,7 @@ interface UsageProjectsPanelProjectInspectorProps {
 }
 
 /** Modal with one project's 7-day usage totals and its linked keys, teams and sessions. */
-export const UsageProjectsPanelProjectInspector: React.FC<UsageProjectsPanelProjectInspectorProps> = ({
+export const ProjectsPanelInspector: React.FC<ProjectsPanelInspectorProps> = ({
   inspectingProject,
   setInspectingProject,
 }) => {
@@ -47,28 +48,27 @@ export const UsageProjectsPanelProjectInspector: React.FC<UsageProjectsPanelProj
             <div className="p-3 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
               <div className="text-[var(--text-muted)]">Requests</div>
               <div className="text-base font-semibold mt-0.5">
-                {inspectingProject.usage.totals?.requests ?? 0}
+                {(inspectingProject.usage.totals?.requests ?? 0).toLocaleString('en-US')}
               </div>
             </div>
             <div className="p-3 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
               <div className="text-[var(--text-muted)]">Tokens</div>
               <div className="text-base font-semibold mt-0.5">
-                {(
+                {formatTokens(
                   inspectingProject.usage.totals?.tokens ??
                   (inspectingProject.usage.totals?.input_tokens || 0) +
                     (inspectingProject.usage.totals?.output_tokens || 0)
-                ).toLocaleString()}
+                )}
               </div>
             </div>
             <div className="p-3 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
               <div className="text-[var(--text-muted)]">Est. Cost</div>
               <div className="text-base font-semibold mt-0.5">
-                $
-                {(
+                {formatCost(
                   inspectingProject.usage.totals?.cost ??
                   inspectingProject.usage.totals?.estimated_cost ??
                   0
-                ).toFixed(4)}
+                )}
               </div>
             </div>
           </div>
