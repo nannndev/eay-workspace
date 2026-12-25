@@ -4,6 +4,8 @@ All notable changes to **EAY Workspace** (`eay-workspace`) are documented in thi
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-25
+
 ### Added
 - **Usage ranges**: usage can cover 60 days or all history, next to 7, 14 and 30 days. Past 92 days a point covers a week.
 - **Chart per metric**: click Total tokens, Input tokens, Output tokens, Requests or Est. cost to chart it. It is a line now, and pointing at a day shows all its numbers. The left and right arrow keys work too.
