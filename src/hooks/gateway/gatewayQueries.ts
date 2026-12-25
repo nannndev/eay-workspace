@@ -78,7 +78,7 @@ export const useStats = () => {
     refetchOnMount: 'always',
   });
 };
-export const useAnalytics = (days = 7, app: string | null = null) => {
+export const useAnalytics = (days: number | null = 7, app: string | null = null) => {
   const { config, isConnected } = useGateway();
   const key = gwKey(config, 'analytics');
   return useQuery({

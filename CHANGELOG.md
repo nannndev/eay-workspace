@@ -4,6 +4,19 @@ All notable changes to **EAY Workspace** (`eay-workspace`) are documented in thi
 
 ## [Unreleased]
 
+### Added
+- **Usage ranges**: usage can cover 60 days or all history, next to 7, 14 and 30 days. Past 92 days a point covers a week.
+- **Chart per metric**: click Total tokens, Input tokens, Output tokens, Requests or Est. cost to chart it. It is a line now, and pointing at a day shows all its numbers. The left and right arrow keys work too.
+
+### Changed
+- **Usage and Projects are separate tabs** in Gateway & Routing. Usage is at `/gateway/usage`; `/gateway/projects` now shows only the projects.
+- Active Keys is no longer on the usage page. Keys are on the Virtual Keys tab.
+
+### Fixed
+- **Usage cards ignored the filters**: they always showed all-time totals above a 7-day chart. They now follow the range and the app.
+- **Days without traffic were missing from the chart**, so the days on either side of a gap looked adjacent. They now show as empty days.
+- **Large numbers**: billions show as `16.52B` instead of thousands of K, and the request log shows the date next to the time.
+
 ## [0.11.0] - 2026-12-24
 
 ### Added

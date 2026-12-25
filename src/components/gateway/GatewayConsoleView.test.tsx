@@ -27,6 +27,7 @@ describe('GatewayConsoleView', () => {
     ['providers', /DeepSeek/],
     ['keys', /ci-key/],
     ['projects', /Demo Project/],
+    ['usage', /No usage in this range/],
   ])('renders the %s tab with gateway data', async (tab, text) => {
     renderTab(tab);
     expect((await screen.findAllByText(text)).length).toBeGreaterThan(0);
@@ -52,7 +53,7 @@ describe('GatewayConsoleView', () => {
       body: { days: [], models: [{ model, provider: 'p', tokens: 1, cost: 0 }], agents: [], teams: [], apps },
     });
     const row = { ts: 1, provider: 'p', input_tokens: 1, output_tokens: 1, duration_ms: 1, status: 'success', status_code: 200 };
-    renderTab('projects', {
+    renderTab('usage', {
       'GET /gateway/analytics': analytics('every-model'),
       [`GET /gateway/analytics?days=7&tz_offset_min=${tz}&app=eay-code`]: analytics('code-model'),
       [`GET /gateway/analytics?days=7&tz_offset_min=${tz}&app=`]: analytics('unknown-model'),
@@ -61,7 +62,7 @@ describe('GatewayConsoleView', () => {
       },
     });
     const group = within(await screen.findByRole('group', { name: 'Filter usage by app' }));
-    expect(group.getByRole('button', { name: /All apps.*4r · 1,000 · \$0\.500/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(group.getByRole('button', { name: /All apps.*4.*1\.0K.*\$0\.50/ }).getAttribute('aria-pressed')).toBe('true');
     expect(await screen.findByText('Upstream Request Log (2)')).toBeTruthy();
 
     fireEvent.click(group.getByRole('button', { name: /eay-code/ }));
@@ -78,9 +79,28 @@ describe('GatewayConsoleView', () => {
     await waitFor(() => expect(screen.getByText('p/every-model')).toBeTruthy());
   });
 
+  it('counts the cards from the chosen range, and asks for all history without `days`', async () => {
+    const tz = -new Date().getTimezoneOffset();
+    const day = (input: number) => ({
+      body: { days: [{ date: '2026-01-01', requests: 2, input, output: 50_070_643, cached: 0, cost: 8610.478 }] },
+    });
+    renderTab('usage', {
+      'GET /gateway/analytics': day(1_000_000),
+      [`GET /gateway/analytics?tz_offset_min=${tz}`]: day(16_516_909_895),
+    });
+    expect(await screen.findByRole('button', { name: /Input tokens.*1\.00M/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    expect(await screen.findByRole('button', { name: /Input tokens.*16\.52B/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Est\. cost.*\$8,610\.48/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Output tokens/ }));
+    expect(screen.getByRole('list', { name: /^Output tokens per/ })).toBeTruthy();
+  });
+
   it('shows the usage page without the app list on a core that does not report apps', async () => {
-    renderTab('projects');
-    expect((await screen.findAllByText(/Demo Project/)).length).toBeGreaterThan(0);
+    renderTab('usage');
+    expect(await screen.findByText(/No usage in this range/)).toBeTruthy();
     expect(screen.queryByRole('group', { name: 'Filter usage by app' })).toBeNull();
   });
 });

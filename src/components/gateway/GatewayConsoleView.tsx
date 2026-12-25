@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useGateway } from '../../hooks/gateway/useGatewayConnection';
-import { useProjects, useVirtualKeys, useUsageLogs, useStats, useAnalytics, useAccountUsage } from '../../hooks/gateway/gatewayQueries';
+import { useProjects, useVirtualKeys } from '../../hooks/gateway/gatewayQueries';
 import { useNavigate, useParams } from 'react-router';
 import { ConnectionPanel } from './ConnectionPanel';
 import { ProvidersPanel } from './providers/ProvidersPanel';
@@ -8,11 +8,12 @@ import { X } from 'lucide-react';
 import { emitToast } from '../ui/ToastProvider';
 import { GatewayProject } from '../../types/gateway';
 import { VirtualKeysPanel } from './VirtualKeysPanel';
-import { UsageProjectsPanel } from './UsageProjectsPanel';
+import { ProjectsPanel } from './ProjectsPanel';
+import { UsagePanel } from './usage/UsagePanel';
 import { WorkspaceSettingsPanel } from './WorkspaceSettingsPanel';
 import { AssistantSettingsPanel } from './AssistantSettingsPanel';
 
-const GATEWAY_TABS = ['connection', 'providers', 'keys', 'projects', 'assistant', 'settings'] as const;
+const GATEWAY_TABS = ['connection', 'providers', 'keys', 'usage', 'projects', 'assistant', 'settings'] as const;
 type GatewayTab = (typeof GATEWAY_TABS)[number];
 
 interface GatewayConsoleViewProps {
@@ -25,12 +26,6 @@ export const GatewayConsoleView: React.FC<GatewayConsoleViewProps> = ({
   const { config, health, refresh: onRefreshAll } = useGateway();
   const { data: projects = [] } = useProjects();
   const { data: virtualKeys = [] } = useVirtualKeys();
-  const [analyticsDays, setAnalyticsDays] = useState<7 | 14 | 30>(7);
-  const [analyticsApp, setAnalyticsApp] = useState<string | null>(null);
-  const { data: usageLogs = [] } = useUsageLogs();
-  const { data: stats = null } = useStats();
-  const { data: analytics = null } = useAnalytics(analyticsDays, analyticsApp);
-  const { data: accountUsage = [] } = useAccountUsage();
   // Tab lives in the URL (/gateway/:tab) so it survives refresh and the back button.
   const params = useParams();
   const navigate = useNavigate();
@@ -67,7 +62,8 @@ export const GatewayConsoleView: React.FC<GatewayConsoleViewProps> = ({
                 { id: 'connection', label: 'Connection & Routing' },
                 { id: 'providers', label: 'Providers & Accounts' },
                 { id: 'keys', label: `Virtual Keys (${virtualKeys.length})` },
-                { id: 'projects', label: 'Projects & Usage' },
+                { id: 'usage', label: 'Usage' },
+                { id: 'projects', label: `Projects (${projects.length})` },
                 { id: 'assistant', label: 'Assistant' },
                 { id: 'settings', label: 'Workspace Controls' },
               ] as const
@@ -117,20 +113,13 @@ export const GatewayConsoleView: React.FC<GatewayConsoleViewProps> = ({
           />
         )}
 
-        {/* PROJECTS, ANALYTICS & USAGE LOGS */}
+        {tab === 'usage' && <UsagePanel onNotice={setNotice} />}
+
         {tab === 'projects' && (
-          <UsageProjectsPanel
+          <ProjectsPanel
             config={config}
             isConnected={isConnected}
             projects={projects}
-            stats={stats}
-            analytics={analytics}
-            analyticsDays={analyticsDays}
-            onChangeAnalyticsDays={setAnalyticsDays}
-            analyticsApp={analyticsApp}
-            onChangeAnalyticsApp={setAnalyticsApp}
-            accountUsage={accountUsage}
-            usageLogs={usageLogs}
             onRefresh={onRefreshAll}
             onOpenProjectModal={onOpenProjectModal}
             onNotice={setNotice}

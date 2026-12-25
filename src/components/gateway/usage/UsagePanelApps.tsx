@@ -1,18 +1,17 @@
 import React from 'react';
-import { GatewayAnalytics } from '../../types/gateway';
+import { GatewayAnalytics } from '../../../types/gateway';
+import { UsageBreakdownHeader, UsageBreakdownNumbers, usageCardClass } from './UsagePanelBreakdown';
 
-interface UsageProjectsPanelAppsProps {
+interface UsagePanelAppsProps {
   apps: NonNullable<GatewayAnalytics['apps']>;
-  days: number;
   /** Selected app; '' is the requests with no known app, null is every app. */
   app: string | null;
   onChangeApp: (app: string | null) => void;
 }
 
-/** Usage per app. Picking a row narrows the charts below to that app. */
-export const UsageProjectsPanelApps: React.FC<UsageProjectsPanelAppsProps> = ({
+/** Usage per app. Picking a row narrows the whole page to that app. */
+export const UsagePanelApps: React.FC<UsagePanelAppsProps> = ({
   apps,
-  days,
   app,
   onChangeApp,
 }) => {
@@ -23,27 +22,23 @@ export const UsageProjectsPanelApps: React.FC<UsageProjectsPanelAppsProps> = ({
   ];
 
   return (
-    <div className="p-4 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2.5">
-      <div className="text-xs font-semibold text-[var(--text-primary)]">
-        Usage by App (Last {days} Days)
-      </div>
-      <div role="group" aria-label="Filter usage by app" className="space-y-0.5">
+    <div className={usageCardClass}>
+      <UsageBreakdownHeader title="By app" />
+      <div role="group" aria-label="Filter usage by app" className="max-h-64 overflow-y-auto space-y-0.5">
         {rows.map((row) => (
           <button
             key={row.id ?? 'all-apps'}
             type="button"
             aria-pressed={app === row.id}
             onClick={() => onChangeApp(row.id)}
-            className={`w-full flex items-center justify-between gap-2 px-2 py-1 text-xs font-mono tabular-nums text-left rounded-[var(--radius-sm)] cursor-pointer transition-colors ${
+            className={`w-full flex items-center gap-2 px-2 py-1 text-xs font-mono tabular-nums text-left rounded-[var(--radius-sm)] cursor-pointer transition-colors ${
               app === row.id
                 ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-semibold'
                 : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]/40'
             }`}
           >
-            <span className="truncate">{row.label}</span>
-            <span className="text-[var(--text-muted)] shrink-0">
-              {row.requests.toLocaleString()}r · {row.tokens.toLocaleString()} · ${row.cost.toFixed(3)}
-            </span>
+            <span className="flex-1 min-w-0 truncate">{row.label}</span>
+            <UsageBreakdownNumbers row={row} />
           </button>
         ))}
       </div>
