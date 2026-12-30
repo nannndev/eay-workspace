@@ -30,6 +30,7 @@ import {
   readStoredView,
 } from '../../lib/tasks/projectTasksViewDefaults';
 import { useProjectTasksViewRepos } from '../../hooks/tasks/useProjectTasksViewRepos';
+import { useProjectTasksGitHubPull } from '../../hooks/tasks/useProjectTasksGitHubPull';
 import { useProjectTasksViewAutoRun } from '../../hooks/tasks/useProjectTasksViewAutoRun';
 import { buildProjectTasksViewHandlers } from '../../hooks/tasks/buildProjectTasksViewHandlers';
 import { useProjectTasksViewFilterOptions } from './useProjectTasksViewFilterOptions';
@@ -118,6 +119,15 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
     isConnected,
     projectId,
     project,
+    tasks
+  );
+
+  const githubPull = useProjectTasksGitHubPull(
+    config,
+    health,
+    projectId,
+    githubConnected,
+    githubRepos,
     tasks
   );
 
@@ -366,6 +376,8 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
         setToolsMenuOpen={setToolsMenuOpen}
         toggleAutoRun={toggleAutoRun}
         autoRunEnabled={autoRunEnabled}
+        unassignedReady={metrics.unassignedReady}
+        githubPull={githubPull}
         githubRepos={githubRepos}
         githubConnected={githubConnected}
         isSyncingGitHub={isSyncingGitHub}
@@ -387,6 +399,7 @@ export const ProjectTasksView: React.FC<ProjectTasksViewProps> = ({
         selectedTaskId={selectedTaskId}
         setSelectedTaskId={setSelectedTaskId}
         sortBy={sortBy}
+        assigneeOptions={assigneeFilterOptions.filter((o) => o.value !== 'all')}
         setAiGenOpen={setAiGenOpen}
         setNewTaskOpen={setNewTaskOpen}
         resetFilters={resetFilters}

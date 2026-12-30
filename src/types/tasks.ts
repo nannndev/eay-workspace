@@ -199,6 +199,8 @@ export interface TaskBoardMetrics {
   cancelled: number;
   active: number;
   frontier: number;
+  /** Frontier tickets that Auto-run skips. */
+  unassignedReady: number;
   running: number;
   inReview: number;
   blocked: number;

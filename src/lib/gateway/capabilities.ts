@@ -8,6 +8,7 @@ const KNOWN_KEYS: GatewayCapabilityKey[] = [
   'project_pty',
   'cortex',
   'tasks',
+  'tasks_github_pull',
   'workspace_sessions',
   'events',
   'mcp',

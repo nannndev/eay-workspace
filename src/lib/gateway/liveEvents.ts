@@ -23,3 +23,15 @@ export function appendLiveEvents(prev: GatewayEvent[], batch: GatewayEvent[]): G
   }
   return out;
 }
+
+/**
+ * Changes with every new event whose phase matches (`events` is newest first). The event `id` alone does not:
+ * task and Cortex events carry the project id there.
+ */
+export function latestEventKey(
+  events: GatewayEvent[],
+  matches: (phase: string) => boolean
+): string | null {
+  const ev = events.find((e) => e.phase && matches(e.phase));
+  return ev ? `${ev.ts}-${ev.phase}-${ev.target || ev.id || ''}` : null;
+}

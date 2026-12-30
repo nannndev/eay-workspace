@@ -140,7 +140,9 @@ export const ManageProviderModal: React.FC<{
                       Primary {liveProvider?.primary_key_hint ? `(${liveProvider.primary_key_hint})` : ''}
                     </div>
                     {liveProvider?.cooling && (
-                      <div className="text-[10px] text-amber-400 font-mono">Cooling down</div>
+                      <div className="text-[10px] text-amber-400 font-mono">
+                        {liveProvider.blocked_reason || 'Cooling down'}
+                      </div>
                     )}
                   </div>
                 </div>
@@ -182,7 +184,7 @@ export const ManageProviderModal: React.FC<{
                       </div>
                       {(isCooling || k.last_error) && (
                         <div className="text-[10px] font-mono text-amber-400 truncate">
-                          {isCooling ? 'Cooling down' : k.last_error}
+                          {isCooling ? k.blocked_reason || 'Cooling down' : k.last_error}
                         </div>
                       )}
                     </div>

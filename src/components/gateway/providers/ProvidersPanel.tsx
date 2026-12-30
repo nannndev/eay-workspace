@@ -263,6 +263,7 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
         base_url: live?.base_url,
         synced_count: live?.synced_count ?? live?.models?.length ?? 0,
         cooling: live?.cooling ?? false,
+        blocked_reason: live?.blocked_reason,
         latency_ms: live?.latency_ms,
         error: live?.error,
       };
@@ -290,6 +291,7 @@ export const ProvidersPanel: React.FC<{ onNotice: (msg: string) => void }> = ({
           base_url: live.base_url,
           synced_count: live.synced_count ?? live.models?.length ?? 0,
           cooling: live.cooling ?? false,
+          blocked_reason: live.blocked_reason,
           latency_ms: live.latency_ms,
           error: live.error,
         });

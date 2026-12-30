@@ -2,6 +2,7 @@ import React from 'react';
 import { Check, ExternalLink, Loader2, Play, ShieldAlert, Square, X } from 'lucide-react';
 import { ProjectTaskDetail, ProjectTaskRecord, TaskRunRecord } from '../../../types/tasks';
 import { TaskDetailDrawerQueries } from '../../../hooks/tasks/useTaskDetailDrawerQueries';
+import { canRunTask } from '../../../lib/tasks/taskRun';
 import { formatApprovalArguments } from '../../../lib/agents/approvalArguments';
 
 interface TaskDetailRunTabProps {
@@ -73,7 +74,7 @@ export const TaskDetailRunTab: React.FC<TaskDetailRunTabProps> = ({
               Stop Run
             </button>
           )}
-          {!isRunning && !task.is_blocked && task.status !== 'in_progress' && task.status !== 'done' && (
+          {canRunTask(task) && (
             <button
               type="button"
               disabled={busyAction !== null}
@@ -81,7 +82,7 @@ export const TaskDetailRunTab: React.FC<TaskDetailRunTabProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] text-[11.5px] font-semibold bg-[var(--accent)] text-[var(--accent-fg)]"
             >
               <Play className="w-3 h-3 fill-current" />
-              Run Now
+              {task.status === 'in_progress' ? 'Run again' : 'Run Now'}
             </button>
           )}
         </div>

@@ -16,6 +16,7 @@ import {
   TASK_STATUS_META,
   TaskStatus,
 } from '../../types/tasks';
+import { canRunTask } from '../../lib/tasks/taskRun';
 import type { useContextMenu } from '../ui/ContextMenuProvider';
 import {
   AssigneeChip,
@@ -121,7 +122,7 @@ export const TaskKanbanBoardCard: React.FC<TaskKanbanBoardCardProps> = ({
               label: 'Open Ticket Details',
               onSelect: () => onSelectTask(task.id),
             },
-            ...(!isRunning && !task.is_blocked && task.status !== 'in_progress' && task.status !== 'done'
+            ...(canRunTask(task)
               ? [
                   {
                     id: 'task-run',
@@ -295,9 +296,10 @@ export const TaskKanbanBoardCard: React.FC<TaskKanbanBoardCardProps> = ({
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
-          {!isRunning &&
-            !task.is_blocked &&
-            (task.status === 'ready' || task.status === 'backlog') && (
+          {canRunTask(task) &&
+            (task.status === 'ready' ||
+              task.status === 'backlog' ||
+              task.status === 'in_progress') && (
               <button
                 type="button"
                 onClick={(e) => {

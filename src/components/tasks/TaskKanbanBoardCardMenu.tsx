@@ -9,6 +9,7 @@ import {
   TaskStatus,
   UpdateTaskPatch,
 } from '../../types/tasks';
+import { canRunTask } from '../../lib/tasks/taskRun';
 import { AnchoredPopover } from '../ui/AnchoredPopover';
 import { TaskPriorityBars, TaskStatusGlyph } from './TaskPrimitives';
 
@@ -105,7 +106,7 @@ export const TaskKanbanBoardCardMenu: React.FC<TaskKanbanBoardCardMenuProps> = (
           </div>
 
           <div className="pt-1 border-t border-[var(--border-subtle)]/60 space-y-0.5">
-            {!menuTask.active_run_id && !menuTask.is_blocked && menuTask.status !== 'in_progress' && menuTask.status !== 'done' && (
+            {canRunTask(menuTask) && (
               <button
                 type="button"
                 onClick={() => {

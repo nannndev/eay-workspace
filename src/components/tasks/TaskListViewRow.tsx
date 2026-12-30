@@ -7,6 +7,7 @@ import {
   TASK_STATUS_META,
   UpdateTaskPatch,
 } from '../../types/tasks';
+import { canRunTask } from '../../lib/tasks/taskRun';
 import { formatRelativeTaskTime } from '../../hooks/tasks/useProjectTasks';
 import {
   AssigneeChip,
@@ -69,7 +70,7 @@ export const TaskListViewRow: React.FC<TaskListViewRowProps> = ({
               label: 'Open Ticket Details',
               onSelect: () => onSelectTask(task.id),
             },
-            ...(!isRunning && !task.is_blocked && task.status !== 'in_progress' && task.status !== 'done'
+            ...(canRunTask(task)
               ? [
                   {
                     id: 'list-task-run',
@@ -236,7 +237,7 @@ export const TaskListViewRow: React.FC<TaskListViewRowProps> = ({
         )}
 
         <div className="flex items-center gap-1 w-[74px] justify-end">
-          {!task.is_blocked && !isRunning && task.status !== 'in_progress' && task.status !== 'done' && (
+          {canRunTask(task) && (
             <button
               type="button"
               onClick={(e) => {
