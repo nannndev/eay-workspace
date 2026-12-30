@@ -15,6 +15,7 @@ const KNOWN_KEYS: GatewayCapabilityKey[] = [
   'agents',
   'skills',
   'telegram_account',
+  'telegram',
 ];
 
 /** Parse the `capabilities` object from `/gateway/health`. Returns undefined when absent/invalid. */

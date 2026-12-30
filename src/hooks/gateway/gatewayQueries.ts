@@ -8,6 +8,7 @@ import {
   getRoutingSettings,
   getSubagentTree,
   getTelegramAccount,
+  getTelegramStatus,
   listAccounts,
   listAgents,
   listApprovals,
@@ -86,6 +87,16 @@ export const useTelegramChats = (signedIn: boolean) => {
     queryKey: gwKey(config, 'telegramChats'),
     queryFn: () => listTelegramChats(config),
     enabled: isConnected && signedIn,
+  });
+};
+/** Read again every few seconds while shown: linking an account happens in Telegram, not here. */
+export const useTelegramStatus = () => {
+  const { config, isConnected } = useGateway();
+  return useQuery({
+    queryKey: gwKey(config, 'telegram'),
+    queryFn: () => getTelegramStatus(config),
+    enabled: isConnected,
+    refetchInterval: 3_000,
   });
 };
 export const useStats = () => {
