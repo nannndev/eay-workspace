@@ -22,6 +22,7 @@ import {
   ApiProviderCatalogItem,
   ProviderCategory,
 } from '../../../lib/gateway/providerCatalog';
+import { providerStatus } from '../../../lib/gateway/providerStatus';
 import { ProviderIcon } from '../ProviderIcon';
 
 export interface MergedApiProvider {
@@ -35,6 +36,7 @@ export interface MergedApiProvider {
   base_url?: string;
   synced_count: number;
   cooling: boolean;
+  blocked_reason?: string | null;
   latency_ms?: number | null;
   error?: string | null;
 }
@@ -195,16 +197,18 @@ export const ApiProvidersSection: React.FC<ApiProvidersSectionProps> = ({
                     </div>
                     <span
                       className={`text-[11px] font-mono shrink-0 px-1.5 py-0.5 rounded ${
-                        !item.enabled
-                          ? 'bg-[var(--bg-canvas)] text-[var(--text-muted)]'
-                          : item.cooling
-                          ? 'bg-amber-500/15 text-amber-400'
-                          : 'bg-emerald-500/15 text-emerald-400'
+                        providerStatus(item).className
                       }`}
                     >
-                      {!item.enabled ? 'Paused' : item.cooling ? 'Cooling' : 'Connected'}
+                      {providerStatus(item).label}
                     </span>
                   </div>
+
+                  {item.enabled && item.blocked_reason && (
+                    <p className="text-[11px] text-[var(--status-err)] break-words">
+                      Blocked by the provider: {item.blocked_reason}
+                    </p>
+                  )}
 
                   {item.base_url && (
                     <div className="text-[10px] font-mono text-[var(--text-muted)] truncate px-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
@@ -283,8 +287,11 @@ export const ApiProvidersSection: React.FC<ApiProvidersSectionProps> = ({
                               {k.label || k.id}
                             </span>
                             {isCooling && (
-                              <span className="text-[10px] font-mono text-amber-400 shrink-0">
-                                cooling
+                              <span
+                                className="text-[10px] font-mono text-amber-400 shrink-0"
+                                title={k.blocked_reason || undefined}
+                              >
+                                {k.blocked_reason ? 'blocked' : 'cooling'}
                               </span>
                             )}
                           </div>
@@ -491,7 +498,7 @@ export const ApiProvidersSection: React.FC<ApiProvidersSectionProps> = ({
                             }
                           >
                             {item.enabled ? 'Connected' : 'Paused'}
-                            {item.cooling ? ' · Cooling' : ''}
+                            {item.blocked_reason ? ' · Blocked' : item.cooling ? ' · Cooling' : ''}
                             {item.latency_ms !== undefined && item.latency_ms !== null
                               ? ` · ${item.latency_ms}ms`
                               : ''}

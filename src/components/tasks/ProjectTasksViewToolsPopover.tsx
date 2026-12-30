@@ -3,7 +3,8 @@ import { Download, FolderGit2, GitBranch, RefreshCw, Zap } from 'lucide-react';
 import { AnchoredPopover } from '../ui/AnchoredPopover';
 import { GatewayProject } from '../../types/gateway';
 import { ProjectGitHubDetectedRepo } from '../../lib/gateway/github';
-import { useProjectTasks } from '../../hooks/tasks/useProjectTasks';
+import { useProjectTasksGitHubPull } from '../../hooks/tasks/useProjectTasksGitHubPull';
+import { formatRelativeTaskTime, useProjectTasks } from '../../hooks/tasks/useProjectTasks';
 
 type ProjectTasksApi = ReturnType<typeof useProjectTasks>;
 
@@ -13,6 +14,8 @@ interface ProjectTasksViewToolsPopoverProps {
   setToolsMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   toggleAutoRun: () => Promise<void>;
   autoRunEnabled: boolean;
+  unassignedReady: number;
+  githubPull: ReturnType<typeof useProjectTasksGitHubPull>;
   githubRepos: ProjectGitHubDetectedRepo[];
   githubConnected: boolean;
   isSyncingGitHub: boolean;
@@ -30,6 +33,8 @@ export const ProjectTasksViewToolsPopover: React.FC<ProjectTasksViewToolsPopover
   setToolsMenuOpen,
   toggleAutoRun,
   autoRunEnabled,
+  unassignedReady,
+  githubPull,
   githubRepos,
   githubConnected,
   isSyncingGitHub,
@@ -64,8 +69,14 @@ export const ProjectTasksViewToolsPopover: React.FC<ProjectTasksViewToolsPopover
               Auto-run Frontier
             </div>
             <p className="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug">
-              Auto-dispatch unblocked ready tasks when an approved ticket finishes.
+              When you approve a ticket, the next ready tickets with an agent start on their own.
             </p>
+            {autoRunEnabled && unassignedReady > 0 && (
+              <p className="text-[11px] text-[var(--status-warn)] mt-0.5 leading-snug">
+                {unassignedReady} ready ticket{unassignedReady > 1 ? 's have' : ' has'} no agent and
+                will be skipped. Select them in the list view to assign one.
+              </p>
+            )}
           </div>
           <span
             className={`shrink-0 text-[10.5px] font-mono font-semibold mt-0.5 ${
@@ -145,6 +156,19 @@ export const ProjectTasksViewToolsPopover: React.FC<ProjectTasksViewToolsPopover
               </button>
             ))}
           </div>
+        )}
+
+        {(githubPull.pulledAt || githubPull.pullError) && (
+          <p
+            role="status"
+            className={`px-2.5 text-[11px] leading-snug ${
+              githubPull.pullError ? 'text-[var(--status-err)]' : 'text-[var(--text-muted)]'
+            }`}
+          >
+            {githubPull.pullError
+              ? `Could not check GitHub: ${githubPull.pullError.message}`
+              : `Issues checked ${formatRelativeTaskTime(githubPull.pulledAt!)}`}
+          </p>
         )}
 
         {/* Export .eay & Refresh */}

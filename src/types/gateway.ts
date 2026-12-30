@@ -19,6 +19,7 @@ export type GatewayCapabilityKey =
   | 'project_pty'
   | 'cortex'
   | 'tasks'
+  | 'tasks_github_pull'
   | 'workspace_sessions'
   | 'events'
   | 'mcp'
@@ -199,6 +200,8 @@ export interface GatewayProviderExtraKey {
   enabled: boolean;
   last_error?: string | null;
   cooling_until?: number | null;
+  /** Why the provider refuses this account, while it rests. */
+  blocked_reason?: string | null;
 }
 
 export interface GatewayProvider {
@@ -221,6 +224,8 @@ export interface GatewayProvider {
   models_synced_at?: number;
   verified_at?: number;
   cooling?: boolean;
+  /** Why the provider refuses the main key, while it rests. */
+  blocked_reason?: string | null;
   latency_ms?: number;
   error?: string | null;
 }
@@ -233,6 +238,8 @@ export interface GatewayAccount {
   enabled: boolean;
   plan?: string;
   cooling_until?: number | null;
+  /** Why the provider refuses this account, while it rests. */
+  blocked_reason?: string | null;
   last_error?: string | null;
   connected_at?: number | null;
   refreshed_at?: number | null;
@@ -261,6 +268,8 @@ export interface GatewayAccountUsage {
   days?: number[];
   today_tokens?: number;
   cooling_until?: number | null;
+  /** Why the provider refuses this account, while it rests. */
+  blocked_reason?: string | null;
   last_error?: string | null;
 }
 

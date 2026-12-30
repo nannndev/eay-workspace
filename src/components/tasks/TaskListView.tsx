@@ -10,6 +10,7 @@ import {
   TaskStatus,
   UpdateTaskPatch,
 } from '../../types/tasks';
+import { canRunTask } from '../../lib/tasks/taskRun';
 import { sortProjectTasks } from '../../hooks/tasks/useProjectTasks';
 import { TaskPriorityBars, TaskStatusGlyph } from './TaskPrimitives';
 import { CustomSelect, SelectOption } from '../ui/CustomSelect';
@@ -24,6 +25,9 @@ interface TaskListViewProps {
   onSelectTask: (taskId: string) => void;
   onBulkStatus: (taskIds: string[], status: TaskStatus) => Promise<void>;
   onBulkPriority?: (taskIds: string[], priority: TaskPriority) => Promise<void>;
+  onBulkAssign: (taskIds: string[], assignee: string) => Promise<void>;
+  /** 'unassigned', 'agent:<name>' or 'team:<id>'. */
+  assigneeOptions: SelectOption[];
   onBulkRun: (tasks: ProjectTaskRecord[]) => Promise<void>;
   onBulkDelete: (taskIds: string[]) => Promise<void>;
   onRunTask: (task: ProjectTaskRecord) => void;
@@ -41,6 +45,8 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
   onSelectTask,
   onBulkStatus,
   onBulkPriority,
+  onBulkAssign,
+  assigneeOptions,
   onBulkRun,
   onBulkDelete,
   onRunTask,
@@ -111,7 +117,7 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
   );
 
   const runnableSelected = useMemo(
-    () => selectedTasks.filter((t) => !t.is_blocked && !t.active_run_id && t.status !== 'done'),
+    () => selectedTasks.filter(canRunTask),
     [selectedTasks]
   );
 
@@ -349,6 +355,20 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
               />
             </div>
           )}
+
+          <div className="min-w-[136px]">
+            <CustomSelect
+              disabled={busy}
+              value=""
+              direction="up"
+              size="sm"
+              ariaLabel="Bulk set assignee"
+              options={[{ value: '', label: 'Assign to…' }, ...assigneeOptions]}
+              onChange={(v) => {
+                if (v) runAction(() => onBulkAssign(Array.from(checkedIds), v));
+              }}
+            />
+          </div>
 
           {runnableSelected.length > 0 && (
             <button

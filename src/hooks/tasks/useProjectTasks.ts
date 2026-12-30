@@ -30,6 +30,7 @@ import {
 } from '../../types/tasks';
 import { useGateway } from '../gateway/useGatewayConnection';
 import { gwKey } from '../gateway/gatewayQueries';
+import { latestEventKey } from '../../lib/gateway/liveEvents';
 
 const TASK_SSE_PHASES = new Set([
   'task_created',
@@ -37,8 +38,7 @@ const TASK_SSE_PHASES = new Set([
   'task_deleted',
   'task_comment_added',
   'task_run_started',
-  'task_run_completed',
-  'task_run_failed',
+  'task_run_finished',
 ]);
 
 export function useProjectTasks(projectId: string | null | undefined) {
@@ -58,14 +58,10 @@ export function useProjectTasks(projectId: string | null | undefined) {
   });
 
   // Live SSE invalidation when gateway emits task_* activity events
-  const latestTaskEventId = useMemo(() => {
-    for (const ev of liveEvents) {
-      if (ev.phase && TASK_SSE_PHASES.has(ev.phase)) {
-        return ev.id || `${ev.ts}-${ev.phase}`;
-      }
-    }
-    return null;
-  }, [liveEvents]);
+  const latestTaskEventId = useMemo(
+    () => latestEventKey(liveEvents, (phase) => TASK_SSE_PHASES.has(phase)),
+    [liveEvents]
+  );
 
   useEffect(() => {
     if (!latestTaskEventId || !projectId) return;
@@ -260,7 +256,7 @@ export function filterProjectTasks(
     if (filter.frontierOnly || quick === 'frontier') {
       if (t.status !== 'ready' || t.is_blocked) return false;
     } else if (quick === 'running') {
-      if (!t.active_run_id && t.status !== 'in_progress') return false;
+      if (!t.active_run_id) return false;
     } else if (quick === 'review') {
       if (t.status !== 'in_review') return false;
     } else if (quick === 'blocked') {
@@ -339,6 +335,7 @@ export function computeTaskMetrics(tasks: ProjectTaskRecord[]): TaskBoardMetrics
   let done = 0;
   let cancelled = 0;
   let frontier = 0;
+  let unassignedReady = 0;
   let running = 0;
   let inReview = 0;
   let blocked = 0;
@@ -346,8 +343,11 @@ export function computeTaskMetrics(tasks: ProjectTaskRecord[]): TaskBoardMetrics
   for (const t of tasks) {
     if (t.status === 'done') done += 1;
     else if (t.status === 'cancelled') cancelled += 1;
-    if (t.status === 'ready' && !t.is_blocked) frontier += 1;
-    if (t.active_run_id || t.status === 'in_progress') running += 1;
+    if (t.status === 'ready' && !t.is_blocked) {
+      frontier += 1;
+      if (t.assignee_kind === 'none') unassignedReady += 1;
+    }
+    if (t.active_run_id) running += 1;
     if (t.status === 'in_review') inReview += 1;
     if (t.is_blocked) blocked += 1;
   }
@@ -364,6 +364,7 @@ export function computeTaskMetrics(tasks: ProjectTaskRecord[]): TaskBoardMetrics
     cancelled,
     active,
     frontier,
+    unassignedReady,
     running,
     inReview,
     blocked,

@@ -13,6 +13,7 @@ import {
   formatRelativeTaskTime,
   sortProjectTasks,
 } from '../../hooks/tasks/useProjectTasks';
+import { canRunTask } from '../../lib/tasks/taskRun';
 import { ProjectTaskRecord } from '../../types/tasks';
 
 function makeTask(overrides: Partial<ProjectTaskRecord> & { id: string; key: string }): ProjectTaskRecord {
@@ -231,6 +232,7 @@ describe('sortProjectTasks & computeTaskMetrics', () => {
       cancelled: 1,
       active: 3,
       frontier: 1,
+      unassignedReady: 1,
       running: 1,
       inReview: 1,
       blocked: 1,
@@ -321,3 +323,26 @@ describe('D3 dependency graph analysis helpers', () => {
 });
 
 
+
+describe('canRunTask', () => {
+  it('offers a retry after a failed or stopped run, but never a second run at once', () => {
+    const task = (overrides: Partial<ProjectTaskRecord>) =>
+      canRunTask(makeTask({ id: 't', key: 'EAY-1', ...overrides }));
+    expect(task({ status: 'in_progress' })).toBe(true);
+    expect(task({ status: 'ready' })).toBe(true);
+    expect(task({ status: 'in_progress', active_run_id: 'run_1' })).toBe(false);
+    expect(task({ status: 'ready', is_blocked: true })).toBe(false);
+    expect(task({ status: 'done' })).toBe(false);
+  });
+
+  it('counts only tickets with a live agent as running', () => {
+    const metrics = computeTaskMetrics([
+      makeTask({ id: '1', key: 'EAY-1', status: 'in_progress' }),
+      makeTask({ id: '2', key: 'EAY-2', status: 'in_progress', active_run_id: 'run_1' }),
+      makeTask({ id: '3', key: 'EAY-3', status: 'ready' }),
+      makeTask({ id: '4', key: 'EAY-4', status: 'ready', assignee_kind: 'agent', assignee_id: 'a' }),
+    ]);
+    expect(metrics.running).toBe(1);
+    expect(metrics.unassignedReady).toBe(1);
+  });
+});

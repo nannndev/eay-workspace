@@ -4,6 +4,19 @@ All notable changes to **EAY Workspace** (`eay-workspace`) are documented in thi
 
 ## [Unreleased]
 
+### Added
+- **Tasks follow GitHub on their own**: while a board is open, it checks the issues of repositories you synced before every 10 minutes. New issues come in and closed ones move to Done. It only reads from GitHub; creating and closing issues there stays behind the Sync button. Needs the next eay-core release.
+- **Assign several tickets at once**: select tickets in the list view and pick an agent or team.
+- **Blocked accounts say why**: Subscriptions and API providers show the provider's message when it refuses an account, for example because it has no credits left. Needs the next eay-core release.
+
+### Changed
+- "Running" on the Tasks page counts only tickets with an agent at work. Tickets that are just in progress no longer count.
+- Actions on the Tasks page says how many ready tickets Auto-run skips because they have no agent.
+
+### Fixed
+- **A failed or stopped ticket could not be run again**: the Run button was missing until you moved the ticket to another column. It now says "Run again".
+- **The board stopped updating after the first change**: tickets kept showing "Stop" after their run had ended, until you refreshed. Tasks and Project Cortex now follow every change.
+
 ## [0.12.0] - 2026-12-25
 
 ### Added

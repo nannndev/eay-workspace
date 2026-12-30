@@ -7,10 +7,10 @@ A tour of the core workflows in **`eay-workspace`**.
 ## 0. Agentic Project Tasks & Tickets (`/tasks` & per-project sidebar)
 
 - **Three Synchronized Views**: Switch seamlessly between **Kanban Board** (5-stage drag-and-drop with inline `+` quick composer), **List / Table** (grouped by status with multi-select bulk actions), and **Interactive Dependency Graph (DAG)** (topological left-to-right SVG Bézier layout with zoom controls and upstream/downstream hover path highlighting).
-- **Frontier & Auto-Run**: Filter to **Frontier Only** (`ready` and unblocked tickets) and toggle **Auto-run Frontier** so approving a ticket automatically dispatches newly unblocked tasks up to your concurrency cap.
+- **Frontier & Auto-Run**: Filter to **Frontier Only** (`ready` and unblocked tickets) and toggle **Auto-run Frontier** so approving a ticket starts the next unblocked `ready` tickets that have an agent or team, up to your concurrency cap. Assign several at once in the list view.
 - **Slide-over Task Detail Drawer & Review Gate**: Edit title, Markdown description, acceptance criteria checkboxes, assignee (Agent / Team), skills, target repo, Git branch, DAG blockers, and comments without leaving the board. Inspect live **Agent Run** telemetry and scoped **Review & Diff** changes, then use the pinned **Review Gate** bar to **Approve & Done** (with optional Git commit) or **Request Changes**.
 - **AI Ticket Generator**: Powered by Matt Pocock's planning skills (`to-tickets`, `to-spec`, `grill-with-docs`, `implement-spec`) with a 2-step Configure → Preview & Prune modal and per-run model selector.
-- **Smart Single & Multi-Repo GitHub Sync + `.eay/tasks/` Export**: Automatically detects whether a project is local-only (`Local only`), a single GitHub repo (`Sync GitHub`), or a multi-repo workspace (`Sync GitHub (N)` with per-`target_repo` scoping and deleted-issue reconciliation), plus deterministic YAML-frontmatter Markdown export to `.eay/tasks/`.
+- **Smart Single & Multi-Repo GitHub Sync + `.eay/tasks/` Export**: Automatically detects whether a project is local-only (`Local only`), a single GitHub repo (`Sync GitHub`), or a multi-repo workspace (`Sync GitHub (N)` with per-`target_repo` scoping and deleted-issue reconciliation), and an open board checks the issues of synced repos every 10 minutes (read only), plus deterministic YAML-frontmatter Markdown export to `.eay/tasks/`.
 
 ---
 

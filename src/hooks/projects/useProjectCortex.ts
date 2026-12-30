@@ -24,6 +24,7 @@ import {
   verifyCortexKnowledge,
 } from '../../lib/gateway';
 import { gwKey } from '../gateway/gatewayQueries';
+import { latestEventKey } from '../../lib/gateway/liveEvents';
 import { useGateway } from '../gateway/useGatewayConnection';
 
 /** Activity phases eay-core emits for Cortex changes (agents proposing, reviews, rebuilds). */
@@ -60,14 +61,14 @@ export function useCortexFilesGraph(
   const queryClient = useQueryClient();
   const projectKey = useMemo(() => [...gwKey(config, 'projectCortex'), projectId] as const, [config, projectId]);
 
-  const latestCortexEvent = useMemo(() => {
-    for (const ev of liveEvents) {
-      if (ev.phase && (ev.phase.startsWith('cortex_') || CORTEX_SSE_PHASES.has(ev.phase))) {
-        return ev.id || `${ev.ts}-${ev.phase}`;
-      }
-    }
-    return null;
-  }, [liveEvents]);
+  const latestCortexEvent = useMemo(
+    () =>
+      latestEventKey(
+        liveEvents,
+        (phase) => phase.startsWith('cortex_') || CORTEX_SSE_PHASES.has(phase)
+      ),
+    [liveEvents]
+  );
 
   useEffect(() => {
     if (latestCortexEvent) {
@@ -121,12 +122,10 @@ export function useProjectCortex(projectId: string, hasRoot: boolean) {
   });
 
   // Agents file proposals mid-session; refresh as soon as the gateway says something changed.
-  const latestCortexEvent = useMemo(() => {
-    for (const ev of liveEvents) {
-      if (ev.phase && CORTEX_SSE_PHASES.has(ev.phase)) return ev.id || `${ev.ts}-${ev.phase}`;
-    }
-    return null;
-  }, [liveEvents]);
+  const latestCortexEvent = useMemo(
+    () => latestEventKey(liveEvents, (phase) => CORTEX_SSE_PHASES.has(phase)),
+    [liveEvents]
+  );
   useEffect(() => {
     if (latestCortexEvent) void queryClient.invalidateQueries({ queryKey: key });
   }, [latestCortexEvent, queryClient, key]);

@@ -20,6 +20,7 @@ import {
   TaskStatus,
   UpdateTaskPatch,
 } from '../../../types/tasks';
+import { canRunTask } from '../../../lib/tasks/taskRun';
 import { buildTaskMarkdown } from '../../../hooks/tasks/useProjectTasks';
 import { TaskStatusGlyph } from '../TaskPrimitives';
 
@@ -179,7 +180,7 @@ export const TaskDetailHeader: React.FC<TaskDetailHeaderProps> = ({
             Open Chat
           </button>
         )}
-        {!isRunning && !task.is_blocked && task.status !== 'in_progress' && task.status !== 'done' && (
+        {canRunTask(task) && (
           <button
             type="button"
             disabled={busyAction !== null}
@@ -191,7 +192,7 @@ export const TaskDetailHeader: React.FC<TaskDetailHeaderProps> = ({
             ) : (
               <Play className="w-3 h-3 fill-current" />
             )}
-            Run
+            {task.status === 'in_progress' ? 'Run again' : 'Run'}
           </button>
         )}
 

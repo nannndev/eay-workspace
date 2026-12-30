@@ -45,7 +45,7 @@ export function useProjectTasksViewAutoRun(
       });
       toast(
         next
-          ? 'Auto-run Frontier enabled — approving a ticket dispatches unblocked ready tasks.'
+          ? 'Auto-run Frontier is on. Approving a ticket starts the next ready tickets that have an agent.'
           : 'Auto-run Frontier paused.',
         'success'
       );

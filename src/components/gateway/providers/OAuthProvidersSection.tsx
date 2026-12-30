@@ -165,6 +165,12 @@ export const OAuthProvidersSection: React.FC<OAuthProvidersSectionProps> = ({
                             </div>
                           </div>
 
+                          {acc.enabled && acc.blocked_reason && (
+                            <p className="text-[11px] text-[var(--status-err)] break-words">
+                              Blocked by the provider: {acc.blocked_reason}
+                            </p>
+                          )}
+
                           {usage?.quotas &&
                             usage.quotas.map((q, qi) => {
                               const pct = q.remaining_percentage ?? 100;

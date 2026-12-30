@@ -1,10 +1,12 @@
 import React from 'react';
 import { FilterX, KanbanSquare, Plus, Sparkles } from 'lucide-react';
 import { useToast } from '../ui/ToastProvider';
+import { SelectOption } from '../ui/CustomSelect';
 import { TaskSkeletonLoader } from './TaskPrimitives';
 import { GatewayProject } from '../../types/gateway';
 import {
   ProjectTaskRecord,
+  TaskAssigneeKind,
   TaskPriority,
   TaskSortBy,
   TaskStatus,
@@ -27,6 +29,7 @@ interface ProjectTasksViewContentProps {
   selectedTaskId: string | null;
   setSelectedTaskId: React.Dispatch<React.SetStateAction<string | null>>;
   sortBy: TaskSortBy;
+  assigneeOptions: SelectOption[];
   setAiGenOpen: React.Dispatch<React.SetStateAction<boolean>>;
   setNewTaskOpen: React.Dispatch<React.SetStateAction<boolean>>;
   resetFilters: () => void;
@@ -53,6 +56,7 @@ export const ProjectTasksViewContent: React.FC<ProjectTasksViewContentProps> = (
   selectedTaskId,
   setSelectedTaskId,
   sortBy,
+  assigneeOptions,
   setAiGenOpen,
   setNewTaskOpen,
   resetFilters,
@@ -155,6 +159,16 @@ export const ProjectTasksViewContent: React.FC<ProjectTasksViewContentProps> = (
           onBulkPriority={async (ids, priority: TaskPriority) => {
             await Promise.all(ids.map((id) => updateTask(id, { priority })));
             toast(`Updated priority on ${ids.length} ticket(s).`, 'success');
+          }}
+          assigneeOptions={assigneeOptions}
+          onBulkAssign={async (ids, assignee) => {
+            const [kind, ...rest] = assignee.split(':');
+            const patch =
+              assignee === 'unassigned'
+                ? { assignee_kind: 'none' as const, assignee_id: null }
+                : { assignee_kind: kind as TaskAssigneeKind, assignee_id: rest.join(':') };
+            await Promise.all(ids.map((id) => updateTask(id, patch)));
+            toast(`Updated the assignee of ${ids.length} ticket(s).`, 'success');
           }}
           onBulkRun={async (selected) => {
             await Promise.all(selected.map((t) => runTask(t.id)));
