@@ -15,6 +15,7 @@ export * from './usage';
 export * from './media';
 export * from './chat';
 export * from './github';
+export * from './telegramAccount';
 export * from './tasks';
 export * from './cortex';
 export { normalizeGatewayBaseUrl } from './http';

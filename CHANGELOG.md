@@ -4,6 +4,9 @@ All notable changes to **EAY Workspace** (`eay-workspace`) are documented in thi
 
 ## [Unreleased]
 
+### Added
+- **Clean up your Telegram account** under Gateway → Telegram Chats: sign in with your phone number, then search and filter your chats, leave groups and channels, delete private chats and sort chats into folders. You confirm a list of names before anything is removed, and can stop halfway. Agents can do the same when you ask them, with your approval for every change. Shown when eay-core supports it (the version after 0.23.0).
+
 ## [0.13.0] - 2026-12-30
 
 ### Added

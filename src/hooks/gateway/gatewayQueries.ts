@@ -7,6 +7,7 @@ import {
   getGatewayStats,
   getRoutingSettings,
   getSubagentTree,
+  getTelegramAccount,
   listAccounts,
   listAgents,
   listApprovals,
@@ -19,6 +20,7 @@ import {
   listProviders,
   listSkills,
   listTeams,
+  listTelegramChats,
   listUsageLogs,
   listVirtualKeys,
 } from '../../lib/gateway';
@@ -68,6 +70,24 @@ export const useAssistantSettings = () => useGatewayResource('assistant', getAss
 export const useRoutingSettings = () => useGatewayResource('routingSettings', getRoutingSettings);
 export const useSubagentTree = () => useGatewayResource('subagentTree', getSubagentTree);
 export const useApprovals = () => useGatewayResource('approvals', listApprovals);
+/** Read again every few seconds while shown: an agent can start a clean-up too. */
+export const useTelegramAccount = () => {
+  const { config, isConnected } = useGateway();
+  return useQuery({
+    queryKey: gwKey(config, 'telegramAccount'),
+    queryFn: () => getTelegramAccount(config),
+    enabled: isConnected,
+    refetchInterval: 3_000,
+  });
+};
+export const useTelegramChats = (signedIn: boolean) => {
+  const { config, isConnected } = useGateway();
+  return useQuery({
+    queryKey: gwKey(config, 'telegramChats'),
+    queryFn: () => listTelegramChats(config),
+    enabled: isConnected && signedIn,
+  });
+};
 export const useStats = () => {
   const { config, isConnected } = useGateway();
   return useQuery({

@@ -24,7 +24,8 @@ export type GatewayCapabilityKey =
   | 'events'
   | 'mcp'
   | 'agents'
-  | 'skills';
+  | 'skills'
+  | 'telegram_account';
 
 export type GatewayCapabilities = Partial<Record<GatewayCapabilityKey, boolean>>;
 
