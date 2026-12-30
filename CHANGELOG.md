@@ -6,6 +6,7 @@ All notable changes to **EAY Workspace** (`eay-workspace`) are documented in thi
 
 ### Added
 - **Clean up your Telegram account** under Gateway → Telegram Chats: sign in with your phone number, then search and filter your chats, leave groups and channels, delete private chats and sort chats into folders. You confirm a list of names before anything is removed, and can stop halfway. Agents can do the same when you ask them, with your approval for every change. Shown when eay-core supports it (the version after 0.23.0).
+- **Telegram**: connect your own bot in Gateway & Routing → Telegram Bot. Chat with an agent, approve or deny its actions, and approve finished tickets or ask for changes from your phone. One Telegram account is linked with a one-time link; everyone else is ignored. The tab appears with a core that has the `telegram` capability.
 
 ## [0.13.0] - 2026-12-30
 

@@ -12,10 +12,11 @@ import { ProjectsPanel } from './ProjectsPanel';
 import { UsagePanel } from './usage/UsagePanel';
 import { WorkspaceSettingsPanel } from './WorkspaceSettingsPanel';
 import { AssistantSettingsPanel } from './AssistantSettingsPanel';
+import { TelegramPanel } from './TelegramPanel';
 import { TelegramAccountPanel } from './telegramAccount/TelegramAccountPanel';
 import { gatewayHasCapability } from '../../lib/gateway';
 
-const GATEWAY_TABS = ['connection', 'providers', 'keys', 'usage', 'projects', 'assistant', 'telegram-chats', 'settings'] as const;
+const GATEWAY_TABS = ['connection', 'providers', 'keys', 'usage', 'projects', 'assistant', 'telegram', 'telegram-chats', 'settings'] as const;
 type GatewayTab = (typeof GATEWAY_TABS)[number];
 
 interface GatewayConsoleViewProps {
@@ -67,10 +68,12 @@ export const GatewayConsoleView: React.FC<GatewayConsoleViewProps> = ({
                 { id: 'usage', label: 'Usage' },
                 { id: 'projects', label: `Projects (${projects.length})` },
                 { id: 'assistant', label: 'Assistant' },
+                { id: 'telegram', label: 'Telegram Bot' },
                 { id: 'telegram-chats', label: 'Telegram Chats' },
                 { id: 'settings', label: 'Workspace Controls' },
               ] as const
             )
+              .filter((t) => t.id !== 'telegram' || gatewayHasCapability(health, 'telegram') === true)
               .filter((t) => t.id !== 'telegram-chats' || gatewayHasCapability(health, 'telegram_account') === true)
               .map((t) => (
               <button
@@ -132,6 +135,8 @@ export const GatewayConsoleView: React.FC<GatewayConsoleViewProps> = ({
         )}
 
         {tab === 'assistant' && <AssistantSettingsPanel onNotice={setNotice} />}
+
+        {tab === 'telegram' && <TelegramPanel onNotice={setNotice} />}
 
         {tab === 'telegram-chats' && <TelegramAccountPanel onNotice={setNotice} />}
 
